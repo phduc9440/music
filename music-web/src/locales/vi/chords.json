@@ -115,7 +115,12 @@
     "pending": "Bạn còn một gợi ý hợp âm AI chưa xem. Bấm vào đây để nạp lại bản nháp.",
     "listen": "Nghe thử",
     "listenOption": "Nghe thử phương án {option}",
-    "listenHint": "Phát bản nhạc kèm hợp âm đang xem, từ hợp âm đang chọn (hoặc từ đầu)"
+    "listenHint": "Phát bản nhạc kèm hợp âm đang xem, từ hợp âm đang chọn (hoặc từ đầu)",
+    "leaveTitle": "Rời trang khi còn bản nháp hợp âm AI?",
+    "leaveMessage": "Các hợp âm AI chưa lưu sẽ được gỡ khỏi bản nhạc và gợi ý bị đóng lại. Muốn giữ thì ở lại và bấm Lưu vào bản nhạc.",
+    "leaveConfirm": "Bỏ và rời trang",
+    "leaveStay": "Ở lại",
+    "busy": "{name} đang xem một bản nháp hợp âm AI trong phiên này; chờ họ lưu hoặc bỏ rồi hãy mở"
   },
   "clear": {
     "title": "Xóa hết hợp âm?",
