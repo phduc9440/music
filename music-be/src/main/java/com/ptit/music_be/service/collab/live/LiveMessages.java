@@ -34,10 +34,20 @@ public final class LiveMessages {
     /** Gói thao tác: hoặc {@code measures} hoặc {@code structural}. */
     public record OpsRequest(String opId, long baseSeq, List<MeasureChange> measures, StructuralChange structural) {}
 
+    /** Giữ / nhả việc tự lưu khi yên (đang xem bản nháp hợp âm AI). */
+    public record HoldRequest(boolean hold) {}
+
     // ---------------------------------------------------------------- server phát xuống
 
+    /** {@code reviewingDraft}: đang mở bản nháp hợp âm AI; mỗi phiên chỉ một người được mở cùng lúc. */
     public record Participant(
-            String sessionId, String memberId, String name, int colorIndex, boolean editing, Selection selection) {}
+            String sessionId,
+            String memberId,
+            String name,
+            int colorIndex,
+            boolean editing,
+            Selection selection,
+            boolean reviewingDraft) {}
 
     public record PresenceBroadcast(String scoreId, List<Participant> participants) {}
 

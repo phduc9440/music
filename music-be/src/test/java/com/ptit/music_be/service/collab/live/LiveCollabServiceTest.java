@@ -41,6 +41,7 @@ import com.ptit.music_be.exception.code.CollabErrorCode;
 import com.ptit.music_be.exception.code.ScoreErrorCode;
 import com.ptit.music_be.repository.score.ScoreLiveOpRepository;
 import com.ptit.music_be.service.collab.live.LiveAccess.Access;
+import com.ptit.music_be.service.collab.live.LiveMessages.HoldRequest;
 import com.ptit.music_be.service.collab.live.LiveMessages.JoinRequest;
 import com.ptit.music_be.service.collab.live.LiveMessages.JoinResult;
 import com.ptit.music_be.service.collab.live.LiveMessages.LiveError;
@@ -51,6 +52,8 @@ import com.ptit.music_be.service.collab.live.LiveMessages.MeasureRef;
 import com.ptit.music_be.service.collab.live.LiveMessages.OpBroadcast;
 import com.ptit.music_be.service.collab.live.LiveMessages.OpRejected;
 import com.ptit.music_be.service.collab.live.LiveMessages.OpsRequest;
+import com.ptit.music_be.service.collab.live.LiveMessages.PresenceBroadcast;
+import com.ptit.music_be.service.collab.live.LiveMessages.PresenceRequest;
 import com.ptit.music_be.service.collab.live.LiveMessages.StructuralChange;
 import com.ptit.music_be.service.collab.live.LiveMessages.VersionBroadcast;
 import com.ptit.music_be.service.score.ScoreContentService;
@@ -350,6 +353,231 @@ class LiveCollabServiceTest {
         service.leave(SCORE, "A");
         assertThat(registry.isActive(SCORE)).isFalse();
         assertThat(service.openScoreIds()).isEmpty();
+    }
+
+    @Test
+    void heldSessionIsNotAutosavedUntilReleasedOrSavedByHand() {
+        when(scoreEditService.saveLiveSnapshot(eq(SCORE), any(byte[].class), eq("\"v3\""), any()))
+                .thenReturn(ScoreSaveResponse.builder().version(4).build());
+        join("A", OWNER, -1);
+        service.holdAutosave(SCORE, "A", new HoldRequest(true));
+        lock("A", OWNER, new MeasureRef(0, 1));
+        service.ops(SCORE, "A", OWNER, edit("op-1", 0, MEASURE_2, "<measure number=\"2\">" + note("E") + "</measure>"));
+
+        // Bản nháp hợp âm AI đang mở: yên bao lâu cũng không tự lưu
+        clock.now = clock.now.plus(Duration.ofSeconds(120));
+        registry.upsert(SCORE, "A", OWNER, "m-owner", "Owner", true, null, clock.now);
+        service.sweep();
+        verify(scoreEditService, never()).saveLiveSnapshot(any(), any(), any(), any());
+
+        // Nhả giữ: lần quét sau lưu như thường
+        service.holdAutosave(SCORE, "A", new HoldRequest(false));
+        service.sweep();
+        verify(scoreEditService).saveLiveSnapshot(eq(SCORE), any(byte[].class), eq("\"v3\""), any());
+    }
+
+    @Test
+    void changesThatEndWhereTheyStartedDoNotCreateADuplicateVersion() {
+        join("A", OWNER, -1);
+        lock("A", OWNER, new MeasureRef(0, 1));
+        String changed = "<measure number=\"2\">" + note("E") + "</measure>";
+        service.ops(SCORE, "A", OWNER, edit("op-1", 0, MEASURE_2, changed));
+        service.ops(SCORE, "A", OWNER, edit("op-2", 0, changed, MEASURE_2));
+
+        service.save(SCORE, "A");
+
+        verify(scoreEditService, never()).saveLiveSnapshot(any(), any(), any(), any());
+        verify(messaging)
+                .convertAndSend(
+                        eq("/topic/scores/" + SCORE + "/version"), eq(new VersionBroadcast(SCORE, 3, 2, false)));
+
+        // Đã coi là lưu: người cuối rời cũng không tạo version
+        service.leave(SCORE, "A");
+        verify(scoreEditService, never()).saveLiveSnapshot(any(), any(), any(), any());
+        assertThat(service.openScoreIds()).isEmpty();
+    }
+
+    @Test
+    void othersCannotSaveWhileSomeoneReviewsAnAiDraftButTheHolderCan() {
+        when(scoreEditService.saveLiveSnapshot(eq(SCORE), any(byte[].class), eq("\"v3\""), any()))
+                .thenReturn(ScoreSaveResponse.builder().version(4).build());
+        join("A", OWNER, -1);
+        join("B", GUEST, -1);
+        service.holdAutosave(SCORE, "A", new HoldRequest(true));
+        lock("A", OWNER, new MeasureRef(0, 1));
+        service.ops(SCORE, "A", OWNER, edit("op-1", 0, MEASURE_2, "<measure number=\"2\">" + note("E") + "</measure>"));
+
+        assertThatThrownBy(() -> service.save(SCORE, "B"))
+                .isInstanceOfSatisfying(AppException.class, e -> assertThat(e.getErrorCode())
+                        .isEqualTo(CollabErrorCode.LIVE_DRAFT_PENDING));
+        verify(scoreEditService, never()).saveLiveSnapshot(any(), any(), any(), any());
+
+        service.save(SCORE, "A");
+        verify(scoreEditService).saveLiveSnapshot(eq(SCORE), any(byte[].class), eq("\"v3\""), any());
+    }
+
+    @Test
+    void onlyOnePersonCanReviewAnAiDraftAtATime() {
+        join("A", OWNER, -1);
+        join("B", GUEST, -1);
+        service.holdAutosave(SCORE, "A", new HoldRequest(true));
+
+        assertThatThrownBy(() -> service.holdAutosave(SCORE, "B", new HoldRequest(true)))
+                .isInstanceOfSatisfying(AppException.class, e -> assertThat(e.getErrorCode())
+                        .isEqualTo(CollabErrorCode.LIVE_DRAFT_BUSY));
+        // Người trong phiên biết ai đang xem bản nháp
+        ArgumentCaptor<PresenceBroadcast> presence = ArgumentCaptor.forClass(PresenceBroadcast.class);
+        verify(messaging, org.mockito.Mockito.atLeastOnce())
+                .convertAndSend(eq("/topic/scores/" + SCORE + "/presence"), presence.capture());
+        assertThat(presence.getValue().participants())
+                .filteredOn(LiveMessages.Participant::reviewingDraft)
+                .extracting(LiveMessages.Participant::sessionId)
+                .containsExactly("A");
+
+        // A xong (nhả) thì B mở được
+        service.holdAutosave(SCORE, "A", new HoldRequest(false));
+        service.holdAutosave(SCORE, "B", new HoldRequest(true));
+    }
+
+    @Test
+    void forgottenHoldExpiresAfterFifteenMinutes() {
+        when(scoreEditService.saveLiveSnapshot(eq(SCORE), any(byte[].class), any(), any()))
+                .thenReturn(ScoreSaveResponse.builder().version(4).build());
+        join("A", OWNER, -1);
+        join("B", GUEST, -1);
+        service.holdAutosave(SCORE, "A", new HoldRequest(true));
+        lock("B", GUEST, new MeasureRef(0, 1));
+        service.ops(SCORE, "B", GUEST, edit("op-1", 0, MEASURE_2, "<measure number=\"2\">" + note("E") + "</measure>"));
+
+        clock.now = clock.now.plus(Duration.ofMinutes(LiveCollabService.HOLD_MAX_MINUTES));
+        registry.upsert(SCORE, "A", OWNER, "m-owner", "Owner", true, null, clock.now);
+        registry.upsert(SCORE, "B", GUEST, "m-guest", "Guest", true, null, clock.now);
+        service.sweep();
+        // Còn chờ web người giữ gỡ bản nháp: chưa cho lưu
+        assertThatThrownBy(() -> service.save(SCORE, "B"))
+                .isInstanceOfSatisfying(AppException.class, e -> assertThat(e.getErrorCode())
+                        .isEqualTo(CollabErrorCode.LIVE_DRAFT_PENDING));
+        // Người giữ không phản hồi: quá thời gian chờ thì lưu được
+        clock.now = clock.now.plusSeconds(LiveCollabService.HOLD_RELEASE_GRACE_SECONDS);
+        service.save(SCORE, "B");
+        verify(scoreEditService).saveLiveSnapshot(eq(SCORE), any(byte[].class), any(), any());
+    }
+
+    @Test
+    void sweepAnnouncesWhenAForgottenHoldExpires() {
+        join("A", OWNER, -1);
+        join("B", GUEST, -1);
+        service.holdAutosave(SCORE, "A", new HoldRequest(true));
+
+        clock.now = clock.now.plus(Duration.ofMinutes(LiveCollabService.HOLD_MAX_MINUTES));
+        registry.upsert(SCORE, "A", OWNER, "m-owner", "Owner", true, null, clock.now);
+        registry.upsert(SCORE, "B", GUEST, "m-guest", "Guest", true, null, clock.now);
+        service.sweep();
+
+        ArgumentCaptor<PresenceBroadcast> presence = ArgumentCaptor.forClass(PresenceBroadcast.class);
+        verify(messaging, org.mockito.Mockito.atLeastOnce())
+                .convertAndSend(eq("/topic/scores/" + SCORE + "/presence"), presence.capture());
+        assertThat(presence.getValue().participants()).noneMatch(LiveMessages.Participant::reviewingDraft);
+        // Người giữ được báo riêng để web gỡ bản nháp
+        verify(messaging)
+                .convertAndSendToUser(
+                        OWNER,
+                        "/queue/live-errors",
+                        new LiveError(
+                                CollabErrorCode.LIVE_DRAFT_EXPIRED.getCode(),
+                                CollabErrorCode.LIVE_DRAFT_EXPIRED.getMessage()));
+    }
+
+    @Test
+    void expiredHoldKeepsTheHoldersMeasureLocksSoTheDraftCanStillBeRemoved() {
+        join("A", OWNER, -1);
+        join("B", GUEST, -1);
+        service.holdAutosave(SCORE, "A", new HoldRequest(true));
+        lock("A", OWNER, new MeasureRef(0, 1));
+        String aiChord = "<measure number=\"2\">" + note("E") + "</measure>";
+        service.ops(SCORE, "A", OWNER, edit("op-ai", 0, MEASURE_2, aiChord));
+
+        // 15 phút có người cùng sửa, cả hai vẫn gửi nhịp tim (khóa ô của A được gia hạn theo nhịp tim)
+        for (int i = 0; i < LiveCollabService.HOLD_MAX_MINUTES * 4; i++) {
+            clock.now = clock.now.plus(Duration.ofSeconds(15));
+            service.presence(SCORE, "A", OWNER, new PresenceRequest(null));
+            service.presence(SCORE, "B", GUEST, new PresenceRequest(null));
+            service.sweep();
+        }
+        verify(messaging)
+                .convertAndSendToUser(
+                        OWNER,
+                        "/queue/live-errors",
+                        new LiveError(
+                                CollabErrorCode.LIVE_DRAFT_EXPIRED.getCode(),
+                                CollabErrorCode.LIVE_DRAFT_EXPIRED.getMessage()));
+
+        // Ngay lần quét hết hạn và cả lúc B bấm Lưu: chưa lưu hợp âm AI (chờ A gỡ)
+        verify(scoreEditService, never()).saveLiveSnapshot(any(), any(), any(), any());
+        assertThatThrownBy(() -> service.save(SCORE, "B"))
+                .isInstanceOfSatisfying(AppException.class, e -> assertThat(e.getErrorCode())
+                        .isEqualTo(CollabErrorCode.LIVE_DRAFT_PENDING));
+
+        // Hết hạn không nhả khóa ô: B chưa chen vào ô có hợp âm AI được
+        lock("B", GUEST, new MeasureRef(0, 1));
+        ArgumentCaptor<Object> payload = ArgumentCaptor.forClass(Object.class);
+        verify(messaging, org.mockito.Mockito.atLeastOnce())
+                .convertAndSendToUser(eq(GUEST), eq("/queue/live-locks"), payload.capture());
+        assertThat(((LockResult) payload.getValue()).granted()).isFalse();
+
+        // Nên web của A gỡ được hợp âm AI rồi mới nhả khóa
+        service.ops(SCORE, "A", OWNER, edit("op-undo", 1, aiChord, MEASURE_2));
+        verify(messaging)
+                .convertAndSend(
+                        eq("/topic/scores/" + SCORE + "/ops"),
+                        argThat((Object o) -> o instanceof OpBroadcast op && "op-undo".equals(op.opId())));
+        service.lock(SCORE, "A", OWNER, new LockRequest(List.of(new MeasureRef(0, 1)), false, true));
+        service.holdAutosave(SCORE, "A", new HoldRequest(false));
+        lock("B", GUEST, new MeasureRef(0, 1));
+        verify(messaging, org.mockito.Mockito.atLeastOnce())
+                .convertAndSendToUser(eq(GUEST), eq("/queue/live-locks"), payload.capture());
+        assertThat(((LockResult) payload.getValue()).granted()).isTrue();
+
+        // Bản nhạc đã về như cũ: B bấm Lưu không tạo version nào, hợp âm AI không bị lưu
+        service.save(SCORE, "B");
+        verify(scoreEditService, never()).saveLiveSnapshot(any(), any(), any(), any());
+    }
+
+    @Test
+    void holdNeverExpiresWhileTheHolderIsAlone() {
+        join("A", OWNER, -1);
+        service.holdAutosave(SCORE, "A", new HoldRequest(true));
+
+        clock.now = clock.now.plus(Duration.ofMinutes(60));
+        registry.upsert(SCORE, "A", OWNER, "m-owner", "Owner", true, null, clock.now);
+        service.sweep();
+
+        // Có người vào: 15 phút tính từ lúc này, chưa bị bỏ ngay
+        join("B", GUEST, -1);
+        clock.now = clock.now.plus(Duration.ofMinutes(1));
+        registry.upsert(SCORE, "A", OWNER, "m-owner", "Owner", true, null, clock.now);
+        registry.upsert(SCORE, "B", GUEST, "m-guest", "Guest", true, null, clock.now);
+        service.sweep();
+        assertThatThrownBy(() -> service.save(SCORE, "B"))
+                .isInstanceOfSatisfying(AppException.class, e -> assertThat(e.getErrorCode())
+                        .isEqualTo(CollabErrorCode.LIVE_DRAFT_PENDING));
+    }
+
+    @Test
+    void holdIsDroppedWhenTheHoldingTabLeaves() {
+        when(scoreEditService.saveLiveSnapshot(eq(SCORE), any(byte[].class), any(), any()))
+                .thenReturn(ScoreSaveResponse.builder().version(4).build());
+        join("A", OWNER, -1);
+        join("B", GUEST, -1);
+        service.holdAutosave(SCORE, "B", new HoldRequest(true));
+        lock("A", OWNER, new MeasureRef(0, 1));
+        service.ops(SCORE, "A", OWNER, edit("op-1", 0, MEASURE_2, "<measure number=\"2\">" + note("E") + "</measure>"));
+        service.leave(SCORE, "B");
+
+        clock.now = clock.now.plus(Duration.ofSeconds(35));
+        registry.upsert(SCORE, "A", OWNER, "m-owner", "Owner", true, null, clock.now);
+        service.sweep();
+        verify(scoreEditService).saveLiveSnapshot(eq(SCORE), any(byte[].class), any(), any());
     }
 
     @Test

@@ -67,10 +67,22 @@ public enum CollabErrorCode implements ErrorCode {
     LIVE_COLLAB_NOT_AVAILABLE(
             3123, "Gói của chủ bản nhạc chưa có tính năng đồng chỉnh sửa thời gian thực", HttpStatus.FORBIDDEN),
     LIVE_OP_INVALID(3124, "Gói thay đổi cộng tác không hợp lệ hoặc quá lớn", HttpStatus.BAD_REQUEST),
+    LIVE_DRAFT_EXPIRED(
+            3120,
+            "Bản nháp hợp âm AI đã mở quá 15 phút khi có người cùng sửa nên được gỡ để không chặn người khác lưu; gợi ý vẫn còn, mở lại khi cần",
+            HttpStatus.CONFLICT),
+    LIVE_DRAFT_BUSY(
+            3125,
+            "Có người trong phiên đang xem một bản nháp hợp âm AI; chờ họ lưu hoặc bỏ rồi hãy mở",
+            HttpStatus.CONFLICT),
     LIVE_RATE_LIMITED(3126, "Bạn gửi thay đổi quá nhanh, hãy chậm lại một chút", HttpStatus.TOO_MANY_REQUESTS),
     LIVE_SAVED_AS_SUGGESTION(
             3127,
             "Bản nhạc vừa có phiên bản mới ngoài phiên cùng sửa; thay đổi chưa lưu của phiên đã được giữ lại thành một đề xuất",
+            HttpStatus.CONFLICT),
+    LIVE_DRAFT_PENDING(
+            3129,
+            "Có người trong phiên đang xem bản nháp hợp âm AI; chờ họ lưu hoặc bỏ gợi ý rồi hãy lưu",
             HttpStatus.CONFLICT),
     LIVE_ACCESS_CHANGED(
             3128, "Quyền của bạn với bản nhạc này vừa thay đổi; trang sẽ tải lại để cập nhật", HttpStatus.FORBIDDEN),

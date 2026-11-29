@@ -29,6 +29,8 @@ interface DraftGuardOptions {
   liveRef: MutableRefObject<LiveCollab | null>;
   /** Lịch sử có thay đổi chưa lưu (khi không cùng sửa). */
   dirty: boolean;
+  /** Đang có bản nháp hợp âm AI chưa lưu (giữ không cho phiên tự lưu): đóng tab / Back cũng phải hỏi. */
+  autosaveHeld: boolean;
   historyRef: MutableRefObject<History>;
   allowLeaveRef: MutableRefObject<boolean>;
   setSelection: Dispatch<SetStateAction<ReadonlySet<string>>>;
@@ -45,6 +47,11 @@ export function useDraftGuard(o: DraftGuardOptions) {
   const { confirm: confirmDialog } = useDialog();
   const liveActive = live?.active ?? false;
   const flags = { dirty: o.dirty };
+  const held = o.autosaveHeld;
+  const heldRef = useRef(held);
+  useEffect(() => {
+    heldRef.current = held;
+  });
   const draftWarnedRef = useRef(false);
   const [draft, setDraft] = useState<Draft | null>(() => {
     if (!canEdit) return null;
@@ -76,7 +83,9 @@ export function useDraftGuard(o: DraftGuardOptions) {
 
   const confirmLeave = useCallback(
     async () =>
-      !(liveRef.current?.active ? liveRef.current.state.pending > 0 : historyRef.current.dirty) ||
+      !(liveRef.current?.active
+        ? liveRef.current.state.pending > 0 || heldRef.current
+        : historyRef.current.dirty) ||
       confirmDialog(leaveDialogOptions()),
     [confirmDialog, historyRef, liveRef],
   );
@@ -95,7 +104,7 @@ export function useDraftGuard(o: DraftGuardOptions) {
 
   // Rời hoặc đóng tab khi chưa lưu: lưu nháp ngay và hỏi xác nhận
   useEffect(() => {
-    if (!canEdit || !(liveActive ? (live?.state.pending ?? 0) > 0 : flags.dirty)) return;
+    if (!canEdit || !(liveActive ? (live?.state.pending ?? 0) > 0 || held : flags.dirty)) return;
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       if (allowLeaveRef.current) return;
       if (!liveActive) saveDraft(scoreId, version, doc.serialize(), draftPrefix);
@@ -103,11 +112,11 @@ export function useDraftGuard(o: DraftGuardOptions) {
     };
     window.addEventListener('beforeunload', onBeforeUnload);
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
-  }, [canEdit, flags.dirty, liveActive, live?.state.pending, scoreId, version, doc, draftPrefix, allowLeaveRef]);
+  }, [canEdit, flags.dirty, held, liveActive, live?.state.pending, scoreId, version, doc, draftPrefix, allowLeaveRef]);
 
   // Nút Back của trình duyệt khi chưa lưu: thêm một mục lịch sử đệm để chặn và hỏi xác nhận
   const livePending = live?.state.pending ?? 0;
-  const hasUnsent = liveActive ? livePending > 0 : flags.dirty;
+  const hasUnsent = liveActive ? livePending > 0 || held : flags.dirty;
   useEffect(() => {
     if (!canEdit || !hasUnsent) return;
     window.history.pushState(null, '', window.location.href);

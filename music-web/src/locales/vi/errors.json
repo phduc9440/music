@@ -182,7 +182,9 @@
   "3121": "Phiên cùng sửa đã đủ 10 người",
   "3122": "Bản nhạc đang được cùng sửa, hãy dùng chế độ cùng sửa hoặc đợi mọi người thoát rồi lưu",
   "3123": "Gói của chủ bản nhạc chưa hỗ trợ cùng sửa theo thời gian thực",
+  "3120": "Bản nháp hợp âm AI đã mở quá 15 phút khi có người cùng sửa nên được gỡ để không chặn người khác lưu. Gợi ý vẫn còn, mở lại khi cần.",
   "3124": "Thao tác cùng sửa không hợp lệ",
+  "3125": "Có người trong phiên đang xem một bản nháp hợp âm AI; chờ họ lưu hoặc bỏ rồi hãy mở",
   "3126": "Bạn gửi thao tác quá nhanh, hãy chậm lại một chút",
   "3127": "Bản nhạc vừa có phiên bản mới ngoài phiên cùng sửa. Thay đổi chưa lưu của phiên đã được giữ lại ở tab Đề xuất.",
   "3130": "Tùy chọn gợi ý hợp âm không hợp lệ",
@@ -214,5 +216,6 @@
   "4112": "Chuyên mục còn chủ đề nên không xóa được, hãy chuyển hoặc ẩn các chủ đề trước",
   "4113": "Tên chuyên mục từ 2 đến 100 ký tự, mô tả tối đa 300 ký tự",
   "4114": "Đã có chuyên mục trùng đường dẫn, hãy đổi tên khác",
+  "3129": "Có người trong phiên đang xem bản nháp hợp âm AI; chờ họ lưu hoặc bỏ gợi ý rồi hãy lưu",
   "3128": "Quyền của bạn với bản nhạc này vừa thay đổi; trang sẽ tải lại để cập nhật"
 }
