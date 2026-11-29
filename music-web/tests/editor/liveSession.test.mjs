@@ -228,9 +228,10 @@ const ack = (transport, request, seq) =>
     structuralHashes: null,
   });
 
-test('revokesAiDraft: 3120 (hết 15 phút) và 3125 (người khác mở trước) buộc gỡ bản nháp, mã khác thì không', () => {
+test('revokesAiDraft: 3120 (hết 15 phút), 3125 (người khác mở trước), 3119 (khởi động lại) buộc gỡ bản nháp', () => {
   assert.equal(revokesAiDraft(3120), true);
   assert.equal(revokesAiDraft(3125), true);
+  assert.equal(revokesAiDraft(3119), true);
   assert.equal(revokesAiDraft(3129), false);
   assert.equal(revokesAiDraft(3128), false);
 });

@@ -3,6 +3,7 @@ package com.ptit.music_be.service.collab.live;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -655,6 +656,11 @@ class LiveCollabServiceTest {
     private static final String MEASURE_2_F = "<measure number=\"2\">" + note("F") + "</measure>";
 
     private static ScoreLiveOp logged(long seq, String opId, String measureXml) throws Exception {
+        return logged(seq, opId, measureXml, false);
+    }
+
+    /** {@code draft}: thao tác gửi lúc người gửi đang mở bản nháp hợp âm AI. */
+    private static ScoreLiveOp logged(long seq, String opId, String measureXml, boolean draft) throws Exception {
         OpBroadcast op = new OpBroadcast(
                 SCORE,
                 seq,
@@ -663,7 +669,8 @@ class LiveCollabServiceTest {
                 "m-owner",
                 List.of(new LiveMessages.MeasureXml(0, 1, measureXml, hashOf(measureXml))),
                 null,
-                null);
+                null,
+                draft);
         return ScoreLiveOp.builder()
                 .scoreId(SCORE)
                 .seq(seq)
@@ -707,6 +714,175 @@ class LiveCollabServiceTest {
 
         assertThat(result.seq()).isEqualTo(3);
         assertThat(result.xml()).contains("<step>E</step>").doesNotContain("<step>F</step>");
+    }
+
+    @Test
+    void opsSentWhileHoldingAnAiDraftAreMarkedAsDraftInTheLog() throws Exception {
+        join("A", OWNER, -1);
+        lock("A", OWNER, new MeasureRef(0, 1));
+        service.ops(SCORE, "A", OWNER, edit("op-plain", 0, MEASURE_2, MEASURE_2_E));
+        service.holdAutosave(SCORE, "A", new HoldRequest(true));
+        service.ops(SCORE, "A", OWNER, edit("op-draft", 1, MEASURE_2_E, MEASURE_2_F));
+
+        ArgumentCaptor<ScoreLiveOp> rows = ArgumentCaptor.forClass(ScoreLiveOp.class);
+        verify(opRepository, org.mockito.Mockito.times(2)).save(rows.capture());
+        ObjectMapper mapper = new ObjectMapper();
+        assertThat(mapper.readValue(rows.getAllValues().get(0).getPayload(), OpBroadcast.class).draft()).isFalse();
+        assertThat(mapper.readValue(rows.getAllValues().get(1).getPayload(), OpBroadcast.class).draft()).isTrue();
+    }
+
+    @Test
+    void unsavedAiDraftAfterARestartIsKeptAsASuggestionInsteadOfBeingSaved() throws Exception {
+        when(scoreContentService.liveSeqOfCurrent(SCORE)).thenReturn(OptionalLong.of(0));
+        when(opRepository.maxSeq(SCORE)).thenReturn(2L);
+        // Thao tác 1 là sửa thật, thao tác 2 là bản nháp hợp âm AI chưa duyệt
+        when(opRepository.findByScoreIdAndSeqGreaterThanOrderBySeqAsc(eq(SCORE), eq(0L), any(Pageable.class)))
+                .thenReturn(List.of(logged(1, "op-1", MEASURE_2_E), logged(2, "op-ai", MEASURE_2_F, true)));
+
+        JoinResult result = join("A", OWNER, 2);
+
+        // Không lưu thành version
+        verify(scoreEditService, never()).saveLiveSnapshot(any(), any(), any(), any());
+        // Mọi thay đổi chưa lưu (cả sửa thật) được giữ thành đề xuất trên version hiện hành
+        ArgumentCaptor<byte[]> kept = ArgumentCaptor.forClass(byte[].class);
+        verify(suggestionService)
+                .createFromSystem(eq(SCORE), kept.capture(), eq(3), eq(SuggestionSource.LIVE_RECOVERY), any(), any());
+        assertThat(new String(kept.getValue(), StandardCharsets.UTF_8)).contains("<step>F</step>");
+        // Phiên trở về version đã lưu; client cũ (đã có tới seq 2) phải nhận cả bài mới
+        assertThat(result.xml()).isNotNull();
+        assertThat(result.seq()).isEqualTo(3);
+        assertThat(result.xml()).contains("<step>D</step>").doesNotContain("<step>F</step>");
+        verify(messaging)
+                .convertAndSendToUser(
+                        OWNER,
+                        "/queue/live-errors",
+                        new LiveError(
+                                CollabErrorCode.LIVE_DRAFT_RECOVERED.getCode(),
+                                CollabErrorCode.LIVE_DRAFT_RECOVERED.getMessage()));
+
+        // Không còn gì chưa lưu: người cuối rời cũng không tạo version
+        service.leave(SCORE, "A");
+        verify(scoreEditService, never()).saveLiveSnapshot(any(), any(), any(), any());
+    }
+
+    /** Máy chủ vừa khởi động lại: nhật ký còn thao tác 1 (sửa thật) và 2 (bản nháp AI) chưa lưu sau version 3. */
+    private void restartWithUnsavedAiDraft() throws Exception {
+        when(scoreContentService.liveSeqOfCurrent(SCORE)).thenReturn(OptionalLong.of(0));
+        when(opRepository.maxSeq(SCORE)).thenReturn(2L);
+        when(opRepository.findByScoreIdAndSeqGreaterThanOrderBySeqAsc(eq(SCORE), eq(0L), any(Pageable.class)))
+                .thenReturn(List.of(logged(1, "op-1", MEASURE_2_E), logged(2, "op-ai", MEASURE_2_F, true)));
+    }
+
+    @Test
+    void recoveryHappensOnceAndLaterJoinersAlsoGetTheRestoredScore() throws Exception {
+        restartWithUnsavedAiDraft();
+        join("A", OWNER, 2);
+
+        // B vào sau, vẫn giữ bản cũ tới seq 2: cũng phải nhận cả bài đã trả về, không có đề xuất thứ hai
+        JoinResult second = join("B", GUEST, 2);
+
+        assertThat(second.xml()).contains("<step>D</step>").doesNotContain("<step>F</step>");
+        verify(suggestionService, org.mockito.Mockito.times(1))
+                .createFromSystem(any(), any(), anyInt(), any(), any(), any());
+        verify(messaging, never())
+                .convertAndSendToUser(
+                        eq(GUEST),
+                        eq("/queue/live-errors"),
+                        argThat((Object o) -> o instanceof LiveError e
+                                && e.code() == CollabErrorCode.LIVE_DRAFT_RECOVERED.getCode()));
+    }
+
+    @Test
+    void recoverySuggestionExplainsWhatHappened() throws Exception {
+        restartWithUnsavedAiDraft();
+
+        join("A", OWNER, -1);
+
+        ArgumentCaptor<String> title = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<String> description = ArgumentCaptor.forClass(String.class);
+        verify(suggestionService)
+                .createFromSystem(
+                        eq(SCORE), any(), eq(3), eq(SuggestionSource.LIVE_RECOVERY), title.capture(),
+                        description.capture());
+        assertThat(title.getValue()).contains("bản nháp hợp âm AI");
+        assertThat(description.getValue()).contains("thao tác 1–2");
+    }
+
+    @Test
+    void editsAfterRecoveryAreSavedNormally() throws Exception {
+        restartWithUnsavedAiDraft();
+        when(scoreEditService.saveLiveSnapshot(eq(SCORE), any(byte[].class), eq("\"v3\""), any()))
+                .thenReturn(ScoreSaveResponse.builder().version(4).build());
+        join("A", OWNER, -1);
+        lock("A", OWNER, new MeasureRef(0, 1));
+
+        // Sửa tiếp trên bản đã trả về (ô 2 là D) với seq hiện tại 3
+        service.ops(SCORE, "A", OWNER, edit("op-new", 3, MEASURE_2, MEASURE_2_E));
+        service.save(SCORE, "A");
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, Object>> meta = ArgumentCaptor.forClass(Map.class);
+        ArgumentCaptor<byte[]> saved = ArgumentCaptor.forClass(byte[].class);
+        verify(scoreEditService).saveLiveSnapshot(eq(SCORE), saved.capture(), eq("\"v3\""), meta.capture());
+        assertThat(new String(saved.getValue(), StandardCharsets.UTF_8))
+                .contains("<step>E</step>")
+                .doesNotContain("<step>F</step>");
+        assertThat(meta.getValue()).containsEntry("seqFrom", 4L).containsEntry("seqTo", 4L);
+    }
+
+    @Test
+    void opsDuringTheReleaseGraceAreStillMarkedAsDraft() throws Exception {
+        join("A", OWNER, -1);
+        join("B", GUEST, -1);
+        service.holdAutosave(SCORE, "A", new HoldRequest(true));
+        lock("A", OWNER, new MeasureRef(0, 1));
+        for (int i = 0; i < LiveCollabService.HOLD_MAX_MINUTES * 4; i++) {
+            clock.now = clock.now.plus(Duration.ofSeconds(15));
+            service.presence(SCORE, "A", OWNER, new PresenceRequest(null));
+            service.presence(SCORE, "B", GUEST, new PresenceRequest(null));
+            service.sweep();
+        }
+
+        // Đã hết hạn, đang trong 30 giây chờ gỡ: lệnh gỡ của A vẫn tính là bản nháp
+        service.ops(SCORE, "A", OWNER, edit("op-undo", 0, MEASURE_2, MEASURE_2_E));
+        service.holdAutosave(SCORE, "A", new HoldRequest(false));
+        service.ops(SCORE, "A", OWNER, edit("op-after", 1, MEASURE_2_E, MEASURE_2_F));
+
+        ArgumentCaptor<ScoreLiveOp> rows = ArgumentCaptor.forClass(ScoreLiveOp.class);
+        verify(opRepository, org.mockito.Mockito.times(2)).save(rows.capture());
+        ObjectMapper mapper = new ObjectMapper();
+        assertThat(mapper.readValue(rows.getAllValues().get(0).getPayload(), OpBroadcast.class).draft()).isTrue();
+        assertThat(mapper.readValue(rows.getAllValues().get(1).getPayload(), OpBroadcast.class).draft()).isFalse();
+    }
+
+    @Test
+    void aiDraftThatWasAlreadyRemovedBeforeTheRestartNeedsNoSuggestion() throws Exception {
+        when(scoreContentService.liveSeqOfCurrent(SCORE)).thenReturn(OptionalLong.of(0));
+        when(opRepository.maxSeq(SCORE)).thenReturn(2L);
+        // Nạp bản nháp rồi gỡ: nội dung như version đã lưu
+        when(opRepository.findByScoreIdAndSeqGreaterThanOrderBySeqAsc(eq(SCORE), eq(0L), any(Pageable.class)))
+                .thenReturn(List.of(logged(1, "op-ai", MEASURE_2_F, true), logged(2, "op-undo", MEASURE_2, true)));
+
+        join("A", OWNER, -1);
+
+        verify(suggestionService, never()).createFromSystem(any(), any(), anyInt(), any(), any(), any());
+        verify(scoreEditService, never()).saveLiveSnapshot(any(), any(), any(), any());
+    }
+
+    @Test
+    void suggestionFailureFallsBackToSavingSoNoWorkIsLost() throws Exception {
+        when(scoreContentService.liveSeqOfCurrent(SCORE)).thenReturn(OptionalLong.of(0));
+        when(opRepository.maxSeq(SCORE)).thenReturn(1L);
+        when(opRepository.findByScoreIdAndSeqGreaterThanOrderBySeqAsc(eq(SCORE), eq(0L), any(Pageable.class)))
+                .thenReturn(List.of(logged(1, "op-ai", MEASURE_2_F, true)));
+        when(suggestionService.createFromSystem(any(), any(), anyInt(), any(), any(), any()))
+                .thenThrow(new RuntimeException("disk full"));
+        when(scoreEditService.saveLiveSnapshot(eq(SCORE), any(byte[].class), eq("\"v3\""), any()))
+                .thenReturn(ScoreSaveResponse.builder().version(4).build());
+
+        join("A", OWNER, -1);
+
+        verify(scoreEditService).saveLiveSnapshot(eq(SCORE), any(byte[].class), eq("\"v3\""), any());
     }
 
     @Test

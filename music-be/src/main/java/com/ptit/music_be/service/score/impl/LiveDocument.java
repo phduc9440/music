@@ -172,6 +172,19 @@ public final class LiveDocument {
         }
     }
 
+    /**
+     * Bỏ mọi thay đổi chưa lưu, trả về đúng version đã lưu. Seq tăng thêm một và mọi seq cũ không còn phát lại được, nên
+     * client nào vào lại cũng nhận cả bài mới (không giữ bản cũ có thay đổi đã bỏ).
+     */
+    public void discardUnsaved() {
+        synchronized (monitor) {
+            load(MusicXmlInspector.parseStored(savedXml.getBytes(StandardCharsets.UTF_8)));
+            seq += 1;
+            startSeq = seq;
+            savedSeq = seq;
+        }
+    }
+
     /** Coi các thao tác tới {@code savedTo} như đã lưu mà không tạo version (chúng không đổi nội dung). */
     public void markUnchanged(long savedTo) {
         synchronized (monitor) {

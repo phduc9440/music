@@ -66,6 +66,10 @@ public final class LiveMessages {
      * Một thao tác đã được nhận. {@code structuralXml} khác null là thao tác cấu trúc (thay cả bài); khi đó
      * {@code structuralHashes} là mã băm mọi ô của bài mới.
      */
+    /**
+     * {@code draft}: người gửi đang mở bản nháp hợp âm AI lúc gửi (nạp, đổi phương án, sửa, gỡ bản nháp...). Ghi kèm
+     * nhật ký để khi máy chủ khởi động lại không lưu bản nháp chưa duyệt thành version.
+     */
     public record OpBroadcast(
             String scoreId,
             long seq,
@@ -74,7 +78,8 @@ public final class LiveMessages {
             String memberId,
             List<MeasureXml> measures,
             String structuralXml,
-            List<List<String>> structuralHashes) {}
+            List<List<String>> structuralHashes,
+            boolean draft) {}
 
     /** Thao tác bị từ chối, gửi riêng người gửi, kèm nội dung hiện tại của các ô để họ tải lại. */
     public record OpRejected(

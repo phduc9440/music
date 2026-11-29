@@ -182,6 +182,7 @@
   "3121": "This co-editing session is full (10 editors)",
   "3122": "This score is being edited together; use co-editing mode or wait until everyone leaves before saving",
   "3123": "The score owner's plan does not include real-time co-editing",
+  "3119": "The server restarted while an AI chord draft was still unreviewed. Unsaved changes were kept as a suggestion in the Suggestions tab, and the score is back to its last saved version.",
   "3120": "Your AI chord draft was open for over 15 minutes while others were editing, so it was removed to let them save. The suggestion is still there; reopen it any time.",
   "3124": "The co-editing operation is invalid",
   "3125": "Someone in the session is reviewing an AI chord draft; wait until they save or discard it, then open yours",

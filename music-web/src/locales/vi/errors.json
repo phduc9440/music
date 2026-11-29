@@ -182,6 +182,7 @@
   "3121": "Phiên cùng sửa đã đủ 10 người",
   "3122": "Bản nhạc đang được cùng sửa, hãy dùng chế độ cùng sửa hoặc đợi mọi người thoát rồi lưu",
   "3123": "Gói của chủ bản nhạc chưa hỗ trợ cùng sửa theo thời gian thực",
+  "3119": "Máy chủ vừa khởi động lại khi còn bản nháp hợp âm AI chưa duyệt. Thay đổi chưa lưu được giữ thành một đề xuất ở tab Đề xuất, bản nhạc trở về phiên bản đã lưu.",
   "3120": "Bản nháp hợp âm AI đã mở quá 15 phút khi có người cùng sửa nên được gỡ để không chặn người khác lưu. Gợi ý vẫn còn, mở lại khi cần.",
   "3124": "Thao tác cùng sửa không hợp lệ",
   "3125": "Có người trong phiên đang xem một bản nháp hợp âm AI; chờ họ lưu hoặc bỏ rồi hãy mở",

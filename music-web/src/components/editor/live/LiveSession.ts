@@ -53,9 +53,9 @@ const MAX_LOCK_KEYS = 64;
 
 /**
  * Mã lỗi server buộc gỡ bản nháp hợp âm AI đang mở (gợi ý vẫn mở): 3125 người khác vừa mở bản nháp trước, 3120 bản nháp
- * đã chặn người cùng sửa quá 15 phút.
+ * đã chặn người cùng sửa quá 15 phút, 3119 máy chủ khởi động lại và đã trả bản nhạc về phiên bản đã lưu.
  */
-export const revokesAiDraft = (code: number): boolean => code === 3125 || code === 3120;
+export const revokesAiDraft = (code: number): boolean => code === 3125 || code === 3120 || code === 3119;
 
 /** Các ô (không trùng, theo thứ tự gặp) chứa các nốt `ids`; id không còn trong bản nhạc thì bỏ qua. */
 export function measureRefsOf(doc: ScoreDocument, ids: Iterable<string>): LiveMeasureRef[] {

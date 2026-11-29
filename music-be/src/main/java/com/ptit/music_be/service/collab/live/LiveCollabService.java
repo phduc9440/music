@@ -100,6 +100,11 @@ public class LiveCollabService {
         /** Vừa phát lại thao tác chưa lưu từ nhật ký: lưu thành version ngay khi có người vào (đã biết lưu bằng quyền ai). */
         final AtomicBoolean needsSnapshot = new AtomicBoolean(false);
         /**
+         * Thao tác chưa lưu vừa phát lại có thao tác của bản nháp hợp âm AI chưa duyệt: khi có người vào thì giữ chúng
+         * thành đề xuất và trả bản nhạc về version đã lưu, thay vì lưu thành version.
+         */
+        final AtomicBoolean needsDraftRecovery = new AtomicBoolean(false);
+        /**
          * Tab đang giữ (sessionId → lúc bắt đầu giữ): đang xem bản nháp hợp âm AI, chỉ thành version khi chính người đó
          * bấm Lưu nên không tự lưu khi yên và người khác không bấm Lưu được. Tab rời phiên / mất nhịp tim thì tự nhả; chặn
          * người khác quá {@value #HOLD_MAX_MINUTES} phút thì bị bỏ (xem {@link LiveCollabService#sweep}).
@@ -263,6 +268,9 @@ public class LiveCollabService {
             throw e;
         }
         live.touchEditor(email, who.memberName());
+        if (live.needsDraftRecovery.compareAndSet(true, false)) {
+            recoverDraft(scoreId, live, email);
+        }
         if (live.needsSnapshot.compareAndSet(true, false)) {
             flush(scoreId, false);
         }
@@ -423,7 +431,8 @@ public class LiveCollabService {
                     participant.memberId(),
                     toMessages(outcome.measures()),
                     outcome.structuralXml(),
-                    outcome.structuralXml() == null ? null : live.document.hashes());
+                    outcome.structuralXml() == null ? null : live.document.hashes(),
+                    live.autosaveHolds.containsKey(sessionId) || live.releasingHolds.containsKey(sessionId));
             persist(broadcast, participant.memberId(), now);
             live.lastOpAt = now;
             live.touchEditor(email, participant.name());
@@ -559,8 +568,15 @@ public class LiveCollabService {
                 LiveDocument.open(content.bytes(), content.version(), unsavedOps ? savedTo.getAsLong() : lastLogged);
         Live created = new Live(document, clock.instant());
         if (unsavedOps) {
-            replay(scoreId, document, lastLogged);
-            created.needsSnapshot.set(document.hasUnsaved());
+            boolean draftOps = replay(scoreId, document, lastLogged);
+            if (document.hasUnsaved()) {
+                // Nội dung như version đã lưu (nạp rồi gỡ bản nháp...) thì lần lưu đó tự bỏ qua, không tạo version
+                if (draftOps && !document.matchesSaved()) {
+                    created.needsDraftRecovery.set(true);
+                } else {
+                    created.needsSnapshot.set(true);
+                }
+            }
         }
         Live winner = lives.putIfAbsent(scoreId, created);
         registry.markActive(scoreId);
@@ -572,9 +588,10 @@ public class LiveCollabService {
      * đúng thứ tự seq. Gặp thao tác thiếu hoặc không áp được thì dừng ở thao tác trước đó và ghi log; seq vẫn được đẩy tới
      * {@code lastLogged} để không dùng lại seq cũ.
      */
-    private void replay(String scoreId, LiveDocument document, long lastLogged) {
+    private boolean replay(String scoreId, LiveDocument document, long lastLogged) {
         long from = document.seq();
         String stopReason = null;
+        boolean draftOps = false;
         while (stopReason == null && document.seq() < lastLogged) {
             List<ScoreLiveOp> batch = opRepository.findByScoreIdAndSeqGreaterThanOrderBySeqAsc(
                     scoreId, document.seq(), PageRequest.of(0, MAX_REPLAY));
@@ -597,6 +614,7 @@ public class LiveCollabService {
                     stopReason = "không áp được thao tác " + row.getSeq();
                     break;
                 }
+                draftOps |= op.draft();
             }
         }
         long reached = document.seq();
@@ -607,6 +625,40 @@ public class LiveCollabService {
             log.error(
                     "Phiên cộng tác {}: phát lại dừng ở {} (cần tới {}): {}", scoreId, reached, lastLogged, stopReason);
         }
+        return draftOps;
+    }
+
+    /**
+     * Máy chủ dừng khi còn bản nháp hợp âm AI chưa duyệt (cờ giữ chỉ nằm trong bộ nhớ nên đã mất): giữ mọi thay đổi chưa
+     * lưu thành một đề xuất (không mất sửa đổi thật nào, cũng không lưu hợp âm AI chưa duyệt), trả bản nhạc của phiên về
+     * version đã lưu và báo người vào. Không tạo được đề xuất thì lưu như thường để không mất thay đổi.
+     */
+    private void recoverDraft(String scoreId, Live live, String email) {
+        LiveDocument doc = live.document;
+        synchronized (doc.lock()) {
+            long seqFrom = doc.firstUnsavedSeq();
+            long seqTo = doc.seq();
+            try {
+                suggestionService.createFromSystem(
+                        scoreId,
+                        doc.toBytes(),
+                        doc.baseVersion(),
+                        SuggestionSource.LIVE_RECOVERY,
+                        "Thay đổi chưa lưu của phiên cùng sửa (có bản nháp hợp âm AI)",
+                        "Máy chủ khởi động lại khi phiên cùng sửa còn bản nháp hợp âm AI chưa duyệt (thao tác " + seqFrom
+                                + "–" + seqTo + "). Các thay đổi chưa lưu được giữ ở đây thay vì tự lưu; chấp nhận đề"
+                                + " xuất để lấy lại chúng.");
+            } catch (RuntimeException e) {
+                log.error("Không giữ được bản nháp của phiên cộng tác {} thành đề xuất, lưu như thường: {}", scoreId,
+                        e.getMessage());
+                live.needsSnapshot.set(true);
+                return;
+            }
+            doc.discardUnsaved();
+        }
+        log.info("Phiên cộng tác {}: thay đổi chưa lưu có bản nháp hợp âm AI, đã giữ thành đề xuất", scoreId);
+        CollabErrorCode code = CollabErrorCode.LIVE_DRAFT_RECOVERED;
+        replyToUser(email, "/queue/live-errors", new LiveError(code.getCode(), code.getMessage()));
     }
 
     private static List<LiveDocument.MeasureXml> toDocument(List<LiveMessages.MeasureXml> measures) {

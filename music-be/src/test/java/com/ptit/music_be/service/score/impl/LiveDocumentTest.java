@@ -186,6 +186,57 @@ class LiveDocumentTest {
         assertThat(doc.baseVersion()).isEqualTo(4);
     }
 
+    // ---------------------------------------------------------------- bỏ thay đổi chưa lưu (khởi động lại khi còn bản nháp AI)
+
+    @Test
+    void discardUnsavedRestoresTheSavedVersionAndForcesClientsToReload() {
+        LiveDocument doc = open(score(measure(1, "C"), measure(2, "D")));
+        doc.applyMeasures("a", List.of(edit(1, measure(2, "D"), measure(2, "E"))));
+        doc.applyMeasures("b", List.of(edit(0, measure(1, "C"), measure(1, "G"))));
+        assertThat(doc.seq()).isEqualTo(2);
+
+        doc.discardUnsaved();
+
+        assertThat(doc.fullXml()).contains("<step>C</step>", "<step>D</step>").doesNotContain("<step>E</step>");
+        assertThat(doc.fullXml()).doesNotContain("<step>G</step>");
+        assertThat(doc.hasUnsaved()).isFalse();
+        assertThat(doc.matchesSaved()).isTrue();
+        assertThat(doc.baseVersion()).isEqualTo(3);
+        // Seq đi tiếp (không dùng lại), mọi seq cũ không còn phát lại được
+        assertThat(doc.seq()).isEqualTo(3);
+        assertThat(doc.startSeq()).isEqualTo(3);
+        // Mã băm khớp nội dung đã trả về: ô 2 lại là D
+        assertThat(doc.hashes().get(0).get(1)).isEqualTo(hashOf(measure(2, "D")));
+    }
+
+    @Test
+    void discardUnsavedGoesBackToTheLatestSaveNotTheOpenedVersion() {
+        LiveDocument doc = open(score(measure(1, "C"), measure(2, "D")));
+        doc.applyMeasures("a", List.of(edit(1, measure(2, "D"), measure(2, "E"))));
+        doc.markSaved(doc.seq(), 4);
+        doc.applyMeasures("b", List.of(edit(1, measure(2, "E"), measure(2, "F"))));
+
+        doc.discardUnsaved();
+
+        assertThat(doc.fullXml()).contains("<step>E</step>").doesNotContain("<step>F</step>");
+        assertThat(doc.baseVersion()).isEqualTo(4);
+    }
+
+    @Test
+    void editsAfterDiscardUnsavedContinueFromTheRestoredContent() {
+        LiveDocument doc = open(score(measure(1, "C"), measure(2, "D")));
+        doc.applyMeasures("a", List.of(edit(1, measure(2, "D"), measure(2, "E"))));
+        doc.discardUnsaved();
+
+        // Sửa dựa trên bản đã bỏ (E) bị từ chối, sửa dựa trên bản đã lưu (D) được nhận với seq kế tiếp
+        assertThat(doc.applyMeasures("stale", List.of(edit(1, measure(2, "E"), measure(2, "F")))).applied())
+                .isFalse();
+        Outcome next = doc.applyMeasures("fresh", List.of(edit(1, measure(2, "D"), measure(2, "A"))));
+        assertThat(next.applied()).isTrue();
+        assertThat(next.seq()).isEqualTo(3);
+        assertThat(doc.firstUnsavedSeq()).isEqualTo(3);
+    }
+
     // ---------------------------------------------------------------- phát lại (COL-T01)
 
     @Test
