@@ -85,6 +85,7 @@ public class LiveCollabService {
      * (hoặc người khác bấm Lưu ngay) sẽ lưu luôn bản nháp chưa duyệt.
      */
     static final int HOLD_RELEASE_GRACE_SECONDS = 30;
+
     static final int MAX_OPS_PER_SECOND = 20;
     static final int MAX_MEASURE_OP_BYTES = 256 * 1024;
     static final int MAX_STRUCTURAL_BYTES = 1024 * 1024;
@@ -476,8 +477,7 @@ public class LiveCollabService {
     public void save(String scoreId, String sessionId) {
         requireEditor(scoreId, sessionId);
         Live held = lives.get(scoreId);
-        if (held != null
-                && held.activeHolds(clock.instant()).stream().anyMatch(holder -> !holder.equals(sessionId))) {
+        if (held != null && held.activeHolds(clock.instant()).stream().anyMatch(holder -> !holder.equals(sessionId))) {
             throw new AppException(CollabErrorCode.LIVE_DRAFT_PENDING);
         }
         flush(scoreId, false);
@@ -645,11 +645,14 @@ public class LiveCollabService {
                         doc.baseVersion(),
                         SuggestionSource.LIVE_RECOVERY,
                         "Thay đổi chưa lưu của phiên cùng sửa (có bản nháp hợp âm AI)",
-                        "Máy chủ khởi động lại khi phiên cùng sửa còn bản nháp hợp âm AI chưa duyệt (thao tác " + seqFrom
+                        "Máy chủ khởi động lại khi phiên cùng sửa còn bản nháp hợp âm AI chưa duyệt (thao tác "
+                                + seqFrom
                                 + "–" + seqTo + "). Các thay đổi chưa lưu được giữ ở đây thay vì tự lưu; chấp nhận đề"
                                 + " xuất để lấy lại chúng.");
             } catch (RuntimeException e) {
-                log.error("Không giữ được bản nháp của phiên cộng tác {} thành đề xuất, lưu như thường: {}", scoreId,
+                log.error(
+                        "Không giữ được bản nháp của phiên cộng tác {} thành đề xuất, lưu như thường: {}",
+                        scoreId,
                         e.getMessage());
                 live.needsSnapshot.set(true);
                 return;

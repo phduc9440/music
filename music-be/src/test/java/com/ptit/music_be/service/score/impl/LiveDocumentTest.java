@@ -186,7 +186,8 @@ class LiveDocumentTest {
         assertThat(doc.baseVersion()).isEqualTo(4);
     }
 
-    // ---------------------------------------------------------------- bỏ thay đổi chưa lưu (khởi động lại khi còn bản nháp AI)
+    // ---------------------------------------------------------------- bỏ thay đổi chưa lưu (khởi động lại khi còn bản
+    // nháp AI)
 
     @Test
     void discardUnsavedRestoresTheSavedVersionAndForcesClientsToReload() {
@@ -229,7 +230,8 @@ class LiveDocumentTest {
         doc.discardUnsaved();
 
         // Sửa dựa trên bản đã bỏ (E) bị từ chối, sửa dựa trên bản đã lưu (D) được nhận với seq kế tiếp
-        assertThat(doc.applyMeasures("stale", List.of(edit(1, measure(2, "E"), measure(2, "F")))).applied())
+        assertThat(doc.applyMeasures("stale", List.of(edit(1, measure(2, "E"), measure(2, "F"))))
+                        .applied())
                 .isFalse();
         Outcome next = doc.applyMeasures("fresh", List.of(edit(1, measure(2, "D"), measure(2, "A"))));
         assertThat(next.applied()).isTrue();
