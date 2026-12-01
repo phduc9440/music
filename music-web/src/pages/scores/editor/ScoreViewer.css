@@ -667,6 +667,36 @@
   }
 }
 
+/* Máy tính nhỏ / iPad (768–1099px): Góp ý và Phát chỉ còn biểu tượng (tên ở tooltip và aria-label), nút sát nhau hơn,
+   để cả nhóm bên phải (kể cả nút ⋯) vừa một hàng cạnh chế độ xem + thu phóng */
+@media (min-width: 768px) and (max-width: 1099px) {
+  .sv-toolbar__right {
+    gap: 0.4rem;
+  }
+  .sv-toolbar__right .sv-btn-label {
+    display: none;
+  }
+  .sv-toolbar__center {
+    gap: 0.4rem;
+  }
+}
+/* 768–899px: nút Lưu cũng chỉ còn biểu tượng (tên + phím tắt ở tooltip) */
+@media (min-width: 768px) and (max-width: 899px) {
+  .sv-toolbar__right .sv-btn-label--save {
+    display: none;
+  }
+  /* nút gọn như bản điện thoại, hai cụm sát nhau hơn để nút ⋯ không rớt dòng ở 768px */
+  .sv-toolbar {
+    column-gap: 0.6rem;
+  }
+  .sv-toolbar__right .sc-btn {
+    padding-inline: 0.55rem;
+  }
+  .sv-toolbar__right .sv-group {
+    gap: 0.3rem;
+  }
+}
+
 /* ---- Mobile: dưới 768px, công cụ mở dạng bottom sheet ---- */
 @media (max-width: 767px) {
   /* thanh trên xếp hàng: (1) quay lại + tên bài, (2) các nút thao tác, (3) chế độ xem + thu phóng. Hai cột như iPad thì
@@ -1718,6 +1748,8 @@ h3.sv-tools__title {
   white-space: nowrap;
 }
 .sv-ribbon .sv-tool {
+  /* khung cho nhãn ẩn (position: absolute) nằm trong nút: không thì nhãn thoát khỏi vùng cuộn và làm cả trang tràn ngang */
+  position: relative;
   width: 40px;
   min-height: 40px;
   padding: 0.3rem;
