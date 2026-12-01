@@ -677,6 +677,35 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
+  /api/scores/recorded:
+    post:
+      tags: [Score create]
+      summary: Tạo bản nhạc từ phần ghi bằng đàn MIDI (trang /scores/record)
+      description: "Web dựng sẵn MusicXML từ các nốt đã đánh; server kiểm tra (chặn DOCTYPE/XXE, phải là score-partwise có ô nhịp) rồi lưu như bản trống: MANUAL, riêng tư, version 1. Lỗi: 2017/2018 tên hoặc tác giả không hợp lệ, 2013 MusicXML không hợp lệ, 2005 quá 2 MB, 3303 quá 200 ô nhịp, 3702 hết dung lượng theo gói"
+      operationId: createRecorded
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecordedScoreRequest'
+        required: true
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseBlankScoreResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '413':
+          description: MusicXML quá 2 MB (mã 2005)
+
   # ─── Score import ────────────────────────────
   /api/scores/import:
     post:
@@ -1584,6 +1613,19 @@ components:
         measures:
           type: integer
           format: int32
+    RecordedScoreRequest:
+      type: object
+      required: [title, musicXml]
+      properties:
+        title:
+          type: string
+          description: 1 đến 80 ký tự sau khi bỏ khoảng trắng hai đầu
+        composer:
+          type: string
+          description: Tùy chọn, tối đa 255 ký tự
+        musicXml:
+          type: string
+          description: Nội dung MusicXML score-partwise, tối đa 2 MB và 200 ô nhịp
     BlankScoreResponse:
       type: object
       properties:

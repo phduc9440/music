@@ -94,6 +94,7 @@ public final class LiveDocument {
     private int baseVersion;
     /** MusicXML của version đã lưu gần nhất, để không lưu version mới khi thao tác chỉ đưa bản nhạc về như cũ. */
     private String savedXml;
+
     private final Set<String> seenOps = new LinkedHashSet<>();
 
     private LiveDocument(Document dom, int baseVersion, long startSeq) {

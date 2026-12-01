@@ -727,8 +727,12 @@ class LiveCollabServiceTest {
         ArgumentCaptor<ScoreLiveOp> rows = ArgumentCaptor.forClass(ScoreLiveOp.class);
         verify(opRepository, org.mockito.Mockito.times(2)).save(rows.capture());
         ObjectMapper mapper = new ObjectMapper();
-        assertThat(mapper.readValue(rows.getAllValues().get(0).getPayload(), OpBroadcast.class).draft()).isFalse();
-        assertThat(mapper.readValue(rows.getAllValues().get(1).getPayload(), OpBroadcast.class).draft()).isTrue();
+        assertThat(mapper.readValue(rows.getAllValues().get(0).getPayload(), OpBroadcast.class)
+                        .draft())
+                .isFalse();
+        assertThat(mapper.readValue(rows.getAllValues().get(1).getPayload(), OpBroadcast.class)
+                        .draft())
+                .isTrue();
     }
 
     @Test
@@ -802,7 +806,11 @@ class LiveCollabServiceTest {
         ArgumentCaptor<String> description = ArgumentCaptor.forClass(String.class);
         verify(suggestionService)
                 .createFromSystem(
-                        eq(SCORE), any(), eq(3), eq(SuggestionSource.LIVE_RECOVERY), title.capture(),
+                        eq(SCORE),
+                        any(),
+                        eq(3),
+                        eq(SuggestionSource.LIVE_RECOVERY),
+                        title.capture(),
                         description.capture());
         assertThat(title.getValue()).contains("bản nháp hợp âm AI");
         assertThat(description.getValue()).contains("thao tác 1–2");
@@ -851,8 +859,12 @@ class LiveCollabServiceTest {
         ArgumentCaptor<ScoreLiveOp> rows = ArgumentCaptor.forClass(ScoreLiveOp.class);
         verify(opRepository, org.mockito.Mockito.times(2)).save(rows.capture());
         ObjectMapper mapper = new ObjectMapper();
-        assertThat(mapper.readValue(rows.getAllValues().get(0).getPayload(), OpBroadcast.class).draft()).isTrue();
-        assertThat(mapper.readValue(rows.getAllValues().get(1).getPayload(), OpBroadcast.class).draft()).isFalse();
+        assertThat(mapper.readValue(rows.getAllValues().get(0).getPayload(), OpBroadcast.class)
+                        .draft())
+                .isTrue();
+        assertThat(mapper.readValue(rows.getAllValues().get(1).getPayload(), OpBroadcast.class)
+                        .draft())
+                .isFalse();
     }
 
     @Test

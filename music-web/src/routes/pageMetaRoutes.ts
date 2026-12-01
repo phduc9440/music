@@ -25,6 +25,8 @@ export const PAGE_META_ROUTES: PageMetaRoute[] = [
   { pattern: '/scores', key: 'scores', glyph: 'note' },
   { pattern: '/scores/upload', key: 'scoreUpload', glyph: 'note' },
   { pattern: '/scores/import', key: 'scoreImport', glyph: 'note' },
+  { pattern: '/scores/blank', key: 'scoreBlank', glyph: 'note' },
+  { pattern: '/scores/record', key: 'scoreRecord', glyph: 'note' },
   { pattern: '/scores/official', key: 'officialScores', glyph: 'note' },
   { pattern: '/scores/official-requests', key: 'officialRequests', glyph: 'note' },
   { pattern: '/scores/shared', key: 'sharedScores', glyph: 'note' },

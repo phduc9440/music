@@ -1,0 +1,232 @@
+/* Trang "Ghi từ đàn MIDI" (/scores/record). Khối nền dùng lại .sc-create-blank; màu chỉ qua biến --sc-*. */
+.sc-record {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  max-width: 1080px;
+}
+.sc-record h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.05rem;
+}
+.sc-record__hint {
+  margin: 0.4rem 0 0;
+  font-size: 0.85rem;
+  color: var(--sc-muted);
+}
+.sc-record__hint--end {
+  text-align: right;
+}
+
+/* Thiết bị nhập */
+.sc-record__device {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem 1.25rem;
+}
+.sc-record__device h2 {
+  margin: 0;
+}
+.sc-record__midi {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--sc-muted);
+}
+.sc-record__midi.is-ready {
+  color: var(--sc-ink);
+  font-weight: 600;
+}
+.sc-record__check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+.sc-record__check input {
+  width: 1.1rem;
+  height: 1.1rem;
+  accent-color: var(--sc-accent);
+}
+
+/* Dải phím: phím trắng chia đều độ rộng, phím đen nằm giữa hai phím trắng */
+.sc-record-keys {
+  display: flex;
+  height: 64px;
+  margin: 1rem 0;
+  border: 1px solid var(--sc-line);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.sc-record-key {
+  position: relative;
+  flex: 1;
+  background: var(--sc-card);
+  border-right: 1px solid var(--sc-line);
+  transition: background-color 80ms ease-out;
+}
+.sc-record-key:last-child {
+  border-right: 0;
+}
+.sc-record-key.is-c4 {
+  box-shadow: inset 0 -4px 0 var(--sc-accent-soft);
+}
+.sc-record-key--black {
+  position: absolute;
+  top: 0;
+  right: -30%;
+  z-index: 1;
+  width: 60%;
+  height: 60%;
+  background: var(--sc-ink);
+  border-right: 0;
+  border-radius: 0 0 3px 3px;
+}
+.sc-record-key.is-lit {
+  background: var(--sc-accent);
+}
+
+/* Hai cách ghi */
+.sc-record__modes {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.75rem;
+}
+.sc-record__mode {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-height: 44px;
+  padding: 0.75rem;
+  font: inherit;
+  font-size: 0.85rem;
+  text-align: left;
+  color: var(--sc-muted);
+  background: var(--sc-card);
+  border: 1px solid var(--sc-line);
+  border-radius: var(--sc-radius);
+  cursor: pointer;
+  transition: border-color 150ms ease-out;
+}
+.sc-record__mode strong {
+  color: var(--sc-ink);
+}
+.sc-record__mode.is-active {
+  border-color: var(--sc-accent);
+  box-shadow: inset 0 0 0 1px var(--sc-accent);
+}
+.sc-record__mode:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.sc-record__mode:focus-visible {
+  outline: 2px solid var(--sc-accent);
+  outline-offset: 2px;
+}
+
+.sc-record__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+  margin-top: 1rem;
+}
+.sc-record__inline-label {
+  align-self: center;
+  margin-right: 0.25rem;
+  font-size: 0.85rem;
+  color: var(--sc-muted);
+}
+.sc-record__kbd {
+  margin-left: 0.35rem;
+  padding: 0 0.3rem;
+  font: inherit;
+  font-size: 0.75em;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  opacity: 0.65;
+}
+.sc-record__hint--full {
+  flex-basis: 100%;
+  margin-top: 0;
+}
+.sc-record__rec {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  margin-left: auto;
+}
+.sc-record__dot {
+  width: 0.7rem;
+  height: 0.7rem;
+  background: currentColor;
+  border-radius: 50%;
+}
+.sc-record__rec.is-on .sc-record__dot {
+  border-radius: 2px;
+  animation: sc-record-pulse 1s ease-in-out infinite;
+}
+@keyframes sc-record-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.sc-record__status {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.5rem;
+  margin: 1rem 0 0;
+  font-size: 0.95rem;
+}
+.sc-record__count {
+  display: inline-grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  font-size: 1.3rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--sc-accent);
+  border: 2px solid var(--sc-accent);
+  border-radius: 50%;
+}
+
+.sc-record__preview {
+  min-height: 220px;
+  overflow-x: auto;
+}
+
+.sc-record__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+@media (max-width: 720px) {
+  .sc-record__modes {
+    grid-template-columns: 1fr;
+  }
+  .sc-record__rec {
+    margin-left: 0;
+  }
+  .sc-record-keys {
+    height: 48px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sc-record__rec.is-on .sc-record__dot {
+    animation: none;
+  }
+  .sc-record-key,
+  .sc-record__mode {
+    transition: none;
+  }
+}

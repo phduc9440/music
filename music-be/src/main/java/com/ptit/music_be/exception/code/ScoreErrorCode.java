@@ -98,6 +98,7 @@ public enum ScoreErrorCode implements ErrorCode {
             "Tùy chọn bản nhạc trống không hợp lệ (khóa -7..7, tử số nhịp 1..12, mẫu số 2/4/8/16, tempo 20..300,"
                     + " 1..200 ô)",
             HttpStatus.BAD_REQUEST),
+    RECORDED_SCORE_TOO_LONG(3303, "Phần ghi từ đàn quá dài, tối đa 200 ô nhịp", HttpStatus.BAD_REQUEST),
     COMPOSER_NOT_EXISTED(3501, "Nhạc sĩ không tồn tại", HttpStatus.NOT_FOUND),
     COMPOSER_NAME_INVALID(3502, "Tên nhạc sĩ là bắt buộc và tối đa 255 ký tự", HttpStatus.BAD_REQUEST),
     COMPOSER_DUPLICATED(3503, "Đã có nhạc sĩ trùng tên (đường dẫn)", HttpStatus.CONFLICT),
