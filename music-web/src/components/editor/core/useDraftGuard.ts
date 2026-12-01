@@ -83,9 +83,7 @@ export function useDraftGuard(o: DraftGuardOptions) {
 
   const confirmLeave = useCallback(
     async () =>
-      !(liveRef.current?.active
-        ? liveRef.current.state.pending > 0 || heldRef.current
-        : historyRef.current.dirty) ||
+      !(liveRef.current?.active ? liveRef.current.state.pending > 0 || heldRef.current : historyRef.current.dirty) ||
       confirmDialog(leaveDialogOptions()),
     [confirmDialog, historyRef, liveRef],
   );

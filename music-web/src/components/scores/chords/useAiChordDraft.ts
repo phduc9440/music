@@ -66,7 +66,13 @@ export interface AiChordDraftState {
 const NO_ROWS: AiChordRow[] = [];
 
 /** Hợp âm AI gợi ý được nạp làm bản nháp trong trình chỉnh sửa (hướng A: chỉ thành phiên bản mới khi người dùng lưu). */
-export function useAiChordDraft({ doc, editor, canEdit, onFallback, otherReviewer = null }: Options): AiChordDraftState {
+export function useAiChordDraft({
+  doc,
+  editor,
+  canEdit,
+  onFallback,
+  otherReviewer = null,
+}: Options): AiChordDraftState {
   const [loaded, setDraft] = useState<AiChordDraft | null>(null);
   const [loading, setLoading] = useState(false);
   const [switching, setSwitching] = useState(false);
