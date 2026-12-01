@@ -30,6 +30,7 @@ import com.ptit.music_be.dto.enums.score.BlankPreset;
 import com.ptit.music_be.dto.enums.score.FileType;
 import com.ptit.music_be.dto.enums.score.KeyMode;
 import com.ptit.music_be.dto.request.score.BlankScoreRequest;
+import com.ptit.music_be.dto.request.score.RecordedScoreRequest;
 import com.ptit.music_be.dto.response.score.BlankScoreResponse;
 import com.ptit.music_be.entity.Member;
 import com.ptit.music_be.entity.Score;
@@ -233,5 +234,115 @@ class ScoreCreateServiceImplTest {
         ArgumentCaptor<Score> score = ArgumentCaptor.forClass(Score.class);
         verify(scoreRepository).save(score.capture());
         assertThat(score.getValue().getComposer()).isEqualTo("Mozart");
+    }
+
+    // ------------------------------------------------------------------ ghi từ đàn MIDI (/scores/record)
+
+    /** MusicXML piano hai khuông, {@code measures} ô 4/4, Rê trưởng, ♩ = 90; ô nào cũng là dấu lặng nguyên ô. */
+    private static String recordedXml(int measures) {
+        StringBuilder body = new StringBuilder();
+        for (int i = 1; i <= measures; i++) {
+            body.append("<measure number=\"").append(i).append("\">");
+            if (i == 1) {
+                body.append("<attributes><divisions>8</divisions><key><fifths>2</fifths><mode>major</mode></key>"
+                        + "<time><beats>4</beats><beat-type>4</beat-type></time><staves>2</staves>"
+                        + "<clef number=\"1\"><sign>G</sign><line>2</line></clef>"
+                        + "<clef number=\"2\"><sign>F</sign><line>4</line></clef></attributes>"
+                        + "<direction placement=\"above\"><direction-type><metronome><beat-unit>quarter</beat-unit>"
+                        + "<per-minute>90</per-minute></metronome></direction-type><sound tempo=\"90\"/></direction>");
+            }
+            body.append("<note><pitch><step>D</step><octave>4</octave></pitch><duration>32</duration><voice>1</voice>"
+                    + "<type>whole</type><staff>1</staff></note><backup><duration>32</duration></backup>"
+                    + "<note><rest measure=\"yes\"/><duration>32</duration><voice>5</voice><staff>2</staff></note>"
+                    + "</measure>");
+        }
+        return "<?xml version=\"1.0\" encoding=\"UTF-8\"?><score-partwise version=\"4.0\">"
+                + "<part-list><score-part id=\"P1\"><part-name>Piano</part-name></score-part></part-list>"
+                + "<part id=\"P1\">" + body + "</part></score-partwise>";
+    }
+
+    private static RecordedScoreRequest recorded(String xml) {
+        return RecordedScoreRequest.builder()
+                .title("  Ghi từ đàn  ")
+                .composer(" ")
+                .musicXml(xml)
+                .build();
+    }
+
+    private ErrorCode recordedErrorOf(RecordedScoreRequest request) {
+        return catchThrowableOfType(AppException.class, () -> service.createRecorded(request))
+                .getErrorCode();
+    }
+
+    @Test
+    void recordedScoreIsSavedAsAManualScoreWithTheGivenMusicXml() throws Exception {
+        String xml = recordedXml(3);
+        BlankScoreResponse response = service.createRecorded(recorded(xml));
+
+        assertThat(response.getScoreId()).isEqualTo("score-1");
+        assertThat(response.getVersion()).isEqualTo(1);
+        ArgumentCaptor<Score> score = ArgumentCaptor.forClass(Score.class);
+        verify(scoreRepository).save(score.capture());
+        Score saved = score.getValue();
+        assertThat(saved.getTitle()).isEqualTo("Ghi từ đàn");
+        assertThat(saved.getComposer()).isNull();
+        assertThat(saved.getSourceType()).isEqualTo("MANUAL");
+        assertThat(saved.getVisibility()).isEqualTo("PRIVATE");
+        assertThat(saved.getMeasureCount()).isEqualTo(3);
+        assertThat(saved.getKeySignature()).isEqualTo("D");
+        assertThat(saved.getTempoBpm()).isEqualTo(90);
+        assertThat(saved.getStaffCount()).isEqualTo(2);
+
+        ArgumentCaptor<InputStream> stored = ArgumentCaptor.forClass(InputStream.class);
+        verify(fileStorageService).store(stored.capture(), eq("scores/score-1/musicxml/v1.musicxml"));
+        assertThat(new String(stored.getValue().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8))
+                .isEqualTo(xml);
+        verify(entitlementService).checkStorage(eq("m-1"), anyLong());
+    }
+
+    @Test
+    void recordedScoreRejectsBrokenOrUnsafeMusicXmlWithoutSaving() {
+        assertThat(recordedErrorOf(recorded(null))).isEqualTo(ScoreErrorCode.MUSICXML_INVALID);
+        assertThat(recordedErrorOf(recorded("  "))).isEqualTo(ScoreErrorCode.MUSICXML_INVALID);
+        assertThat(recordedErrorOf(recorded("<score-partwise><part"))).isEqualTo(ScoreErrorCode.MUSICXML_INVALID);
+        assertThat(recordedErrorOf(recorded("<score-timewise version=\"4.0\"/>")))
+                .isEqualTo(ScoreErrorCode.MUSICXML_INVALID);
+        String withDoctype = "<?xml version=\"1.0\"?><!DOCTYPE x [<!ENTITY e SYSTEM \"file:///etc/passwd\">]>"
+                + recordedXml(1).substring(recordedXml(1).indexOf("<score-partwise"));
+        assertThat(recordedErrorOf(recorded(withDoctype))).isEqualTo(ScoreErrorCode.MUSICXML_INVALID);
+
+        verify(scoreRepository, never()).save(any());
+    }
+
+    @Test
+    void recordedScoreOverTwoHundredMeasuresOrTwoMegabytesIsRejected() {
+        assertThat(service.createRecorded(recorded(recordedXml(200))).getVersion())
+                .isEqualTo(1);
+        assertThat(recordedErrorOf(recorded(recordedXml(201)))).isEqualTo(ScoreErrorCode.RECORDED_SCORE_TOO_LONG);
+        String huge = recordedXml(1)
+                .replace("<part-name>Piano</part-name>", "<part-name>" + "x".repeat(2 * 1024 * 1024) + "</part-name>");
+        assertThat(recordedErrorOf(recorded(huge))).isEqualTo(ScoreErrorCode.FILE_TOO_LARGE);
+    }
+
+    @Test
+    void recordedScoreChecksTitleAndComposer() {
+        RecordedScoreRequest noTitle = recorded(recordedXml(1));
+        noTitle.setTitle("  ");
+        assertThat(recordedErrorOf(noTitle)).isEqualTo(ScoreErrorCode.SCORE_TITLE_INVALID);
+        RecordedScoreRequest longComposer = recorded(recordedXml(1));
+        longComposer.setComposer("x".repeat(256));
+        assertThat(recordedErrorOf(longComposer)).isEqualTo(ScoreErrorCode.SCORE_COMPOSER_INVALID);
+
+        verify(scoreRepository, never()).save(any());
+    }
+
+    @Test
+    void recordedScoreStopsAtTheStorageLimit() {
+        doThrow(new AppException(BillingErrorCode.PLAN_LIMIT_REACHED))
+                .when(entitlementService)
+                .checkStorage(eq("m-1"), anyLong());
+
+        assertThat(recordedErrorOf(recorded(recordedXml(2)))).isEqualTo(BillingErrorCode.PLAN_LIMIT_REACHED);
+        verify(scoreRepository, never()).save(any());
     }
 }

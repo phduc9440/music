@@ -120,7 +120,8 @@
     "heading": "Or create a score another way",
     "importTitle": "Import a MusicXML / MIDI file",
     "blankTitle": "Start from a blank score",
-    "omrTitle": "Digitize from a PDF / image"
+    "omrTitle": "Digitize from a PDF / image",
+    "recordTitle": "Record from a MIDI keyboard"
   },
   "startBlank": "Start from a blank score",
   "images_one": "{count} image",
@@ -547,5 +548,83 @@
     "saving": "Saving…",
     "saved": "Title saved",
     "failed": "Could not save the title"
+  },
+  "record": {
+    "title": "Record from a MIDI keyboard",
+    "subtitle": "Connect your piano to the computer with a MIDI cable and play: notes appear on the score right away, then save and keep editing in the editor.",
+    "setup": "Score setup",
+    "titlePlaceholder": "e.g. New melody",
+    "untitled": "Keyboard recording",
+    "layout": "Staves",
+    "layouts": {
+      "PIANO": "Piano (2 staves)",
+      "TREBLE": "One treble staff"
+    },
+    "layoutHints": {
+      "PIANO": "Middle C and above go to the treble staff, lower notes to the bass staff.",
+      "TREBLE": "Every note is written on one staff, good for melodies."
+    },
+    "timingLocked": "You already recorded in time: clear it to change the tempo or time signature.",
+    "input": "Keyboard and recording mode",
+    "midi": {
+      "searching": "Waiting for the browser to allow MIDI. If the address bar asks for MIDI access, choose Allow.",
+      "unsupported": "This browser does not support Web MIDI. Open the page in Chrome or Edge to use your keyboard.",
+      "denied": "The browser is blocking MIDI access. Allow MIDI in the site settings, then reload.",
+      "none": "No keyboard found. Plug it in with a USB-MIDI cable and the page will pick it up.",
+      "ready": "Connected: {devices}"
+    },
+    "modeLabel": "Recording mode",
+    "modes": {
+      "realtime": {
+        "name": "In time",
+        "hint": "Count in one bar, then play freely along with the click; durations are rounded for you."
+      },
+      "step": {
+        "name": "Note by note",
+        "hint": "Pick a duration, then press keys; keys pressed together become a chord."
+      }
+    },
+    "modeLocked": "Clear the recording to switch mode.",
+    "grid": "Round to",
+    "grids": {
+      "eighth": "Eighth",
+      "sixteenth": "Sixteenth"
+    },
+    "metronome": "Click while recording",
+    "start": "Start recording",
+    "continue": "Record more",
+    "stop": "Stop",
+    "duration": "Duration",
+    "durations": {
+      "whole": "Whole",
+      "half": "Half",
+      "quarter": "Quarter",
+      "eighth": "Eighth",
+      "16th": "16th",
+      "32nd": "32nd"
+    },
+    "dotted": "Dotted",
+    "rest": "Add a rest",
+    "undoStep": "Remove last step (Backspace)",
+    "status": {
+      "countIn": "Count-in: beat {beat}",
+      "recording": "Recording bar {measure}",
+      "limit": "Reached {max} bars, cannot record more.",
+      "measures": "Recorded {count} bars.",
+      "stepHint": "Pick a duration, then press a key to enter a note.",
+      "realtimeHint": "Press Start recording, listen to the one-bar count-in, then play."
+    },
+    "preview": "Score preview",
+    "clear": "Clear all",
+    "save": "Save and open the editor",
+    "saving": "Saving…",
+    "failed": "Could not save the score",
+    "needTitle": "Enter a title to save.",
+    "leave": {
+      "title": "Discard the recording?",
+      "message": "What you recorded from the keyboard has not been saved and will be lost if you leave this page.",
+      "confirm": "Discard and leave",
+      "stay": "Stay"
+    }
   }
 }

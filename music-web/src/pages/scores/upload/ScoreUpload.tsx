@@ -273,7 +273,7 @@ export default function ScoreUpload() {
                 </ul>
               </>
             )}
-            <CreateAlternatives options={['import', 'blank']} disabled={busy} />
+            <CreateAlternatives options={['import', 'record', 'blank']} disabled={busy} />
           </section>
 
           <aside className="sc-upload__side">
