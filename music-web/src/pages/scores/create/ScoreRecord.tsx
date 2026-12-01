@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'react-toastify';
 import { useNavigate } from '../../../routes/useTransitionNavigate';
 import ComposerDatalist from '../../../components/composers/ComposerDatalist';
 import MusicXmlViewer from '../../../components/scores/viewer/MusicXmlViewer';
 import { accidentalsLabel, KEY_FIFTHS, keyName } from '../../../components/scores/create/keySignatures';
-import { useMidiRecorder } from '../../../components/scores/record/useMidiRecorder';
+import { STEP_SHORTCUTS, useMidiRecorder } from '../../../components/scores/record/useMidiRecorder';
 import { useLeaveGuard } from '../../../components/scores/record/useLeaveGuard';
 import {
   buildMusicXml,
@@ -14,7 +14,7 @@ import {
   measureUnits,
   unitMs,
 } from '../../../components/scores/record/recording';
-import type { KeyMode, RecordLayout, RecordSettings } from '../../../components/scores/record/recording';
+import type { DurationType, KeyMode, RecordLayout, RecordSettings } from '../../../components/scores/record/recording';
 import type { MidiStatus } from '../../../components/player/engine/webMidiInput';
 import { scoreCreateApi } from '../../../services';
 import { getErrorMessage, MAX_COMPOSER, MAX_TITLE } from '../../../utils/score';
@@ -40,6 +40,12 @@ const PREVIEW_THROTTLE_MS = 500;
 const KEYS_FROM = 36;
 const KEYS_TO = 96;
 const BLACK = new Set([1, 3, 6, 8, 10]);
+
+/** Phím tắt của từng trường độ (giống MuseScore), để hiện trên nút. */
+const SHORTCUT_OF = Object.fromEntries(Object.entries(STEP_SHORTCUTS).map(([key, type]) => [type, key])) as Record<
+  DurationType,
+  string
+>;
 
 const midiStatusText = (status: MidiStatus | null): string => {
   if (!status) return t('upload.record.midi.searching');
@@ -112,12 +118,17 @@ export default function ScoreRecord() {
     () => buildMusicXml(tracks, settings, { title: title || t('upload.record.untitled') }),
     [tracks, settings, title],
   );
+  // Đang ghi: cứ PREVIEW_THROTTLE_MS vẽ lại một lần theo bản mới nhất (dữ liệu đổi mỗi 100 ms nên không chờ nó ngừng đổi)
+  const latestXmlRef = useRef(xml);
+  useEffect(() => {
+    latestXmlRef.current = xml;
+  });
   const [throttledXml, setThrottledXml] = useState(xml);
   useEffect(() => {
     if (!recording) return;
-    const timer = window.setTimeout(() => setThrottledXml(xml), PREVIEW_THROTTLE_MS);
-    return () => window.clearTimeout(timer);
-  }, [xml, recording]);
+    const timer = window.setInterval(() => setThrottledXml(latestXmlRef.current), PREVIEW_THROTTLE_MS);
+    return () => window.clearInterval(timer);
+  }, [recording]);
   const previewXml = recording ? throttledXml : xml;
 
   // Còn phần ghi chưa lưu: hỏi lại khi đóng tab, bấm Back của trình duyệt hoặc nút Quay lại
@@ -410,9 +421,11 @@ export default function ScoreRecord() {
                     className={`sc-btn sc-btn--sm ${recorder.stepChoice.type === type ? 'sc-btn--primary' : ''}`}
                     aria-pressed={recorder.stepChoice.type === type}
                     disabled={busy}
+                    aria-keyshortcuts={SHORTCUT_OF[type]}
                     onClick={() => recorder.setStepChoice({ ...recorder.stepChoice, type })}
                   >
                     {t(`upload.record.durations.${type}`)}
+                    <kbd className="sc-record__kbd">{SHORTCUT_OF[type]}</kbd>
                   </button>
                 ))}
                 <button
@@ -420,26 +433,37 @@ export default function ScoreRecord() {
                   className={`sc-btn sc-btn--sm ${recorder.stepChoice.dotted ? 'sc-btn--primary' : ''}`}
                   aria-pressed={recorder.stepChoice.dotted}
                   disabled={busy || recorder.stepChoice.type === '32nd'}
+                  aria-keyshortcuts="."
                   onClick={() =>
                     recorder.setStepChoice({ ...recorder.stepChoice, dotted: !recorder.stepChoice.dotted })
                   }
                 >
                   {t('upload.record.dotted')}
+                  <kbd className="sc-record__kbd">.</kbd>
                 </button>
               </div>
               <div className="sc-create-blank__segment">
-                <button type="button" className="sc-btn sc-btn--sm" disabled={busy} onClick={recorder.addRest}>
+                <button
+                  type="button"
+                  className="sc-btn sc-btn--sm"
+                  disabled={busy}
+                  aria-keyshortcuts="0"
+                  onClick={recorder.addRest}
+                >
                   {t('upload.record.rest')}
+                  <kbd className="sc-record__kbd">0</kbd>
                 </button>
                 <button
                   type="button"
                   className="sc-btn sc-btn--sm"
                   disabled={busy || !hasContent}
+                  aria-keyshortcuts="Backspace"
                   onClick={recorder.undoStep}
                 >
                   {t('upload.record.undoStep')}
                 </button>
               </div>
+              <p className="sc-record__hint sc-record__hint--full">{t('upload.record.shortcutHint')}</p>
             </div>
           )}
 

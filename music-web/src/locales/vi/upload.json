@@ -601,7 +601,7 @@
     },
     "dotted": "Chấm dôi",
     "rest": "Thêm dấu lặng",
-    "undoStep": "Xóa bước cuối (Backspace)",
+    "undoStep": "Xóa bước cuối",
     "status": {
       "countIn": "Đếm vào: phách {beat}",
       "recording": "Đang ghi ô {measure}",
@@ -621,6 +621,7 @@
       "message": "Phần ghi từ đàn chưa được lưu sẽ mất nếu rời trang này.",
       "confirm": "Bỏ và rời trang",
       "stay": "Ở lại"
-    }
+    },
+    "shortcutHint": "Phím tắt như MuseScore: 2–7 chọn trường độ, dấu chấm bật chấm dôi, 0 thêm dấu lặng, Backspace xóa bước cuối. Giữ Shift khi bấm phím đàn để thêm nốt vào hợp âm vừa ghi."
   }
 }

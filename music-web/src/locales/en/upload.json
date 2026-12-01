@@ -605,7 +605,7 @@
     },
     "dotted": "Dotted",
     "rest": "Add a rest",
-    "undoStep": "Remove last step (Backspace)",
+    "undoStep": "Remove last step",
     "status": {
       "countIn": "Count-in: beat {beat}",
       "recording": "Recording bar {measure}",
@@ -625,6 +625,7 @@
       "message": "What you recorded from the keyboard has not been saved and will be lost if you leave this page.",
       "confirm": "Discard and leave",
       "stay": "Stay"
-    }
+    },
+    "shortcutHint": "Shortcuts as in MuseScore: 2–7 pick the duration, period toggles the dot, 0 adds a rest, Backspace removes the last step. Hold Shift while pressing a key to add it to the chord you just entered."
   }
 }

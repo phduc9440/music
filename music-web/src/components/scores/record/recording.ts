@@ -193,7 +193,8 @@ const alignOf = (piece: Piece): number => (piece.dots ? (piece.units / 3) * 4 : 
 /**
  * Chia một độ dài thành các trường độ ghi được, bắt đầu từ vị trí `pos` trong ô (đơn vị 1/32), theo cách viết thường
  * gặp:
- * - Nốt bắt đầu ở đầu phách: được dài trọn số phách (nốt trắng, trắng chấm dôi, tròn) hoặc ngắn hơn một phách.
+ * - Nốt bắt đầu ở đầu phách: được dài trọn số phách (nốt trắng, trắng chấm dôi, tròn), ngắn hơn một phách, hoặc là
+ *   nốt chấm dôi bắt đầu đúng nhịp của nó (4/4: đen chấm dôi ở phách 1 hoặc 3, ở phách 2 thì tách đen + móc đơn).
  * - Nốt bắt đầu giữa phách: không vắt qua phách sau (nghịch phách thì tách ra và nối dấu luyến).
  * - Dấu lặng ở nhịp đơn không chấm dôi và bắt đầu đúng nhịp của nó (4/4: lặng đen rồi lặng trắng, không lặng trắng giữa
  *   ô).
@@ -209,7 +210,10 @@ export function splitDuration(
   const fits = (v: Piece, at: number, remaining: number): boolean => {
     if (v.units > remaining) return false;
     if (strictRest) return v.dots === 0 && at % v.units === 0;
-    if (at % beat === 0) return v.units % beat === 0 || (v.units < beat && at % alignOf(v) === 0);
+    // Đầu phách: trọn số phách, ngắn hơn một phách, hoặc nốt chấm dôi đặt đúng nhịp của nó (đen chấm dôi ở phách 1, 3)
+    if (at % beat === 0) {
+      return v.units % beat === 0 || ((v.units < beat || v.dots > 0) && at % alignOf(v) === 0);
+    }
     const nextBeat = (Math.floor(at / beat) + 1) * beat;
     return at + v.units <= nextBeat && at % alignOf(v) === 0;
   };

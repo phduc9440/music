@@ -139,6 +139,20 @@
   font-size: 0.85rem;
   color: var(--sc-muted);
 }
+.sc-record__kbd {
+  margin-left: 0.35rem;
+  padding: 0 0.3rem;
+  font: inherit;
+  font-size: 0.75em;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  opacity: 0.65;
+}
+.sc-record__hint--full {
+  flex-basis: 100%;
+  margin-top: 0;
+}
 .sc-record__rec {
   display: inline-flex;
   align-items: center;

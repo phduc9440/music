@@ -14,7 +14,15 @@ import {
   unitMs,
   unitsOf,
 } from './recording';
-import type { DurationChoice, PlayedNote, QuantizeGrid, RecordSettings, StepEntry, Tracks } from './recording';
+import type {
+  DurationChoice,
+  DurationType,
+  PlayedNote,
+  QuantizeGrid,
+  RecordSettings,
+  StepEntry,
+  Tracks,
+} from './recording';
 
 export type RecordMode = 'realtime' | 'step';
 /** idle: chưa ghi / đã dừng; countin: đang đếm vào một ô; recording: đang ghi theo nhịp. */
@@ -25,6 +33,17 @@ const START_DELAY_S = 0.15;
 /** Hẹn trước tiếng gõ trong khoảng này (giây), quét mỗi SCHEDULE_MS. */
 const LOOKAHEAD_S = 0.12;
 const SCHEDULE_MS = 25;
+/** Nhấn trước phách 1 trong khoảng này (đơn vị 1/32, tức nửa nốt móc kép) vẫn được ghi vào phách 1. */
+const EARLY_TOLERANCE_UNITS = 1;
+/** Phím số chọn trường độ, giống MuseScore (phím 1 của MuseScore là nốt 1/64, ở đây không có). */
+export const STEP_SHORTCUTS: Readonly<Record<string, DurationType>> = {
+  '2': '32nd',
+  '3': '16th',
+  '4': 'eighth',
+  '5': 'quarter',
+  '6': 'half',
+  '7': 'whole',
+};
 /** Vẽ lại phần xem trước khi đang ghi (phím đang giữ kéo dài dần). */
 const PREVIEW_TICK_MS = 400;
 
@@ -57,6 +76,8 @@ export function useMidiRecorder(settings: RecordSettings) {
     live.current = { mode, phase, stepChoice, settings, entries };
   });
   const heldRef = useRef(new Set<number>());
+  /** Phím Shift đang giữ (chế độ từng nốt): phím đàn bấm lúc này vào hợp âm vừa ghi. */
+  const shiftRef = useRef(false);
   /** Chế độ từng nốt: còn phím đang giữ từ lúc bắt đầu bước hiện tại thì phím mới vào cùng hợp âm. */
   const chordOpenRef = useRef(false);
   const startPerfRef = useRef(0);
@@ -99,7 +120,8 @@ export function useMidiRecorder(settings: RecordSettings) {
 
     if (m === 'step') {
       const last = list[list.length - 1];
-      if (chordOpenRef.current && last && last.pitches.length > 0) {
+      // Còn phím đang giữ từ đầu bước này, hoặc đang giữ Shift (như MuseScore): thêm vào hợp âm vừa ghi
+      if ((chordOpenRef.current || shiftRef.current) && last && last.pitches.length > 0) {
         if (!last.pitches.includes(midi)) {
           setEntries([...list.slice(0, -1), { ...last, pitches: [...last.pitches, midi] }]);
         }
@@ -116,7 +138,11 @@ export function useMidiRecorder(settings: RecordSettings) {
     }
 
     if (p === 'idle') return; // theo nhịp mà chưa bấm Ghi: chỉ phát tiếng để thử đàn
-    const on = performance.now() - startPerfRef.current + offsetMsRef.current;
+    const elapsed = performance.now() - startPerfRef.current;
+    // Nhấn sớm một chút trước phách 1 (bắt nhịp) vẫn tính vào phách 1; sớm hơn thế là đang đếm vào: chỉ phát tiếng,
+    // không ghi (khi Ghi tiếp, nốt đó sẽ rơi vào cuối phần đã ghi)
+    if (elapsed < -EARLY_TOLERANCE_UNITS * unitMs(s.tempoBpm)) return;
+    const on = elapsed + offsetMsRef.current;
     setNotes((prev) => [...prev, { midi, on, off: null }]);
   }, []);
 
@@ -179,6 +205,7 @@ export function useMidiRecorder(settings: RecordSettings) {
     startPerfRef.current = performance.now() + (firstBeat - ctx.currentTime) * 1000;
     setLimitReached(false);
     setNowMs(offsetMsRef.current);
+    setCountIn(1); // hiện phách 1 ngay, không chờ lần quét đầu của bộ đếm
     setPhase('countin');
 
     let beatIndex = -perMeasure;
@@ -195,7 +222,8 @@ export function useMidiRecorder(settings: RecordSettings) {
     const ticker = window.setInterval(() => {
       const elapsed = performance.now() - startPerfRef.current;
       if (elapsed < 0) {
-        setCountIn(perMeasure - Math.floor(-elapsed / (beatS * 1000)));
+        // Trước tiếng gõ đầu tiên (START_DELAY_S) vẫn hiện phách 1, không hiện 0
+        setCountIn(Math.max(1, perMeasure - Math.floor(-elapsed / (beatS * 1000))));
         return;
       }
       setCountIn(0);
@@ -254,17 +282,44 @@ export function useMidiRecorder(settings: RecordSettings) {
     setEntries([]);
   }, [phase]);
 
-  // Chế độ từng nốt: Backspace bỏ bước vừa ghi (không khi đang gõ chữ)
+  // Chế độ từng nốt: phím tắt như MuseScore (không khi đang gõ chữ). 2–7 trường độ, "." chấm dôi, 0 dấu lặng,
+  // Backspace bỏ bước vừa ghi; giữ Shift thì phím đàn vào hợp âm vừa ghi
   useEffect(() => {
     if (mode !== 'step') return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Backspace' || isTyping(e.target)) return;
-      e.preventDefault();
-      undoStep();
+      if (e.key === 'Shift') shiftRef.current = true;
+      if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
+      const type = STEP_SHORTCUTS[e.key];
+      if (type) {
+        e.preventDefault();
+        setStepChoice((prev) => ({ type, dotted: type === '32nd' ? false : prev.dotted }));
+      } else if (e.key === '.') {
+        e.preventDefault();
+        setStepChoice((prev) => (prev.type === '32nd' ? prev : { ...prev, dotted: !prev.dotted }));
+      } else if (e.key === '0') {
+        e.preventDefault();
+        addRest();
+      } else if (e.key === 'Backspace') {
+        e.preventDefault();
+        undoStep();
+      }
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key === 'Shift') shiftRef.current = false;
+    };
+    const releaseShift = () => {
+      shiftRef.current = false;
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [mode, undoStep]);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', releaseShift);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', releaseShift);
+      releaseShift();
+    };
+  }, [mode, addRest, undoStep]);
 
   return {
     midiStatus,

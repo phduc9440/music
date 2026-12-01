@@ -42,6 +42,22 @@ test('splitDuration: nốt nghịch phách tách theo phách; dấu lặng 4/4 k
     splitDuration(12, 12, { beats: 6, beatType: 8 }).map((p) => [p.type, p.dots]),
     [['quarter', 1]],
   );
+  // 4/4: đen chấm dôi ở phách 1 và 3 giữ nguyên, ở phách 2 tách đen + móc đơn
+  assert.deepEqual(
+    splitDuration(12, 0).map((p) => [p.type, p.dots]),
+    [['quarter', 1]],
+  );
+  assert.deepEqual(
+    splitDuration(12, 16).map((p) => [p.type, p.dots]),
+    [['quarter', 1]],
+  );
+  assert.deepEqual(
+    splitDuration(12, 8).map((p) => [p.type, p.dots]),
+    [
+      ['quarter', 0],
+      ['eighth', 0],
+    ],
+  );
   assert.deepEqual(
     splitDuration(8, 4).map((p) => p.type),
     ['eighth', 'eighth'],
