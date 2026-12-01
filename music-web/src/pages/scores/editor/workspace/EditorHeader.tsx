@@ -142,8 +142,9 @@ export default function EditorHeader(p: Props) {
               }
               onClick={() => void editor.save()}
               title={t('editor.view.saveTitle', { shortcut: `${MOD}+S` })}
+              aria-label={t('editor.view.saveButton')}
             >
-              <IconSave /> {t('editor.view.saveButton')}
+              <IconSave /> <span className="sv-btn-label--save">{t('editor.view.saveButton')}</span>
             </button>
           </div>
         )}
@@ -180,14 +181,16 @@ export default function EditorHeader(p: Props) {
           aria-pressed={p.commentsOpen}
           onClick={p.onToggleComments}
           title={`${t('scores.comments.panelToggle')} (${MOD}+${ALT}+M)`}
+          aria-label={t('scores.comments.panelToggle')}
         >
-          <IconComment /> <span className="sv-desktop-only">{t('scores.comments.panelToggle')}</span>
+          <IconComment /> <span className="sv-desktop-only sv-btn-label">{t('scores.comments.panelToggle')}</span>
           {p.openThreadCount > 0 && <span className="sv-count">{p.openThreadCount}</span>}
         </button>
         <button
           className="sc-btn"
           onClick={p.onPlay}
           aria-pressed={player.status === 'playing'}
+          aria-label={player.status === 'playing' ? t('editor.view.play.pause') : t('editor.view.play.play')}
           title={`${
             player.status === 'playing'
               ? t('editor.view.play.pause')
@@ -197,7 +200,9 @@ export default function EditorHeader(p: Props) {
           } (Space)`}
         >
           {player.status === 'playing' ? <IconStop /> : <IconPlay />}{' '}
-          {player.status === 'playing' ? t('editor.view.play.pause') : t('editor.view.play.play')}
+          <span className="sv-btn-label">
+            {player.status === 'playing' ? t('editor.view.play.pause') : t('editor.view.play.play')}
+          </span>
         </button>
         <InstrumentMenu parts={player.parts} onChange={player.setInstrument} compact />
         <DownloadMenu
