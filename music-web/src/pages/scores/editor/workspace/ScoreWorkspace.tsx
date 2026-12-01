@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { CSSProperties } from 'react';
+import type { ComponentProps, CSSProperties } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useNavigate } from '../../../../routes/useTransitionNavigate';
 import ShowAssignmentBanner from '../../../../components/scores/viewer/ShowAssignmentBanner';
 import EditorToolPanel from '../../../../components/scores/toolbar/EditorToolPanel';
+import { useMediaQuery } from '../../../../components/player/hooks/useMediaQuery';
 import ChordSuggestDialog from '../../../../components/scores/chords/ChordSuggestDialog';
 import { allMeasuresHaveChords } from '../../../../components/scores/chords/aiChords';
 import ScoreCanvas from '../../../../components/scores/viewer/ScoreCanvas';
@@ -201,12 +202,49 @@ export default function ScoreWorkspace({ score, xml, info, doc, xmlVersion }: Pr
     })();
   };
 
+  // Máy tính và iPad (≥ 768px): thanh công cụ ngang phía trên bản nhạc; điện thoại: bottom sheet như cũ
+  const toolsWide = useMediaQuery('(min-width: 768px)');
+
   if (parseFailed) return <EditorParseFailed score={score} onBack={goBack} />;
 
   const progressLabel =
     mode === 'scroll'
       ? t('editor.view.progress.scroll', { progress: view.progress })
       : t('editor.view.progress.page', { page: Math.min(view.progress, view.pageCount), total: view.pageCount });
+
+  // Công cụ chỉnh sửa: từ 768px dùng thanh ngang trên bản nhạc (toolsWide), điện thoại giữ bottom sheet
+  const toolProps: ComponentProps<typeof EditorToolPanel> = {
+    open: toolsOpen,
+    onClose: () => setToolsOpen(false),
+    hasSelection: editor.selection.size > 0,
+    busy: editor.saving,
+    onPitch: editor.applyPitch,
+    onSymbol: editor.applySymbol,
+    inputMode: editor.inputMode,
+    onInputModeChange: editor.setInputMode,
+    inputDuration: editor.inputDuration,
+    lyricMode: editor.lyricMode,
+    onLyricModeChange: editor.setLyricMode,
+    chordMode: editor.chordMode,
+    onChordModeChange: editor.setChordMode,
+    onSuggestChords: canEdit ? () => void requestChordSuggest() : undefined,
+    onMark: editor.applyMark,
+    onStaves: editor.editStaves,
+    onOpenNotation: () => setNotationOpen(true),
+    onMeasures: editor.editMeasures,
+    onVoice: editor.editVoice,
+    onTuplet: editor.editTuplet,
+    onDuration: editor.chooseDuration,
+    onDot: editor.toggleDot,
+    previewTone: editor.previewTone,
+    onPreviewToneChange: editor.setPreviewTone,
+    canUndo: editor.canUndo,
+    canRedo: editor.canRedo,
+    canSave: editor.dirty,
+    onUndo: editor.undo,
+    onRedo: editor.redo,
+    onSave: () => void editor.save(),
+  };
 
   return (
     <div className="sc-page sv-root" ref={rootRef}>
@@ -293,44 +331,13 @@ export default function ScoreWorkspace({ score, xml, info, doc, xmlVersion }: Pr
 
       <ShowAssignmentBanner scoreId={score.id} />
 
+      {canEdit && toolsWide && <EditorToolPanel layout="ribbon" {...toolProps} />}
+
       <div
-        className={`sv-body${canEdit ? ' has-tools' : ''}${side.dragging ? ' is-side-resizing' : ''}`}
+        className={`sv-body${canEdit && !toolsWide ? ' has-tools' : ''}${side.dragging ? ' is-side-resizing' : ''}`}
         style={{ '--sv-side-w': `${side.width}px` } as CSSProperties}
       >
-        {canEdit && (
-          <EditorToolPanel
-            open={toolsOpen}
-            onClose={() => setToolsOpen(false)}
-            hasSelection={editor.selection.size > 0}
-            busy={editor.saving}
-            onPitch={editor.applyPitch}
-            onSymbol={editor.applySymbol}
-            inputMode={editor.inputMode}
-            onInputModeChange={editor.setInputMode}
-            inputDuration={editor.inputDuration}
-            lyricMode={editor.lyricMode}
-            onLyricModeChange={editor.setLyricMode}
-            chordMode={editor.chordMode}
-            onChordModeChange={editor.setChordMode}
-            onSuggestChords={canEdit ? () => void requestChordSuggest() : undefined}
-            onMark={editor.applyMark}
-            onStaves={editor.editStaves}
-            onOpenNotation={() => setNotationOpen(true)}
-            onMeasures={editor.editMeasures}
-            onVoice={editor.editVoice}
-            onTuplet={editor.editTuplet}
-            onDuration={editor.chooseDuration}
-            onDot={editor.toggleDot}
-            previewTone={editor.previewTone}
-            onPreviewToneChange={editor.setPreviewTone}
-            canUndo={editor.canUndo}
-            canRedo={editor.canRedo}
-            canSave={editor.dirty}
-            onUndo={editor.undo}
-            onRedo={editor.redo}
-            onSave={() => void editor.save()}
-          />
-        )}
+        {canEdit && !toolsWide && <EditorToolPanel {...toolProps} />}
         <div className="sv-stage" ref={stageRef} onContextMenu={menu.onStageContextMenu}>
           <ScoreCanvas
             xml={xml}
