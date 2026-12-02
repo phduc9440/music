@@ -9,6 +9,7 @@ import { formatDate, formatNumber, t } from '../../i18n/core';
 import Skeleton from '../../components/ui/Skeleton';
 import LimitList from './LimitList';
 import { maxYearlyPercent, yearlySaving } from './yearlySaving';
+import { useCheckoutRedirect } from './useCheckoutRedirect';
 import '../../components/scores/scores.css';
 import './billing.css';
 
@@ -21,7 +22,7 @@ export default function Pricing() {
   const [plans, setPlans] = useState<PlanInfo[] | null>(null);
   const [mine, setMine] = useState<MySubscription | null>(null);
   const [period, setPeriod] = useState<Period>('MONTH');
-  const [buying, setBuying] = useState<string | null>(null);
+  const { busy: buying, start: startBuying, release: releaseBuying } = useCheckoutRedirect<string>();
   // Khách chưa đăng nhập xem được bảng giá; nút mua dẫn tới đăng nhập rồi quay lại đây
   const guest = isGuest();
   const navigate = useNavigate();
@@ -68,14 +69,15 @@ export default function Pricing() {
       navigate('/auth/login', { state: { from: '/pricing' } });
       return;
     }
-    setBuying(plan.code);
+    if (!startBuying(plan.code)) return;
     try {
       const res = await billingApi.createOrder({ planCode: plan.code, period });
       const payUrl = res.data.result.payUrl;
       if (payUrl) window.location.assign(payUrl);
+      else releaseBuying();
     } catch (error) {
       toast.error(translateError(error, t('billing.pricing.buyFailed')));
-      setBuying(null);
+      releaseBuying();
     }
   };
 

@@ -7,6 +7,7 @@ import { formatDate, formatDateTime, formatNumber, formatVnd, t, translateError 
 import Skeleton from '../../components/ui/Skeleton';
 import LimitList from './LimitList';
 import { yearlySaving } from './yearlySaving';
+import { useCheckoutRedirect } from './useCheckoutRedirect';
 import PaymentCountdown from './PaymentCountdown';
 import '../../components/scores/scores.css';
 import './billing.css';
@@ -36,21 +37,22 @@ function extendDate(iso: string, period: BillingPeriod): Date {
 function SubscriptionCard({ held, loadedAt }: { held: HeldSubscription; loadedAt: number }) {
   const { plan } = held;
   const [period, setPeriod] = useState<BillingPeriod>(plan.priceMonth > 0 ? 'MONTH' : 'YEAR');
-  const [renewing, setRenewing] = useState(false);
+  const { busy, start, release } = useCheckoutRedirect<'renew'>();
+  const renewing = busy !== null;
   const daysLeft = Math.max(0, Math.ceil((new Date(held.expiresAt).getTime() - loadedAt) / DAY_MS));
   const price = period === 'MONTH' ? plan.priceMonth : plan.priceYear;
   const saving = yearlySaving(plan);
   const canRenew = !held.banned && plan.priceMonth + plan.priceYear > 0;
 
   const renew = async () => {
-    setRenewing(true);
+    if (!start('renew')) return;
     try {
       const res = await billingApi.createOrder({ planCode: plan.code, period });
       if (res.data.result.payUrl) window.location.assign(res.data.result.payUrl);
-      else setRenewing(false);
+      else release();
     } catch (error) {
       toast.error(translateError(error, t('billing.pricing.buyFailed')));
-      setRenewing(false);
+      release();
     }
   };
 
@@ -125,7 +127,13 @@ function SubscriptionCard({ held, loadedAt }: { held: HeldSubscription; loadedAt
 export default function MyPlan() {
   const [sub, setSub] = useState<MySubscription | null>(null);
   const [orders, setOrders] = useState<PaymentOrder[] | null>(null);
-  const [paying, setPaying] = useState<string | null>(null);
+  // Back từ cổng về (bfcache): mở khóa và tải lại lịch sử, vì đơn có thể vừa được trả
+  const reloadOrders = () =>
+    billingApi
+      .myOrders()
+      .then((res) => setOrders(res.data.result))
+      .catch(() => setOrders([]));
+  const { busy: paying, start: startPaying, release: releasePaying } = useCheckoutRedirect<string>(reloadOrders);
   // Thời điểm tải để tính số ngày còn lại của từng gói (không gọi Date.now khi render)
   const [loadedAt, setLoadedAt] = useState(0);
 
@@ -145,13 +153,14 @@ export default function MyPlan() {
 
   // Đơn đang chờ: lấy lại link thanh toán rồi chuyển sang cổng
   const payAgain = async (order: PaymentOrder) => {
-    setPaying(order.orderCode);
+    if (!startPaying(order.orderCode)) return;
     try {
       const res = await billingApi.resumeOrder(order.orderCode);
       if (res.data.result.payUrl) window.location.assign(res.data.result.payUrl);
+      else releasePaying();
     } catch (error) {
       toast.error(translateError(error, t('billing.history.payFailed')));
-      setPaying(null);
+      releasePaying();
     }
   };
 
