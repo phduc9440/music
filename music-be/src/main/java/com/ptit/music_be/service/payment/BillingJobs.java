@@ -9,8 +9,9 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * Mỗi giờ chuyển các đơn PENDING quá hạn sang EXPIRED. Chưa hỏi lại cổng về các đơn này: nếu cổng báo muộn rằng đơn đã
- * thanh toán thì IPN vẫn được nhận và bật gói (xem PaymentServiceImpl.handleIpn).
+ * Mỗi 5 phút đối soát các đơn PENDING quá hạn: hỏi lại cổng (querydr) từng đơn; cổng báo đã trả thì PAID và bật gói,
+ * báo thất bại thì FAILED, còn lại EXPIRED. IPN đến muộn cho đơn đã EXPIRED vẫn bật gói (xem
+ * PaymentServiceImpl.handleIpn).
  */
 @Slf4j
 @Component
@@ -19,11 +20,11 @@ public class BillingJobs {
 
     private final PaymentService paymentService;
 
-    @Scheduled(cron = "${billing.order-expiry-cron:0 5 * * * *}", zone = AppTime.ZONE_ID)
+    @Scheduled(cron = "${billing.order-expiry-cron:0 */5 * * * *}", zone = AppTime.ZONE_ID)
     public void expireOrders() {
         int n = paymentService.expirePending();
         if (n > 0) {
-            log.info("Đã chuyển {} đơn thanh toán quá hạn sang EXPIRED", n);
+            log.info("Đối soát xong {} đơn thanh toán quá hạn", n);
         }
     }
 }

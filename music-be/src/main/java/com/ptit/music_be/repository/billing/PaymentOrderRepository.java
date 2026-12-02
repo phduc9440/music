@@ -53,7 +53,10 @@ public interface PaymentOrderRepository extends JpaRepository<PaymentOrder, Stri
     Page<PaymentOrder> search(
             @Param("status") PaymentStatus status, @Param("kind") PaymentKind kind, Pageable pageable);
 
-    List<PaymentOrder> findByStatusAndExpiresAtBefore(PaymentStatus status, LocalDateTime time);
+    /** Mã các đơn ở trạng thái {@code status} đã quá hạn; chỉ lấy mã để job đối soát xử lý từng đơn một. */
+    @Query("select o.orderCode from PaymentOrder o where o.status = :status and o.expiresAt < :time")
+    List<String> findCodesByStatusAndExpiresAtBefore(
+            @Param("status") PaymentStatus status, @Param("time") LocalDateTime time);
 
     @Query("select o from PaymentOrder o where o.status in :statuses and o.paidAt >= :from and o.paidAt < :to")
     List<PaymentOrder> findPaidBetween(

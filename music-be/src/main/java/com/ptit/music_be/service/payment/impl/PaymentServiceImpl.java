@@ -9,7 +9,10 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -55,6 +58,10 @@ public class PaymentServiceImpl implements PaymentService {
     private final NotificationService notificationService;
     private final ObjectMapper objectMapper;
     private final Map<PaymentProviderType, PaymentProvider> providers;
+    /** Mỗi đơn của job đối soát một giao dịch riêng (REQUIRES_NEW): một đơn lỗi không rollback cả lô. */
+    private final TransactionTemplate perOrderTx;
+
+    private final TransactionTemplate readTx;
 
     public PaymentServiceImpl(
             PaymentOrderRepository orderRepository,
@@ -63,7 +70,8 @@ public class PaymentServiceImpl implements PaymentService {
             SubscriptionService subscriptionService,
             NotificationService notificationService,
             ObjectMapper objectMapper,
-            List<PaymentProvider> providerList) {
+            List<PaymentProvider> providerList,
+            PlatformTransactionManager transactionManager) {
         this.orderRepository = orderRepository;
         this.planRepository = planRepository;
         this.memberRepository = memberRepository;
@@ -71,6 +79,11 @@ public class PaymentServiceImpl implements PaymentService {
         this.notificationService = notificationService;
         this.objectMapper = objectMapper;
         this.providers = providerList.stream().collect(Collectors.toMap(PaymentProvider::type, Function.identity()));
+        this.perOrderTx = new TransactionTemplate(transactionManager);
+        this.perOrderTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.readTx = new TransactionTemplate(transactionManager);
+        this.readTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.readTx.setReadOnly(true);
     }
 
     @Override
@@ -326,44 +339,71 @@ public class PaymentServiceImpl implements PaymentService {
         }
     }
 
+    /**
+     * Đối soát các đơn PENDING quá hạn, từng đơn một:
+     *
+     * <ol>
+     *   <li>đọc đơn (giao dịch chỉ đọc, ngắn) rồi hỏi lại cổng (querydr, có thể tới 10 s) khi <b>không</b> giữ khóa
+     *       nào, để IPN / trang return của đơn đó không phải chờ;
+     *   <li>mở giao dịch riêng, khóa member → đơn như IPN ({@link #lockOwnerThenOrder}) và xét lại trạng thái mới nhất:
+     *       đơn đã được IPN xử lý hoặc vừa được resume (hạn mới) thì bỏ qua, không bật gói lần hai, không ghi đè PAID;
+     *   <li>cổng báo đã trả → PAID và bật gói; báo thất bại → FAILED; không có câu trả lời hợp lệ → EXPIRED.
+     * </ol>
+     *
+     * Không cần {@code entityManager.refresh}: mỗi đơn chạy trong giao dịch mới nên persistence context mới, và đơn
+     * được nạp lần đầu bằng chính câu SELECT … FOR UPDATE. Một đơn lỗi chỉ rollback đơn đó; trả số đơn đã đóng.
+     */
     @Override
-    @Transactional
     public int expirePending() {
-        List<PaymentOrder> due =
-                orderRepository.findByStatusAndExpiresAtBefore(PaymentStatus.PENDING, LocalDateTime.now());
+        List<String> due =
+                orderRepository.findCodesByStatusAndExpiresAtBefore(PaymentStatus.PENDING, LocalDateTime.now());
         int closed = 0;
-        for (PaymentOrder candidate : due) {
-            // Khóa member rồi khóa đơn (cùng thứ tự với IPN): IPN có thể vừa xử lý xong đơn này
-            // TODO P-03: candidate đã nằm trong persistence context nên FOR UPDATE không làm mới status
-            memberRepository.findByIdForUpdate(candidate.getMember().getId());
-            PaymentOrder order = orderRepository
-                    .findByOrderCodeForUpdate(candidate.getOrderCode())
-                    .orElse(null);
-            if (order == null || order.getStatus() != PaymentStatus.PENDING) {
-                continue;
-            }
-            PaymentProvider provider = providers.get(order.getProvider());
-            Optional<PaymentCallback> answer = provider == null ? Optional.empty() : provider.queryTransaction(order);
-            if (answer.isPresent()
-                    && answer.get().validSignature()
-                    && order.getOrderCode().equals(answer.get().orderCode())
-                    && order.getAmount() == answer.get().amount()) {
-                applyResult(order, answer.get(), null);
-                log.info(
-                        "Đối soát đơn {}: cổng báo {}",
-                        order.getOrderCode(),
-                        answer.get().success() ? "đã trả tiền" : "thất bại");
-                if (order.getStatus() == PaymentStatus.PAID) {
-                    continue;
+        for (String orderCode : due) {
+            try {
+                if (Boolean.TRUE.equals(reconcile(orderCode))) {
+                    closed++;
                 }
+            } catch (RuntimeException e) {
+                log.error("Đối soát đơn {} lỗi, để lần chạy sau", orderCode, e);
             }
-            if (order.getStatus() == PaymentStatus.PENDING) {
-                order.setStatus(PaymentStatus.EXPIRED);
-                orderRepository.save(order);
-            }
-            closed++;
         }
         return closed;
+    }
+
+    /** Đối soát một đơn; true nếu đơn đã được đóng (PAID / FAILED / EXPIRED) ở lần này. */
+    private Boolean reconcile(String orderCode) {
+        PaymentOrder snapshot = readTx.execute(status -> orderRepository
+                .findByOrderCode(orderCode)
+                .filter(o -> o.getStatus() == PaymentStatus.PENDING)
+                .orElse(null));
+        if (snapshot == null) {
+            return false;
+        }
+        PaymentProvider provider = providers.get(snapshot.getProvider());
+        Optional<PaymentCallback> answer = provider == null ? Optional.empty() : provider.queryTransaction(snapshot);
+        Optional<PaymentCallback> trusted = answer.filter(
+                a -> a.validSignature() && orderCode.equals(a.orderCode()) && snapshot.getAmount() == a.amount());
+
+        return perOrderTx.execute(status -> {
+            PaymentOrder order = lockOwnerThenOrder(orderCode);
+            if (order == null || order.getStatus() != PaymentStatus.PENDING) {
+                // IPN / trang return đã xử lý đơn trong lúc hỏi cổng
+                return false;
+            }
+            boolean paid = trusted.isPresent() && trusted.get().success();
+            if (!paid && order.getExpiresAt().isAfter(LocalDateTime.now())) {
+                // Người dùng vừa resume đơn (gia hạn thêm) và có thể đang ở trang thanh toán: chưa đóng
+                return false;
+            }
+            if (trusted.isPresent()) {
+                applyResult(order, trusted.get(), null);
+                log.info("Đối soát đơn {}: cổng báo {}", orderCode, paid ? "đã trả tiền" : "thất bại");
+                return true;
+            }
+            order.setStatus(PaymentStatus.EXPIRED);
+            orderRepository.save(order);
+            return true;
+        });
     }
 
     /** Dòng lịch sử cho một lần được cấp gói: provider ADMIN_GRANT, trạng thái GRANTED, số tiền 0. */
