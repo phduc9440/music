@@ -44,6 +44,77 @@ def test_stored_mode_scores_saved_runs(tmp_path, storage_root, monkeypatch):
     assert row["noteRecall"] == 1.0 and row["notePrecision"] < 1.0 and row["counts"]["extraMeasures"] == 1
 
 
+def test_stored_mode_scores_flags_when_measure_map_exported(tmp_path, storage_root, monkeypatch):
+    cases, bench_dir = write_case(tmp_path, storage_root)
+    merged = storage_root / "scores" / "old-run" / "kern" / "merged.krn"
+    # ô 2 sai cao độ, ô 3 đúng
+    merged.write_text("**kern\n*clefG2\n*k[b-]\n*M3/4\n2f\n4g\n=1\n2f\n4a\n=2\n2f\n4g\n==\n*-\n")
+    maps = bench_dir / "measure-maps"
+    maps.mkdir()
+    (maps / "old-run.json").write_text(
+        '{"measureMap": [{"measure": 2, "flags": ["PDF_MISMATCH"], "confidence": 0.5},'
+        ' {"measure": 3, "flags": ["LEAP"], "confidence": 0.9}]}'
+    )
+    monkeypatch.setattr(bench, "BENCH", bench_dir)
+    monkeypatch.setattr(bench, "MEASURE_MAPS", maps)
+    rows = {r["output"]: r for r in bench.cmd_stored(cases)["rows"]}
+    flags = rows["kern cuối (merged)"]["flagReliability"]
+    assert flags["wrongMeasures"] == 1
+    assert flags["review"]["recall"] == 1.0 and flags["review"]["precision"] == 0.5
+    assert flags["perFlag"]["PDF_MISMATCH"]["precision"] == 1.0
+    assert "flagReliability" not in rows["lượt chính (cả trang)"]  # bản đồ ô chỉ ứng với kern cuối
+
+
+def test_score_run_reads_measure_map_and_ai_cost_from_job_result(tmp_path):
+    (tmp_path / "bench" / "gt").mkdir(parents=True)
+    (tmp_path / "bench" / "gt" / "x.krn").write_text(GT)
+    folder = tmp_path / "job"
+    (folder / "kern").mkdir(parents=True)
+    (folder / "kern" / "merged.krn").write_text(GT.replace("2f\n4g\n=2", "2f\n4a\n=2"))
+    callback = bench.RecordingCallback()
+    callback.complete({
+        "pageCount": 1,
+        "measureMap": [{"measure": 2, "flags": ["DURATION"], "confidence": 0.3}],
+        "measureCheck": {"review": {"ai": {"calls": 2, "inputTokens": 900, "outputTokens": 40, "replaced": 1}}},
+    })
+    original = bench.BENCH
+    bench.BENCH = tmp_path / "bench"
+    try:
+        row = bench._score_run({"id": "x", "groundTruth": {"music": "gt/x.krn"}}, "moi", folder, callback, 3.0)
+    finally:
+        bench.BENCH = original
+    assert row["output"] == "kern"
+    assert row["flagReliability"]["review"]["truePositive"] == 1
+    assert row["flagReliability"]["residualErrorRate"] == 0.0
+    assert row["ai"]["calls"] == 2
+
+
+def test_summary_averages_by_variant_category_and_source():
+    cases = [
+        {"id": "a", "category": "piano-grand-staff", "sourceType": "PDF_NATIVE"},
+        {"id": "b", "category": "vocal-single-staff", "sourceType": "PHOTO"},
+    ]
+    flags = {"measures": 4, "wrongMeasures": 1, "missingMeasures": 0,
+             "review": {"selected": 2, "truePositive": 1, "falsePositive": 1, "falseNegative": 0},
+             "perFlag": {"DURATION": {"flagged": 1, "wrong": 1}}}
+    report = {"rows": [
+        {"case": "a", "variant": "moi", "noteF1": 0.9, "ser": 0.1, "secondsPerPage": 10, "flagReliability": flags},
+        {"case": "b", "variant": "moi", "noteF1": 0.7, "ser": 0.3, "secondsPerPage": 20,
+         "ai": {"calls": 3, "inputTokens": 100, "outputTokens": 10, "replaced": 1}},
+        {"case": "a", "variant": "cu", "noteF1": 0.5},
+    ]}
+    rows = bench.summarize([report], cases)["rows"]
+    table = {(r["variant"], r["group"], r["value"]): r for r in rows}
+    assert table[("moi", "all", "all")]["noteF1"] == 0.8
+    assert table[("moi", "all", "all")]["cases"] == 2
+    assert table[("moi", "all", "all")]["flagRecall"] == 1.0
+    assert table[("moi", "all", "all")]["perFlag"]["DURATION"]["precision"] == 1.0
+    assert table[("moi", "all", "all")]["aiCalls"] == 3
+    assert table[("moi", "source", "PHOTO")]["noteF1"] == 0.7
+    assert table[("moi", "category", "piano-grand-staff")]["reviewLoad"] == 0.5
+    assert table[("cu", "all", "all")]["noteF1"] == 0.5
+
+
 def test_run_mode_with_fake_engine(tmp_path, storage_root, monkeypatch):
     cases, bench_dir = write_case(tmp_path, storage_root)
     monkeypatch.setattr(bench, "BENCH", bench_dir)

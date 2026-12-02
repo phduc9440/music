@@ -47,6 +47,10 @@ _CONNECT_COVERAGE = 0.85
 """Tỉ lệ hàng có mực tối thiểu của vạch dọc nối hai khuông (vạch hệ hoặc ngoặc)."""
 
 
+Segment = tuple[int, float, float]
+"""Một đoạn của ô nhịp trên ảnh: ``(chỉ số hệ, x0, x1)``; ô vắt qua hai hệ có hai đoạn (:meth:`PageLayout.measure_segments`)."""
+
+
 @dataclass
 class Staff:
     """Một khuông 5 dòng. Tọa độ theo pixel của ảnh trang (gốc trên-trái)."""
@@ -187,6 +191,43 @@ class PageLayout:
         if not self.bars_confident:
             return None
         return sum(s.measures or 0 for s in self.systems)
+
+    def measure_segments(self, count: Optional[int] = None) -> Optional[list[list[Segment]]]:
+        """Các ô nhịp của trang trên ảnh, mỗi ô là danh sách đoạn ``(chỉ số hệ, x0, x1)`` theo thứ tự đọc.
+
+        Hệ không kết thúc bằng vạch nhịp ở mép phải (``bars_closed`` False) có hai cách hiểu: thiếu vạch cuối (đoạn cuối
+        hệ là một ô riêng) hoặc ô vắt qua hai hệ (đoạn cuối hệ và đoạn đầu hệ sau là **một** ô, như bản in xuống dòng giữa
+        ô). Không có ``count`` thì chỉ trả kết quả khi mọi hệ đều đóng (giống :attr:`bars_confident`, mỗi ô một đoạn).
+        Có ``count`` (số ô kern của trang) thì trả cách hiểu nào cho đúng ``count`` ô, ưu tiên mỗi ô một đoạn; không cách
+        nào khớp thì None. Cần bố cục tin được và mọi hệ đã dò được vạch nhịp."""
+        if not self.confident or not self.systems:
+            return None
+        if any(s.measures is None or s.measures <= 0 for s in self.systems):
+            return None
+        per_system: list[list[Segment]] = []
+        for index, system in enumerate(self.systems):
+            edges = [float(system.left)] + [float(b) for b in system.barlines]
+            if not system.bars_closed:
+                edges.append(float(system.right) + 1.0)
+            per_system.append([(index, a, b) for a, b in zip(edges, edges[1:])])
+        separate = [[segment] for segments in per_system for segment in segments]
+        if count is None:
+            return separate if self.bars_confident else None
+        if len(separate) == count:
+            return separate
+        joined: list[list[Segment]] = []
+        carry: Optional[list[Segment]] = None
+        for index, segments in enumerate(per_system):
+            measures = [[segment] for segment in segments]
+            if carry is not None and measures:
+                measures[0] = carry + measures[0]
+                carry = None
+            if not self.systems[index].bars_closed and index + 1 < len(self.systems) and measures:
+                carry = measures.pop()
+            joined.extend(measures)
+        if carry is not None:
+            joined.append(carry)
+        return joined if len(joined) == count else None
 
     def to_dict(self) -> dict:
         return {

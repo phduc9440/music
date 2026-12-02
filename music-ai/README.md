@@ -148,7 +148,7 @@ Mọi biến đều có giá trị mặc định. [`.env.example`](.env.example)
 | POST | `/convert/normalize` | `{inPath, outPath, tempoBpm?}`: chuẩn hóa MusicXML nhập từ file hoặc do MuseScore sinh từ MIDI. Trả metadata như trên |
 | POST | `/convert/prepare` | `{inPath, outPath, transpose, tempoPercent, hands, title, composer, showTitle, stripHarmony}`: chuẩn bị MusicXML trước khi MuseScore xuất file |
 | POST | `/analysis/diff` | `{basePath, targetPath}`: so sánh hai MusicXML theo ô nhịp. Trả `{measures: [{base, target, status, errors}], summary}` |
-| POST | `/chords/generate` | `{inPath, outPath, style, creativity, density, options, seed, replaceExisting}`: ghi tới `options` (1–3) phương án, A ra `outPath`, B, C ra `<outPath>-2/-3.musicxml`. Trả `{key, steps, filled, skipped, keptExisting, seed, options: [{outPath, filled, score}]}` |
+| POST | `/chords/generate` | `{inPath, outPath, style, creativity, density, options, seed, replaceExisting}`: ghi tới `options` (1–3) phương án, A ra `outPath`, B, C ra `<outPath>-2/-3.musicxml`. Trả `{key, steps, filled, skipped, keptExisting, seed, options: [{outPath, filled, score, fit}]}` |
 
 Quy tắc chung:
 
@@ -334,7 +334,10 @@ so với xác suất do model Keras gốc tính (sai khác < 1e-5).
    giọng (số dấu thăng), đúng như đầu vào lúc tác giả train.
 2. Chạy model tự hồi quy: mỗi bước nhìn 32 bước giai điệu hai bên và 32 hợp âm vừa chọn, ra xác suất 1450 hợp âm.
 3. **Lấy mẫu** thay vì luôn chọn hợp âm xác suất cao nhất như mã gốc, nên mỗi lần chạy ra cách đệm khác (truyền `seed` để
-   tái hiện). Chạy song song 3 dãy, bỏ trùng, xếp theo log xác suất trung bình của model: phương án A hợp tai nhất.
+   tái hiện). Rút song song 8 dãy, bỏ trùng, xếp theo log xác suất trung bình của model cộng tỉ lệ nốt giai điệu nằm trong
+   hợp âm (trọng số theo độ mạnh phách, `melody_fit`, `FIT_WEIGHT` = 1) rồi lấy 3 phương án đầu. Chỉ xếp theo model thì
+   phương án A trùng hợp âm in trên bản gốc kém cả baseline theo luật (mục Đánh giá); cộng độ khớp giai điệu thì phương án
+   A đúng nốt gốc 53,5% (từ 49,1%), nốt giai điệu thuộc hợp âm 75,4% (từ 71,8%, bản in 75,2%).
 4. Chèn `<harmony>` thẳng vào XML gốc ở mỗi chỗ đổi hợp âm, giữ nguyên mọi phần khác.
 
 Điều khiển (đều là cách chỉnh xác suất của model, kiểu `gamma_sampling` của tác giả: tổng xác suất x của một nhóm hợp âm →
@@ -345,6 +348,14 @@ x^tan(πγ/2)):
 | `creativity` | `SAFE` / `BALANCED` / `BOLD` | Nhiệt độ lấy mẫu 0,6 / 1,0 / 1,4 và top-p 0,85 / 0,92 / 0,97 |
 | `density` | `SPARSE` / `NORMAL` / `DENSE` | Đổi hợp âm ở phách mạnh / đầu phách / thêm chỗ nốt móc đơn; gamma của hợp âm vừa chọn 0,3 / 0,5 / 0,6 |
 | `style` (màu hợp âm) | `NATURAL` / `SIMPLE` / `COLORFUL` / `JAZZY` | Tăng / giảm nhóm hợp âm (`STYLE_GAMMAS` trong `harmonize.py`): tự nhiên (model tự chọn) / ưu tiên hợp âm ba / ưu tiên maj7, m7, sus, 6 / ưu tiên hợp âm 7 và mở rộng. Model không có khái niệm thể loại nên không có lựa chọn theo thể loại nhạc |
+
+### Đánh giá
+
+`scripts/chord_benchmark.py` chấm gợi ý so với hợp âm in trên bản gốc (`app/chords/evaluate.py`), theo từng nốt giai điệu
+có trọng số trường độ: đúng nốt gốc, đúng tính chất trưởng/thứ (kiểu "majmin" của MIREX), đúng nguyên hợp âm, tỉ lệ nốt
+giai điệu thuộc hợp âm và mật độ đổi hợp âm. Mốc so sánh là baseline theo luật (`app/chords/baseline.py`: hợp âm ba của
+giọng, chọn theo số phách nốt thuộc hợp âm, ưu tiên bậc I > V > IV). Bản tham chiếu: dân ca Nottingham và lead sheet có
+sẵn trong kho music21 (`prepare`) và bài trong benchmark OMR có ground truth giai điệu kèm hợp âm chép từ bản in (`add`).
 
 Mặc định, ô đã có hợp âm sẵn được giữ lại (model vẫn thấy chúng trong 32 hợp âm trước); mọi ô đều đã có thì báo
 `ALREADY_HARMONIZED`. Gửi `replaceExisting: true` thì gỡ hết `<harmony>` cũ rồi gợi ý lại cả bài. Bài quá 4096 nốt móc kép
@@ -358,8 +369,9 @@ Chạy từ thư mục `music-ai`. Mở đầu mỗi file có ghi đủ các cá
 |---|---|
 | `scripts/check_env.py` | Kiểm tra phiên bản Python và các gói đã cài |
 | `scripts/omr_check.py` | So số khuông / số ô trên ảnh với kern đã lưu; chạy lại pipeline với nhiều cấu hình để so sánh; lưu ảnh và kern từng lần đọc (`--dump`) |
-| `scripts/omr_benchmark.py` | Đo chất lượng OMR trên bộ kiểm thử cố định `benchmark/cases.json` (thư mục chỉ có trên máy cục bộ, không commit) |
-| `scripts/omr_quality_report.py` | So bản OMR `v1` với bản đã sửa mới nhất của mọi bản nhạc trong storage, ghi `reports/omr-quality.csv` |
+| `scripts/omr_benchmark.py` | Đo chất lượng OMR trên bộ kiểm thử cố định `benchmark/cases.json` (thư mục chỉ có trên máy cục bộ, không commit). Chế độ `summary` gộp các file kết quả thành bảng cho báo cáo (theo biến thể, loại bản nhạc, nguồn ảnh); mọi chế độ có ground truth đều đo độ tin cậy của cờ ô cần kiểm tra (`app/eval/flags.py`) |
+| `scripts/omr_quality_report.py` | So bản OMR `v1` với bản đã sửa mới nhất của mọi bản nhạc trong storage, ghi `reports/omr-quality.csv`. `--measure-maps <thư mục>` (mỗi file `<scoreId>.json` là `result_data.measureMap` xuất từ DB): đo cờ ô cần kiểm tra có chỉ đúng các ô người dùng đã sửa không |
+| `scripts/chord_benchmark.py` | Chấm gợi ý hợp âm so với hợp âm in trên bản gốc và so với baseline theo luật (`prepare` / `add` / `run`, xem mục Gợi ý hợp âm) |
 | `scripts/autoharmonizer_convert.py` | Chuyển trọng số `weights.hdf5` và `chord_types.bin` của AutoHarmonizer gốc sang `weights.npz` + `chords.json` (đã chạy sẵn) |
 
 ## Test
@@ -434,6 +446,10 @@ như Leland/Bravura, Maestro/Anastasia...). Với loại PDF này (tự nhận t
   `pitch_check` sửa cả tên nốt lẫn quãng tám theo từng ô ở mọi khuông (mã `PDF_PITCH_FIXED`), mỗi ô được so số đầu nốt,
   số chấm dôi, cao độ với PDF (cờ `PDF_MISMATCH`; ô khớp hoàn toàn thì bỏ các cờ đoán theo nhạc lý), trọng tài engine thêm
   ưu tiên cách đọc khớp PDF.
+- Ô in vắt qua hai hệ (xuống dòng giữa ô, hệ trên không có vạch nhịp ở mép phải) được ghép phần cuối hệ trước với phần đầu
+  hệ sau khi nhờ vậy số ô ảnh mới khớp số ô kern (`PageLayout.measure_segments`), nên vẫn được so với PDF, sửa cao độ và
+  kiểm dấu nối như ô thường. Hệ một khuông của trang hỗn hợp (phần lời xen điệp khúc hai khuông) được so với cột kern đã độn
+  tương ứng (`pitch_check.staff_columns`).
 
 Trang PDF là ảnh scan (một ảnh phủ kín trang, không có font nhạc) mà loại nguồn là "PDF gốc" thì được khử nhiễu như bản
 scan (cảnh báo `PAGE_SCANNED_PDF`); trang tải lên cũng tự chọn "Bản scan" cho PDF loại này.
