@@ -17,13 +17,6 @@ export interface BlankScoreRequest {
   measures: number;
 }
 
-/** Tạo bản nhạc từ phần ghi bằng đàn MIDI (POST /scores/recorded); MusicXML do web dựng. */
-export interface RecordedScoreRequest {
-  title: string;
-  composer?: string;
-  musicXml: string;
-}
-
 export interface BlankScoreResult {
   scoreId: string;
   version: number;

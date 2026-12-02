@@ -248,12 +248,7 @@ def chords_generate(body: ChordGenerateRequest) -> dict:
         "keptExisting": result.kept_existing,
         "seed": result.seed,
         "options": [
-            {
-                "outPath": str(option_path(PurePosixPath(body.outPath), i)),
-                "filled": o.filled,
-                "score": o.score,
-                "fit": o.fit,
-            }
+            {"outPath": str(option_path(PurePosixPath(body.outPath), i)), "filled": o.filled, "score": o.score}
             for i, o in enumerate(result.options)
         ],
     }

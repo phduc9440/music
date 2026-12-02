@@ -104,12 +104,7 @@ export default function ScoreUpload() {
   const busy = uploading || preparing;
   const onlyImages = items.length > 0 && !items.some((it) => isPdf(it.file));
   // Loại nguồn tự đoán theo nội dung file, gồm loại PDF đọc từ lệnh vẽ trang 1 (O-11): PDF scan -> Bản scan
-  const sourceType =
-    chosenSource ??
-    guessSourceType(
-      files,
-      items.map((it) => it.pdfKind),
-    );
+  const sourceType = chosenSource ?? guessSourceType(files, items.map((it) => it.pdfKind));
   const detectedKind = items.length > 0 && items.every((it) => isPdf(it.file)) ? items[0].pdfKind : undefined;
   const totalPages = onlyImages ? items.length : (items.find((it) => isPdf(it.file))?.pageCount ?? 0);
 
@@ -278,7 +273,7 @@ export default function ScoreUpload() {
                 </ul>
               </>
             )}
-            <CreateAlternatives options={['import', 'record', 'blank']} disabled={busy} />
+            <CreateAlternatives options={['import', 'blank']} disabled={busy} />
           </section>
 
           <aside className="sc-upload__side">

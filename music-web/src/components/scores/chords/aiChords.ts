@@ -66,17 +66,6 @@ export function clearedChords(
     .map((id) => ({ id, beforeHarmonies: harmoniesOf(current, id) }));
 }
 
-/**
- * Id các nốt bản nháp chạm tới: nốt mang hợp âm AI và nốt bị gỡ hợp âm cũ. Ô của chúng được giữ khóa suốt lúc mở bản
- * nháp (kể cả nốt người dùng đã sửa / xóa hợp âm), để bỏ / bị gỡ bản nháp lúc nào cũng trả lại được. Không có bản nháp
- * thì rỗng (thôi giữ).
- */
-export function draftNoteIds(
-  draft: { items: readonly { id: string }[]; cleared: readonly { id: string }[] } | null,
-): string[] {
-  return draft ? [...draft.items.map((i) => i.id), ...draft.cleared.map((c) => c.id)] : [];
-}
-
 /** Id các nốt đang mang hợp âm (theo thứ tự trong bản nhạc). */
 export function chordNoteIds(doc: ScoreDocument): string[] {
   return doc.notes.filter((note) => readChord(doc, note.id)).map((note) => note.id);

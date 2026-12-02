@@ -1,16 +1,15 @@
 import { useNavigate } from '../../../routes/useTransitionNavigate';
 import { t } from '../../../i18n/core';
 
-export type CreateAlternative = 'omr' | 'import' | 'blank' | 'record';
+export type CreateAlternative = 'omr' | 'import' | 'blank';
 
 const ROUTES: Record<CreateAlternative, string> = {
   omr: '/scores/upload',
   import: '/scores/import',
   blank: '/scores/blank',
-  record: '/scores/record',
 };
 
-/** Biểu tượng nét mảnh cho từng cách tạo: ảnh/PDF, file số, trang trắng, đàn phím. */
+/** Biểu tượng nét mảnh cho từng cách tạo: ảnh/PDF, file số, trang trắng. */
 const Icon = ({ kind }: { kind: CreateAlternative }) => (
   <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden>
     {kind === 'omr' && (
@@ -23,12 +22,6 @@ const Icon = ({ kind }: { kind: CreateAlternative }) => (
       <path
         d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Zm0 0v5h5M10 13l-2 2 2 2m4-4 2 2-2 2"
         strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    )}
-    {kind === 'record' && (
-      <path
-        d="M3 6a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6Zm4 13V12m5 7v-7m5 7v-7M6 5v7h2V5m3 0v7h2V5m3 0v7h2V5"
         strokeLinejoin="round"
       />
     )}

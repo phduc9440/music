@@ -36,7 +36,6 @@ import com.ptit.music_be.exception.code.CollabErrorCode;
 import com.ptit.music_be.exception.code.ScoreErrorCode;
 import com.ptit.music_be.repository.score.ScoreLiveOpRepository;
 import com.ptit.music_be.service.collab.live.LiveAccess.Access;
-import com.ptit.music_be.service.collab.live.LiveMessages.HoldRequest;
 import com.ptit.music_be.service.collab.live.LiveMessages.JoinRequest;
 import com.ptit.music_be.service.collab.live.LiveMessages.JoinResult;
 import com.ptit.music_be.service.collab.live.LiveMessages.LiveError;
@@ -68,9 +67,8 @@ import lombok.extern.slf4j.Slf4j;
  * của ô, dấu nối qua ô, chùm ba) mà trộn tự động có thể làm sai.
  *
  * <p>Vòng đời một phiên: người sửa đầu tiên {@link #join vào} thì nạp MusicXML hiện hành vào {@link LiveDocument}; mỗi
- * thao tác hợp lệ được cấp seq, ghi {@code score_live_ops} và phát cho cả phiên; khi yên {@value #IDLE_SAVE_SECONDS} giây
- * (trừ lúc có người đang {@link #holdAutosave giữ} vì còn bản nháp chưa duyệt), khi người cuối rời hoặc khi có người bấm
- * Lưu thì lưu thành version mới qua
+ * thao tác hợp lệ được cấp seq, ghi {@code score_live_ops} và phát cho cả phiên; khi yên {@value #IDLE_SAVE_SECONDS} giây,
+ * khi người cuối rời hoặc khi có người bấm Lưu thì lưu thành version mới qua
  * {@link ScoreEditService#saveLiveSnapshot}. Trong lúc có phiên, mọi đường lưu khác bị chặn (3122).
  */
 @Service
@@ -78,14 +76,6 @@ import lombok.extern.slf4j.Slf4j;
 public class LiveCollabService {
 
     static final int IDLE_SAVE_SECONDS = 30;
-    /** Giữ không cho lưu (bản nháp hợp âm AI) tối đa chừng này phút, để một tab bỏ quên không chặn cả phiên mãi. */
-    static final int HOLD_MAX_MINUTES = 15;
-    /**
-     * Hết hạn giữ rồi vẫn chặn lưu thêm chừng này giây, chờ web người giữ gỡ hợp âm AI và báo nhả; không thì lần quét đó
-     * (hoặc người khác bấm Lưu ngay) sẽ lưu luôn bản nháp chưa duyệt.
-     */
-    static final int HOLD_RELEASE_GRACE_SECONDS = 30;
-
     static final int MAX_OPS_PER_SECOND = 20;
     static final int MAX_MEASURE_OP_BYTES = 256 * 1024;
     static final int MAX_STRUCTURAL_BYTES = 1024 * 1024;
@@ -100,49 +90,6 @@ public class LiveCollabService {
         final Map<String, String> editors = Collections.synchronizedMap(new LinkedHashMap<>());
         /** Vừa phát lại thao tác chưa lưu từ nhật ký: lưu thành version ngay khi có người vào (đã biết lưu bằng quyền ai). */
         final AtomicBoolean needsSnapshot = new AtomicBoolean(false);
-        /**
-         * Thao tác chưa lưu vừa phát lại có thao tác của bản nháp hợp âm AI chưa duyệt: khi có người vào thì giữ chúng
-         * thành đề xuất và trả bản nhạc về version đã lưu, thay vì lưu thành version.
-         */
-        final AtomicBoolean needsDraftRecovery = new AtomicBoolean(false);
-        /**
-         * Tab đang giữ (sessionId → lúc bắt đầu giữ): đang xem bản nháp hợp âm AI, chỉ thành version khi chính người đó
-         * bấm Lưu nên không tự lưu khi yên và người khác không bấm Lưu được. Tab rời phiên / mất nhịp tim thì tự nhả; chặn
-         * người khác quá {@value #HOLD_MAX_MINUTES} phút thì bị bỏ (xem {@link LiveCollabService#sweep}).
-         */
-        final Map<String, Instant> autosaveHolds = new ConcurrentHashMap<>();
-        /**
-         * Tab vừa hết hạn giữ (sessionId → hạn chót): bản nháp không còn tính là mở (người khác mở được bản nháp mới khi
-         * nó gỡ xong), nhưng tới hạn chót vẫn chặn lưu để web kịp gỡ hợp âm AI. Web báo nhả thì bỏ ngay.
-         */
-        final Map<String, Instant> releasingHolds = new ConcurrentHashMap<>();
-
-        /** Các tab đang chặn lưu: đang giữ, hoặc vừa hết hạn mà chưa gỡ xong (bỏ những tab đã quá hạn chót). */
-        Set<String> activeHolds(Instant now) {
-            releasingHolds.values().removeIf(deadline -> !now.isBefore(deadline));
-            Set<String> active = new java.util.HashSet<>(autosaveHolds.keySet());
-            active.addAll(releasingHolds.keySet());
-            return active;
-        }
-
-        /** Nhả hẳn (web báo nhả, tab rời phiên); true nếu tab này đang giữ bản nháp mở. */
-        boolean release(String sessionId) {
-            releasingHolds.remove(sessionId);
-            return autosaveHolds.remove(sessionId) != null;
-        }
-
-        /** Chuyển các lần giữ đã quá hạn sang chờ gỡ; trả về sessionId của các tab bị chuyển. */
-        List<String> expireHolds(Instant now) {
-            List<String> expired = new ArrayList<>();
-            autosaveHolds.forEach((sessionId, since) -> {
-                if (Duration.between(since, now).toMinutes() >= HOLD_MAX_MINUTES
-                        && autosaveHolds.remove(sessionId, since)) {
-                    releasingHolds.put(sessionId, now.plusSeconds(HOLD_RELEASE_GRACE_SECONDS));
-                    expired.add(sessionId);
-                }
-            });
-            return expired;
-        }
         /** Lỗi của lần lưu gần nhất (null nếu lần đó lưu được): báo lại cho người bấm Lưu thay vì im lặng. */
         volatile AppException lastSaveError;
 
@@ -269,9 +216,6 @@ public class LiveCollabService {
             throw e;
         }
         live.touchEditor(email, who.memberName());
-        if (live.needsDraftRecovery.compareAndSet(true, false)) {
-            recoverDraft(scoreId, live, email);
-        }
         if (live.needsSnapshot.compareAndSet(true, false)) {
             flush(scoreId, false);
         }
@@ -432,8 +376,7 @@ public class LiveCollabService {
                     participant.memberId(),
                     toMessages(outcome.measures()),
                     outcome.structuralXml(),
-                    outcome.structuralXml() == null ? null : live.document.hashes(),
-                    live.autosaveHolds.containsKey(sessionId) || live.releasingHolds.containsKey(sessionId));
+                    outcome.structuralXml() == null ? null : live.document.hashes());
             persist(broadcast, participant.memberId(), now);
             live.lastOpAt = now;
             live.touchEditor(email, participant.name());
@@ -442,44 +385,9 @@ public class LiveCollabService {
         }
     }
 
-    /**
-     * Giữ ({@code hold = true}) hoặc nhả việc tự lưu khi yên của phiên. Web giữ trong lúc người dùng xem bản nháp hợp âm
-     * AI (nghe thử, đổi phương án...) để bản nháp không tự thành version trước khi họ bấm Lưu. Mỗi phiên chỉ một người
-     * giữ: hai bản nháp cùng lúc thì người nào lưu cũng lưu luôn hợp âm chưa duyệt của người kia.
-     *
-     * @throws AppException LIVE_DRAFT_BUSY (3125) nếu người khác đang giữ
-     */
-    public void holdAutosave(String scoreId, String sessionId, HoldRequest request) {
-        requireEditor(scoreId, sessionId);
-        Live live = lives.get(scoreId);
-        if (live == null) {
-            return;
-        }
-        if (request.hold()) {
-            synchronized (live.autosaveHolds) {
-                if (live.activeHolds(clock.instant()).stream().anyMatch(holder -> !holder.equals(sessionId))) {
-                    throw new AppException(CollabErrorCode.LIVE_DRAFT_BUSY);
-                }
-                live.autosaveHolds.putIfAbsent(sessionId, clock.instant());
-            }
-        } else if (!live.release(sessionId)) {
-            return;
-        }
-        broadcastPresence(scoreId);
-    }
-
-    /**
-     * Lưu ngay thành version (người dùng bấm Lưu).
-     *
-     * @throws AppException LIVE_DRAFT_PENDING (3129) nếu người khác trong phiên đang xem bản nháp hợp âm AI: lưu lúc này
-     *     sẽ lưu luôn các hợp âm họ chưa duyệt
-     */
+    /** Lưu ngay thành version (người dùng bấm Lưu). */
     public void save(String scoreId, String sessionId) {
         requireEditor(scoreId, sessionId);
-        Live held = lives.get(scoreId);
-        if (held != null && held.activeHolds(clock.instant()).stream().anyMatch(holder -> !holder.equals(sessionId))) {
-            throw new AppException(CollabErrorCode.LIVE_DRAFT_PENDING);
-        }
         flush(scoreId, false);
         // Không lưu được (hết dung lượng, bản nhạc đang được số hóa lại...): ném lại để người bấm Lưu nhận lỗi qua
         // /user/queue/live-errors, không đứng mãi ở "Đang lưu thành phiên bản mới"
@@ -506,43 +414,13 @@ public class LiveCollabService {
         for (Map.Entry<String, Live> entry : lives.entrySet()) {
             String scoreId = entry.getKey();
             Live live = entry.getValue();
-            expireDraftHolds(scoreId, live, now);
             if (registry.editorCount(scoreId) == 0) {
                 flush(scoreId, true);
             } else if (live.document.hasUnsaved()
-                    && live.activeHolds(now).isEmpty()
                     && Duration.between(live.lastOpAt, now).getSeconds() >= IDLE_SAVE_SECONDS) {
                 flush(scoreId, false);
             }
         }
-    }
-
-    /**
-     * Bản nháp hợp âm AI chỉ chặn người khác tối đa {@value #HOLD_MAX_MINUTES} phút, tính từ lúc trong phiên có người
-     * khác (ngồi một mình thì không chặn ai, cứ giữ). Quá hạn: báo riêng người giữ (web gỡ bản nháp, gợi ý vẫn mở, rồi
-     * báo nhả) và báo lại danh sách người. Trong {@value #HOLD_RELEASE_GRACE_SECONDS} giây chờ gỡ vẫn chặn lưu; khóa ô
-     * của người giữ không bị nhả nên không ai chen vào ô có hợp âm AI trước khi gỡ.
-     */
-    private void expireDraftHolds(String scoreId, Live live, Instant now) {
-        if (live.autosaveHolds.isEmpty()) {
-            return;
-        }
-        if (registry.editorCount(scoreId) <= 1) {
-            live.autosaveHolds.replaceAll((sessionId, since) -> now);
-            return;
-        }
-        List<String> expired = live.expireHolds(now);
-        if (expired.isEmpty()) {
-            return;
-        }
-        CollabErrorCode code = CollabErrorCode.LIVE_DRAFT_EXPIRED;
-        for (String sessionId : expired) {
-            LiveParticipant holder = registry.find(scoreId, sessionId);
-            if (holder != null) {
-                replyToUser(holder.email(), "/queue/live-errors", new LiveError(code.getCode(), code.getMessage()));
-            }
-        }
-        broadcastPresence(scoreId);
     }
 
     /** Xóa nhật ký thao tác cũ hơn 7 ngày. */
@@ -568,15 +446,8 @@ public class LiveCollabService {
                 LiveDocument.open(content.bytes(), content.version(), unsavedOps ? savedTo.getAsLong() : lastLogged);
         Live created = new Live(document, clock.instant());
         if (unsavedOps) {
-            boolean draftOps = replay(scoreId, document, lastLogged);
-            if (document.hasUnsaved()) {
-                // Nội dung như version đã lưu (nạp rồi gỡ bản nháp...) thì lần lưu đó tự bỏ qua, không tạo version
-                if (draftOps && !document.matchesSaved()) {
-                    created.needsDraftRecovery.set(true);
-                } else {
-                    created.needsSnapshot.set(true);
-                }
-            }
+            replay(scoreId, document, lastLogged);
+            created.needsSnapshot.set(document.hasUnsaved());
         }
         Live winner = lives.putIfAbsent(scoreId, created);
         registry.markActive(scoreId);
@@ -588,10 +459,9 @@ public class LiveCollabService {
      * đúng thứ tự seq. Gặp thao tác thiếu hoặc không áp được thì dừng ở thao tác trước đó và ghi log; seq vẫn được đẩy tới
      * {@code lastLogged} để không dùng lại seq cũ.
      */
-    private boolean replay(String scoreId, LiveDocument document, long lastLogged) {
+    private void replay(String scoreId, LiveDocument document, long lastLogged) {
         long from = document.seq();
         String stopReason = null;
-        boolean draftOps = false;
         while (stopReason == null && document.seq() < lastLogged) {
             List<ScoreLiveOp> batch = opRepository.findByScoreIdAndSeqGreaterThanOrderBySeqAsc(
                     scoreId, document.seq(), PageRequest.of(0, MAX_REPLAY));
@@ -614,7 +484,6 @@ public class LiveCollabService {
                     stopReason = "không áp được thao tác " + row.getSeq();
                     break;
                 }
-                draftOps |= op.draft();
             }
         }
         long reached = document.seq();
@@ -625,43 +494,6 @@ public class LiveCollabService {
             log.error(
                     "Phiên cộng tác {}: phát lại dừng ở {} (cần tới {}): {}", scoreId, reached, lastLogged, stopReason);
         }
-        return draftOps;
-    }
-
-    /**
-     * Máy chủ dừng khi còn bản nháp hợp âm AI chưa duyệt (cờ giữ chỉ nằm trong bộ nhớ nên đã mất): giữ mọi thay đổi chưa
-     * lưu thành một đề xuất (không mất sửa đổi thật nào, cũng không lưu hợp âm AI chưa duyệt), trả bản nhạc của phiên về
-     * version đã lưu và báo người vào. Không tạo được đề xuất thì lưu như thường để không mất thay đổi.
-     */
-    private void recoverDraft(String scoreId, Live live, String email) {
-        LiveDocument doc = live.document;
-        synchronized (doc.lock()) {
-            long seqFrom = doc.firstUnsavedSeq();
-            long seqTo = doc.seq();
-            try {
-                suggestionService.createFromSystem(
-                        scoreId,
-                        doc.toBytes(),
-                        doc.baseVersion(),
-                        SuggestionSource.LIVE_RECOVERY,
-                        "Thay đổi chưa lưu của phiên cùng sửa (có bản nháp hợp âm AI)",
-                        "Máy chủ khởi động lại khi phiên cùng sửa còn bản nháp hợp âm AI chưa duyệt (thao tác "
-                                + seqFrom
-                                + "–" + seqTo + "). Các thay đổi chưa lưu được giữ ở đây thay vì tự lưu; chấp nhận đề"
-                                + " xuất để lấy lại chúng.");
-            } catch (RuntimeException e) {
-                log.error(
-                        "Không giữ được bản nháp của phiên cộng tác {} thành đề xuất, lưu như thường: {}",
-                        scoreId,
-                        e.getMessage());
-                live.needsSnapshot.set(true);
-                return;
-            }
-            doc.discardUnsaved();
-        }
-        log.info("Phiên cộng tác {}: thay đổi chưa lưu có bản nháp hợp âm AI, đã giữ thành đề xuất", scoreId);
-        CollabErrorCode code = CollabErrorCode.LIVE_DRAFT_RECOVERED;
-        replyToUser(email, "/queue/live-errors", new LiveError(code.getCode(), code.getMessage()));
     }
 
     private static List<LiveDocument.MeasureXml> toDocument(List<LiveMessages.MeasureXml> measures) {
@@ -738,10 +570,6 @@ public class LiveCollabService {
     }
 
     private void afterRemoved(String scoreId, LiveParticipant participant) {
-        Live live = lives.get(scoreId);
-        if (live != null) {
-            live.release(participant.sessionId());
-        }
         if (locks.releaseAll(scoreId, participant.sessionId())) {
             broadcastLocks(scoreId);
         }
@@ -778,17 +606,8 @@ public class LiveCollabService {
     /** Lưu; trả true nếu đã lưu. Gọi khi đang giữ khóa của tài liệu. */
     private boolean saveSnapshot(String scoreId, Live live) {
         LiveDocument doc = live.document;
-        long seqTo = doc.seq();
-        if (doc.matchesSaved()) {
-            // Thao tác rồi hoàn tác (nạp rồi bỏ hợp âm AI...): nội dung như version hiện hành, không tạo version trùng.
-            // Vẫn phát version (số cũ) để client bỏ trạng thái "chưa lưu" và người bấm Lưu không phải chờ.
-            doc.markUnchanged(seqTo);
-            live.lastSaveError = null;
-            messaging.convertAndSend(
-                    topic(scoreId, "version"), new VersionBroadcast(scoreId, doc.baseVersion(), seqTo, false));
-            return true;
-        }
         byte[] bytes = doc.toBytes();
+        long seqTo = doc.seq();
         Map<String, Object> meta = new LinkedHashMap<>();
         meta.put("source", "LIVE");
         meta.put("editors", live.names());
@@ -936,11 +755,8 @@ public class LiveCollabService {
     }
 
     private void broadcastPresence(String scoreId) {
-        Live live = lives.get(scoreId);
-        // Chỉ bản nháp đang mở; bản vừa hết hạn đang chờ gỡ thì không tính
-        Set<String> holds = live == null ? Set.of() : live.autosaveHolds.keySet();
         List<LiveMessages.Participant> people = registry.participants(scoreId).stream()
-                .map(p -> p.toMessage(holds.contains(p.sessionId())))
+                .map(LiveParticipant::toMessage)
                 .toList();
         messaging.convertAndSend(topic(scoreId, "presence"), new PresenceBroadcast(scoreId, people));
     }

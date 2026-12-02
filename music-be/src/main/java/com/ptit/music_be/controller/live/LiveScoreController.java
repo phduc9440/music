@@ -14,7 +14,6 @@ import com.ptit.music_be.exception.AppException;
 import com.ptit.music_be.exception.ErrorCode;
 import com.ptit.music_be.exception.code.CollabErrorCode;
 import com.ptit.music_be.service.collab.live.LiveCollabService;
-import com.ptit.music_be.service.collab.live.LiveMessages.HoldRequest;
 import com.ptit.music_be.service.collab.live.LiveMessages.JoinRequest;
 import com.ptit.music_be.service.collab.live.LiveMessages.LiveError;
 import com.ptit.music_be.service.collab.live.LiveMessages.LockRequest;
@@ -75,12 +74,6 @@ public class LiveScoreController {
             SimpMessageHeaderAccessor headers,
             Principal principal) {
         liveCollabService.ops(scoreId, headers.getSessionId(), principal.getName(), request);
-    }
-
-    @MessageMapping("/scores/{scoreId}/hold")
-    public void hold(
-            @DestinationVariable String scoreId, @Payload HoldRequest request, SimpMessageHeaderAccessor headers) {
-        liveCollabService.holdAutosave(scoreId, headers.getSessionId(), request);
     }
 
     @MessageMapping("/scores/{scoreId}/save")

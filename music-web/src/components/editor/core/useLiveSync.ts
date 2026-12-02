@@ -3,7 +3,7 @@ import { toast } from 'react-toastify';
 import type { Dispatch, SetStateAction, MutableRefObject } from 'react';
 import type { EditCommand } from './commands';
 import { History } from './history';
-import { measureKey, measureRefsOf } from '../live/LiveSession';
+import { measureKey } from '../live/LiveSession';
 import type { LiveCollab } from '../live/useLiveCollab';
 import type { ScoreDocument } from './ScoreDocument';
 import { t } from '../../../i18n/core';
@@ -60,8 +60,17 @@ export function useLiveSync(o: LiveSyncOptions) {
   const liveSession = live?.session ?? null;
   useEffect(() => {
     if (!liveSession) return;
-    void revision; // DOM sửa tại chỗ: thêm / xóa ô làm đổi chỉ số ô
-    liveSession.setFocus(measureRefsOf(doc, selection));
+    const seen = new Set<string>();
+    const refs: Array<{ partIndex: number; measureIndex: number }> = [];
+    for (const id of selection) {
+      const info = doc.getInfo(id);
+      if (!info) continue;
+      const key = measureKey(info.partIndex, info.measureIndex);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      refs.push({ partIndex: info.partIndex, measureIndex: info.measureIndex });
+    }
+    liveSession.setFocus(refs);
   }, [liveSession, selection, doc, revision]);
 
   /** Lệnh chạm ô đang bị người khác khóa thì báo và không cho thực hiện. */

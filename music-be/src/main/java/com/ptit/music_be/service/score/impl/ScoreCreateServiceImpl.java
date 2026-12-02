@@ -2,7 +2,6 @@ package com.ptit.music_be.service.score.impl;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
@@ -17,7 +16,6 @@ import com.ptit.music_be.dto.enums.score.FileType;
 import com.ptit.music_be.dto.enums.score.ScoreSource;
 import com.ptit.music_be.dto.enums.score.Visibility;
 import com.ptit.music_be.dto.request.score.BlankScoreRequest;
-import com.ptit.music_be.dto.request.score.RecordedScoreRequest;
 import com.ptit.music_be.dto.response.score.BlankScoreResponse;
 import com.ptit.music_be.entity.Member;
 import com.ptit.music_be.entity.Score;
@@ -54,8 +52,6 @@ public class ScoreCreateServiceImpl implements ScoreCreateService {
     static final int MAX_TEMPO = 300;
     static final int MIN_MEASURES = 1;
     static final int MAX_MEASURES = 200;
-    /** Phần ghi từ đàn: 200 ô piano hai khuông dày đặc vẫn dưới 1 MB, chừa gấp đôi. */
-    static final int MAX_RECORDED_BYTES = 2 * 1024 * 1024;
 
     private static final String MUSICXML_CONTENT_TYPE = "application/vnd.recordare.musicxml+xml";
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -70,50 +66,19 @@ public class ScoreCreateServiceImpl implements ScoreCreateService {
     @Transactional
     public BlankScoreResponse createBlank(BlankScoreRequest request) {
         BlankScoreRequest clean = validated(request);
-        byte[] xml = BlankScoreBuilder.build(clean);
-        MusicXmlSummary summary = MusicXmlInspector.inspect(xml); // tự kiểm: lỗi ở đây là lỗi của builder
-        return persist(clean.getTitle(), clean.getComposer(), xml, summary);
-    }
-
-    @Override
-    @Transactional
-    public BlankScoreResponse createRecorded(RecordedScoreRequest request) {
-        if (request == null) {
-            throw new AppException(ScoreErrorCode.MUSICXML_INVALID);
-        }
-        String title = cleanTitle(request.getTitle());
-        String composer = cleanComposer(request.getComposer());
-        String text = request.getMusicXml();
-        if (text == null || text.isBlank()) {
-            throw new AppException(ScoreErrorCode.MUSICXML_INVALID);
-        }
-        byte[] xml = text.getBytes(StandardCharsets.UTF_8);
-        if (xml.length > MAX_RECORDED_BYTES) {
-            throw new AppException(ScoreErrorCode.FILE_TOO_LARGE);
-        }
-        // Đọc an toàn (chặn DOCTYPE / XXE), phải là score-partwise có ít nhất một ô nhịp
-        MusicXmlSummary summary = MusicXmlInspector.inspect(xml);
-        if (summary.measureCount() > MAX_MEASURES) {
-            throw new AppException(ScoreErrorCode.RECORDED_SCORE_TOO_LONG);
-        }
-        return persist(title, composer, xml, summary);
-    }
-
-    /**
-     * Lưu bản nhạc mới của người đang đăng nhập (MANUAL, riêng tư, đã xử lý xong) cùng file MusicXML version 1, để mở thẳng
-     * trình chỉnh sửa.
-     */
-    private BlankScoreResponse persist(String title, String composer, byte[] xml, MusicXmlSummary summary) {
         // Khóa dòng thành viên để hai yêu cầu cùng lúc không cùng lọt qua hạn mức dung lượng
         Member member = memberRepository
                 .findByEmailForUpdate(SecurityUtils.getCurrentEmail())
                 .orElseThrow(() -> new AppException(AccountErrorCode.USER_NOT_EXISTED));
+
+        byte[] xml = BlankScoreBuilder.build(clean);
+        MusicXmlSummary summary = MusicXmlInspector.inspect(xml); // tự kiểm: lỗi ở đây là lỗi của builder
         entitlementService.checkStorage(member.getId(), xml.length);
 
         Score score = scoreRepository.save(Score.builder()
                 .member(member)
-                .title(title)
-                .composer(composer)
+                .title(clean.getTitle())
+                .composer(clean.getComposer())
                 .visibility(Visibility.PRIVATE.name())
                 .isOfficial(false)
                 .processingStatus(ProcessingStatus.COMPLETED.name())
@@ -143,31 +108,20 @@ public class ScoreCreateServiceImpl implements ScoreCreateService {
         return BlankScoreResponse.builder().scoreId(score.getId()).version(1).build();
     }
 
-    /** Tiêu đề đã bỏ khoảng trắng hai đầu; rỗng hoặc quá dài thì SCORE_TITLE_INVALID. */
-    private static String cleanTitle(String raw) {
-        String title = raw == null ? "" : raw.strip();
-        if (title.isEmpty() || title.length() > MAX_TITLE) {
-            throw new AppException(ScoreErrorCode.SCORE_TITLE_INVALID);
-        }
-        return title;
-    }
-
-    /** Tác giả đã bỏ khoảng trắng hai đầu, rỗng thì null; quá dài thì SCORE_COMPOSER_INVALID. */
-    private static String cleanComposer(String raw) {
-        String composer = raw == null ? "" : raw.strip();
-        if (composer.length() > MAX_COMPOSER) {
-            throw new AppException(ScoreErrorCode.SCORE_COMPOSER_INVALID);
-        }
-        return composer.isEmpty() ? null : composer;
-    }
-
     /** Bản sao đã bỏ khoảng trắng hai đầu; sai tiêu đề/tác giả/tùy chọn thì ném lỗi tương ứng. */
     private static BlankScoreRequest validated(BlankScoreRequest request) {
         if (request == null) {
             throw new AppException(ScoreErrorCode.BLANK_SCORE_OPTION_INVALID);
         }
-        String title = cleanTitle(request.getTitle());
-        String composer = cleanComposer(request.getComposer());
+        String title = request.getTitle() == null ? "" : request.getTitle().strip();
+        if (title.isEmpty() || title.length() > MAX_TITLE) {
+            throw new AppException(ScoreErrorCode.SCORE_TITLE_INVALID);
+        }
+        String composer =
+                request.getComposer() == null ? "" : request.getComposer().strip();
+        if (composer.length() > MAX_COMPOSER) {
+            throw new AppException(ScoreErrorCode.SCORE_COMPOSER_INVALID);
+        }
         if (request.getPreset() == null
                 || request.getMode() == null
                 || !within(request.getKeyFifths(), MIN_KEY_FIFTHS, MAX_KEY_FIFTHS)
@@ -179,7 +133,7 @@ public class ScoreCreateServiceImpl implements ScoreCreateService {
         }
         return BlankScoreRequest.builder()
                 .title(title)
-                .composer(composer)
+                .composer(composer.isEmpty() ? null : composer)
                 .preset(request.getPreset())
                 .keyFifths(request.getKeyFifths())
                 .mode(request.getMode())

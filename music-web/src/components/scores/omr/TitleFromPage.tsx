@@ -65,7 +65,8 @@ export default function TitleFromPage({ score, pageUrl, suggested, onSaved }: Pr
         {suggestedTitle && (
           <p className="tfp__suggest">
             <span>
-              {t('upload.titleFromPage.fromPdf')} <strong>{suggestedTitle}</strong>
+              {t('upload.titleFromPage.fromPdf')}{' '}
+              <strong>{suggestedTitle}</strong>
               {suggestedComposer ? ` · ${suggestedComposer}` : ''}
             </span>
             {canSuggest && (

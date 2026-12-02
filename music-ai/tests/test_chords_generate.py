@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 from app.chords import ChordError
-from app.chords.autoharmonizer.harmonize import FIT_WEIGHT, build_grid, chord_table, harmony_element, melody_fit
+from app.chords.autoharmonizer.harmonize import build_grid, chord_table, harmony_element
 from app.chords.autoharmonizer.model import load_net
 from app.chords.generate import generate_file, option_path
 from app.chords.melody import load_melody
@@ -118,8 +118,8 @@ def test_generate_writes_three_distinct_options(tmp_path):
     assert result.options[0].out_path == tmp_path / "out.musicxml"
     assert [o.out_path for o in result.options] == [option_path(tmp_path / "out.musicxml", i) for i in range(len(roots))]
     assert len({tuple(chord_names(r)) for r in roots}) == len(roots)  # các phương án khác nhau
-    ranks = [o.score + FIT_WEIGHT * o.fit for o in result.options]
-    assert ranks == sorted(ranks, reverse=True)  # A: model thấy hợp và giai điệu nằm trong hợp âm nhiều nhất
+    scores = [o.score for o in result.options]
+    assert scores == sorted(scores, reverse=True)  # A hợp tai nhất
     for root, option in zip(roots, result.options):
         assert option.filled == len(root.findall(".//harmony")) > 0
 
@@ -302,17 +302,3 @@ def test_harmony_element_uses_editor_suffix_and_bass():
     el = harmony_element(slash, 2, 1)
     assert el.find("kind").get("text") == "m7" and el.findtext("kind") == "minor-seventh"
     assert el.findtext("bass/bass-step") and el.findtext("staff") == "1"
-
-
-def test_melody_fit_weights_strong_beats_and_counts_chord_tones():
-    src = load_melody(single(TWINKLE))
-    grid = build_grid(src)
-    table = chord_table()
-    c_major = next(i for i, c in enumerate(table) if not c["rest"] and c["root"] == ["C", 0] and c["kind"] == "major"
-                   and not c.get("added") and not c.get("bass"))
-    f_sharp = next(i for i, c in enumerate(table) if not c["rest"] and c["root"] == ["F", 1] and c["kind"] == "major"
-                   and not c.get("added") and not c.get("bass"))
-    all_c = np.full(len(grid.melody), c_major)
-    all_fs = np.full(len(grid.melody), f_sharp)
-    assert 0.0 <= melody_fit(grid, all_fs) < melody_fit(grid, all_c) <= 1.0
-    assert melody_fit(grid, np.zeros(len(grid.melody), dtype=int)) == 0.0  # "không hợp âm" không chứa nốt nào
