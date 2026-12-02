@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { Badge, Button, Card, PageHeader, Pager, StatCard, StatGrid, Table, TableState } from '../../components/ui';
 import { errorMessage, formatDateTime, DEFAULT_PAGE_SIZE } from '../../components/ui/helpers';
 import type { Tone } from '../../components/ui/helpers';
 import { useDialog } from '../../components/ui/dialog-context';
 import PaymentEventsModal from './PaymentEventsModal';
+import './admin-payment-events.css';
 import { billingApi } from '../../services';
 import type { PaymentKind, PaymentOrder, PaymentStatus, Revenue } from '../../types';
 import { formatDate, formatNumber, formatVnd, t } from '../../i18n/core';
@@ -28,6 +30,9 @@ export default function AdminRevenue() {
   const [orders, setOrders] = useState<PaymentOrder[] | null>(null);
   const [status, setStatus] = useState<PaymentStatus | ''>('');
   const [kind, setKind] = useState<PaymentKind | ''>('');
+  // ?review=1: mở từ thông báo "cần xem lại" thì bật sẵn bộ lọc
+  const [searchParams] = useSearchParams();
+  const [needsReview, setNeedsReview] = useState(searchParams.get('review') === '1');
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [totalPages, setTotalPages] = useState(0);
@@ -44,14 +49,20 @@ export default function AdminRevenue() {
 
   const loadOrders = useCallback(() => {
     billingApi
-      .orders({ status: status || undefined, kind: kind || undefined, page, size: pageSize })
+      .orders({
+        status: status || undefined,
+        kind: kind || undefined,
+        needsReview: needsReview || undefined,
+        page,
+        size: pageSize,
+      })
       .then((res) => {
         setOrders(res.data.result.content);
         setTotalPages(res.data.result.totalPages);
         setTotalOrders(res.data.result.totalElements);
       })
       .catch(() => toast.error(t('admin.revenue.loadFailed')));
-  }, [status, kind, page, pageSize]);
+  }, [status, kind, needsReview, page, pageSize]);
 
   useEffect(loadRevenue, [loadRevenue]);
   useEffect(loadOrders, [loadOrders]);
@@ -164,6 +175,17 @@ export default function AdminRevenue() {
         flush
         actions={
           <>
+            <label className="pe-review-filter" title={t('admin.revenue.needsReviewHint')}>
+              <input
+                type="checkbox"
+                checked={needsReview}
+                onChange={(e) => {
+                  setNeedsReview(e.target.checked);
+                  setPage(0);
+                }}
+              />
+              {t('admin.revenue.needsReview')}
+            </label>
             <select
               className="adm-input"
               value={kind}
@@ -229,7 +251,14 @@ export default function AdminRevenue() {
                 </td>
                 <td>{formatVnd(o.amount)}</td>
                 <td>
-                  <Badge tone={TONE[o.status]}>{t(`billing.result.status.${o.status}`)}</Badge>
+                  <span className="pe-status">
+                    <Badge tone={TONE[o.status]}>{t(`billing.result.status.${o.status}`)}</Badge>
+                    {o.needsReview && (
+                      <span title={t('admin.revenue.needsReviewHint')}>
+                        <Badge tone="danger">{t('admin.revenue.needsReview')}</Badge>
+                      </span>
+                    )}
+                  </span>
                 </td>
                 <td className="adm-nowrap adm-muted">{formatDateTime(o.createdAt)}</td>
                 <td className="adm-nowrap">

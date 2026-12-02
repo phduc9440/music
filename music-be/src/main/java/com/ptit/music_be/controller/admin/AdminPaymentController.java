@@ -45,15 +45,17 @@ public class AdminPaymentController {
 
     @GetMapping("/orders")
     @Operation(
-            summary = "Danh sách đơn, mới nhất trước, lọc theo trạng thái và loại đơn (NEW/RENEW)",
+            summary = "Danh sách đơn, mới nhất trước, lọc theo trạng thái, loại đơn (NEW/RENEW) và cần xem lại"
+                    + " (needsReview: trả hai đơn cách nhau ≤ 30 phút)",
             security = @SecurityRequirement(name = "bearerAuth"))
     public ApiResponse<PageResponse<PaymentOrderResponse>> orders(
             @RequestParam(required = false) PaymentStatus status,
             @RequestParam(required = false) PaymentKind kind,
+            @RequestParam(defaultValue = "false") boolean needsReview,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         return ApiResponse.<PageResponse<PaymentOrderResponse>>builder()
-                .result(adminPaymentService.orders(status, kind, page, size))
+                .result(adminPaymentService.orders(status, kind, needsReview, page, size))
                 .build();
     }
 

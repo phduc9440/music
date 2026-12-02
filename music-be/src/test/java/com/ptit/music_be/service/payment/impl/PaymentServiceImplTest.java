@@ -182,6 +182,25 @@ class PaymentServiceImplTest {
     }
 
     @Test
+    void paymentSoonAfterAnotherPaidOrderOfSameMemberAlertsAdmins() {
+        callback(true, "MU1", 99000, true);
+        PaymentOrder earlier = PaymentOrder.builder()
+                .orderCode("MU0")
+                .member(buyer)
+                .plan(pro)
+                .status(PaymentStatus.PAID)
+                .build();
+        when(orders.findOtherPaidOfMemberBetween(eq("m"), any(), any(), any())).thenReturn(List.of(earlier));
+
+        assertEquals(IpnResult.OK, service.handleIpn(PaymentProviderType.VNPAY, Map.of(), "9.9.9.9"));
+
+        // Vẫn PAID và bật gói (tiền đã về), chỉ báo admin xem lại
+        assertEquals(PaymentStatus.PAID, order.getStatus());
+        verify(subscriptions, times(1)).activate(any(), any(), any(), any());
+        verify(publisher).publishEvent(new com.ptit.music_be.event.PaymentNeedsReviewEvent("MU1", "a@x.com"));
+    }
+
+    @Test
     void invalidSignatureTouchesNothing() {
         callback(false, null, 0, false);
 

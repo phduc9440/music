@@ -84,6 +84,9 @@ class PaymentConcurrencyFlowTest {
     @Autowired
     JdbcTemplate jdbc;
 
+    @Autowired
+    com.ptit.music_be.service.admin.AdminPaymentService adminPayments;
+
     /** Cổng giả thay cho VnPayProvider trong bean PaymentServiceImpl thật, chỉ trong lúc chạy ca. */
     private final PaymentProvider vnpay = mock(PaymentProvider.class);
 
@@ -126,6 +129,9 @@ class PaymentConcurrencyFlowTest {
         if (buyer != null) {
             String id = buyer.getId();
             jdbc.update("DELETE FROM notifications WHERE recipient_id = ?", id);
+            jdbc.update(
+                    "DELETE FROM notifications WHERE type = 'PAYMENT_NEEDS_REVIEW' AND params LIKE ?",
+                    "%" + buyer.getEmail() + "%");
             jdbc.update(
                     "DELETE FROM payment_events WHERE order_id IN (SELECT id FROM payment_orders WHERE member_id = ?)",
                     id);
@@ -271,6 +277,24 @@ class PaymentConcurrencyFlowTest {
         List<Subscription> active = subscriptionRepository.findCurrent(buyer.getId(), LocalDateTime.now());
         assertEquals(1, active.size(), "không được có hai dòng ACTIVE cùng gói");
         assertAbout(LocalDateTime.now().plusMonths(2), active.get(0).getExpiresAt());
+
+        // P-04: hai đơn trả sát nhau → cả hai hiện ở bộ lọc "cần xem lại", và quản trị viên được báo
+        SecurityContextHolder.getContext()
+                .setAuthentication(new TestingAuthenticationToken("admin@music.com", "x", "ROLE_SUPER_ADMIN"));
+        var flagged = adminPayments.orders(null, null, true, 0, 100).getContent().stream()
+                .filter(o -> buyer.getEmail().equals(o.getMemberEmail()))
+                .toList();
+        assertEquals(2, flagged.size());
+        assertTrue(flagged.stream().allMatch(o -> Boolean.TRUE.equals(o.getNeedsReview())));
+        assertTrue(
+                jdbc.queryForObject(
+                                "SELECT COUNT(*) FROM notifications WHERE type = 'PAYMENT_NEEDS_REVIEW'"
+                                        + " AND (params LIKE ? OR params LIKE ?)",
+                                Integer.class,
+                                "%" + first.getOrderCode() + "%",
+                                "%" + second.getOrderCode() + "%")
+                        > 0,
+                "quản trị viên phải được báo");
     }
 
     /**

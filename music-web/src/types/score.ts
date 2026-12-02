@@ -431,6 +431,7 @@ export type NotificationType =
   | 'PLAN_REVOKED'
   | 'PLAN_BANNED'
   | 'PLAN_BAN_LIFTED'
+  | 'PAYMENT_NEEDS_REVIEW'
   | 'TEAM_INVITED'
   | 'TEAM_MEMBER_JOINED'
   | 'TEAM_ROLE_CHANGED'

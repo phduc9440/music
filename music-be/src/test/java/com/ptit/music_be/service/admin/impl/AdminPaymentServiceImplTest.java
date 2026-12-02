@@ -101,6 +101,26 @@ class AdminPaymentServiceImplTest {
     }
 
     @Test
+    void ordersFlagsOnlyPaymentsOfSameMemberWithin30Minutes() {
+        LocalDateTime now = LocalDateTime.now();
+        PaymentOrder first = order(PaymentStatus.PAID, 99000, now);
+        first.setId("o1");
+        PaymentOrder second = order(PaymentStatus.PAID, 99000, now.plusMinutes(10));
+        second.setId("o2");
+        PaymentOrder later = order(PaymentStatus.PAID, 99000, now.plusHours(3));
+        later.setId("o3");
+        when(orders.search(any(), any(), org.mockito.ArgumentMatchers.anyBoolean(), any()))
+                .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(later, second, first)));
+        when(orders.findPaidOfMembersBetween(any(), any(), any())).thenReturn(List.of(first, second, later));
+
+        var page = service.orders(null, null, false, 0, 20).getContent();
+
+        assertEquals(
+                List.of(false, true, true),
+                page.stream().map(r -> r.getNeedsReview()).toList());
+    }
+
+    @Test
     void refundRejectsOrdersThatWereNotPaid() {
         PaymentOrder o = order(PaymentStatus.PENDING, 99000, null);
         when(orders.findByIdForUpdate("o")).thenReturn(Optional.of(o));

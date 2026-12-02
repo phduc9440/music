@@ -47,7 +47,8 @@ public enum NotificationCategory {
                     SHOW_ITEM_RETURNED,
                     SHOW_ITEM_DUE -> TEAMS;
             case FORUM_REPLY, FORUM_POST_REPLY, FORUM_ANSWER_ACCEPTED -> FORUM;
-            case PLAN_ACTIVATED, PLAN_EXPIRING, PLAN_REVOKED, PLAN_BANNED, PLAN_BAN_LIFTED -> BILLING;
+            case PLAN_ACTIVATED, PLAN_EXPIRING, PLAN_REVOKED, PLAN_BANNED, PLAN_BAN_LIFTED, PAYMENT_NEEDS_REVIEW ->
+                BILLING;
             case ANNOUNCEMENT -> SYSTEM;
         };
     }
