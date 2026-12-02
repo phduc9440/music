@@ -85,7 +85,11 @@
     },
     "bannedButton": "Banned until {date}",
     "switch": "Switch to this plan",
-    "switchHint": "Your current {plan} plan stops as soon as you buy this one.",
+    "switchHint": "Your current {plan} plan stops as soon as you buy this one; its remaining days are not carried over.",
+    "switchConfirmTitle": "Switch to {plan}?",
+    "switchConfirmMessage_one": "Your {current} plan has {count} day left (expires {date}). Once payment completes, {current} stops immediately and the remaining time is not converted to the new plan or refunded. {plan} runs for 1 {period} from the payment.",
+    "switchConfirmMessage_other": "Your {current} plan has {count} days left (expires {date}). Once payment completes, {current} stops immediately and the remaining time is not converted to the new plan or refunded. {plan} runs for 1 {period} from the payment.",
+    "switchConfirm": "Switch anyway",
     "signInToBuy": "Sign in to buy"
   },
   "result": {

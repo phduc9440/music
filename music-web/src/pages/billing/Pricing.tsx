@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'react-toastify';
 import { useNavigate } from '../../routes/useTransitionNavigate';
+import { useDialog } from '../../components/ui/dialog-context';
 import { translateError } from '../../i18n/core';
 import { billingApi } from '../../services';
-import type { MySubscription, PlanAudience, PlanInfo } from '../../types';
+import type { HeldSubscription, MySubscription, PlanAudience, PlanInfo } from '../../types';
 import { isGuest } from '../../utils/session';
 import { formatDate, formatNumber, t } from '../../i18n/core';
 import Skeleton from '../../components/ui/Skeleton';
@@ -17,6 +18,10 @@ type Period = 'MONTH' | 'YEAR';
 
 const AUDIENCES: PlanAudience[] = ['PERSONAL', 'TEAM'];
 
+/** Số ngày còn lại tới hạn (làm tròn lên, ít nhất 1): gọi lúc bấm nút, không trong lúc render. */
+const daysLeft = (expiresAt: string): number =>
+  Math.max(1, Math.ceil((new Date(expiresAt).getTime() - Date.now()) / 86_400_000));
+
 /** Trang /pricing: so sánh các gói (mục 7.2) và mua gói qua cổng thanh toán (mục 7.4). */
 export default function Pricing() {
   const [plans, setPlans] = useState<PlanInfo[] | null>(null);
@@ -26,6 +31,7 @@ export default function Pricing() {
   // Khách chưa đăng nhập xem được bảng giá; nút mua dẫn tới đăng nhập rồi quay lại đây
   const guest = isGuest();
   const navigate = useNavigate();
+  const { confirm } = useDialog();
 
   useEffect(() => {
     billingApi
@@ -63,12 +69,33 @@ export default function Pricing() {
     return plan.code === 'FREE' && !heldInGroup('PERSONAL');
   };
 
+  /**
+   * Đổi gói trong nhóm đang có gói: gói cũ dừng ngay khi thanh toán xong, phần ngày còn lại không quy đổi (chính sách đã
+   * chốt, P-09). Hỏi lại trước khi sang cổng, kèm số ngày sẽ mất.
+   */
+  const confirmSwitch = (plan: PlanInfo, replaces: HeldSubscription): Promise<boolean> => {
+    return confirm({
+      title: t('billing.pricing.switchConfirmTitle', { plan: plan.name }),
+      message: t('billing.pricing.switchConfirmMessage', {
+        current: replaces.plan.name,
+        plan: plan.name,
+        count: daysLeft(replaces.expiresAt),
+        date: formatDate(replaces.expiresAt),
+        period: t(`billing.periodUnit.${period}`),
+      }),
+      confirmLabel: t('billing.pricing.switchConfirm'),
+      tone: 'danger',
+    });
+  };
+
   // Tạo đơn rồi chuyển sang trang thanh toán của cổng; gói chỉ được bật khi cổng báo lại cho máy chủ (IPN)
-  const buy = async (plan: PlanInfo) => {
+  const buy = async (plan: PlanInfo, replaces: HeldSubscription | null) => {
     if (guest) {
       navigate('/auth/login', { state: { from: '/pricing' } });
       return;
     }
+    if (buying !== null) return;
+    if (replaces && !(await confirmSwitch(plan, replaces))) return;
     if (!startBuying(plan.code)) return;
     try {
       const res = await billingApi.createOrder({ planCode: plan.code, period });
@@ -192,7 +219,7 @@ export default function Pricing() {
                                 blocked ??
                                 (replaces ? t('billing.pricing.switchHint', { plan: replaces.plan.name }) : undefined)
                               }
-                              onClick={() => buy(plan)}
+                              onClick={() => buy(plan, replaces)}
                             >
                               {guest
                                 ? t('billing.pricing.signInToBuy')
