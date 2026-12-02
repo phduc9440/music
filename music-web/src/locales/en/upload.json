@@ -588,7 +588,8 @@
     "grid": "Round to",
     "grids": {
       "eighth": "Eighth",
-      "sixteenth": "Sixteenth"
+      "sixteenth": "Sixteenth",
+      "triplet": "16th + triplets"
     },
     "metronome": "Click while recording",
     "start": "Start recording",

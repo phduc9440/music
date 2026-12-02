@@ -372,7 +372,7 @@ export default function ScoreRecord() {
             <div className="sc-record__controls">
               <div className="sc-create-blank__segment" role="group" aria-label={t('upload.record.grid')}>
                 <span className="sc-record__inline-label">{t('upload.record.grid')}</span>
-                {(['eighth', 'sixteenth'] as const).map((g) => (
+                {(['eighth', 'sixteenth', 'triplet'] as const).map((g) => (
                   <button
                     key={g}
                     type="button"

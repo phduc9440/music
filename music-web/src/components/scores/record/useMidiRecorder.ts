@@ -34,8 +34,8 @@ const START_DELAY_S = 0.15;
 /** Hẹn trước tiếng gõ trong khoảng này (giây), quét mỗi SCHEDULE_MS. */
 const LOOKAHEAD_S = 0.12;
 const SCHEDULE_MS = 25;
-/** Nhấn trước phách 1 trong khoảng này (đơn vị 1/32, tức nửa nốt móc kép) vẫn được ghi vào phách 1. */
-const EARLY_TOLERANCE_UNITS = 1;
+/** Nhấn trước phách 1 trong khoảng này (đơn vị, tức một nốt móc ba = nửa nốt móc kép) vẫn được ghi vào phách 1. */
+const EARLY_TOLERANCE_UNITS = 3;
 /** Phím số chọn trường độ, giống MuseScore (phím 1 của MuseScore là nốt 1/64, ở đây không có). */
 export const STEP_SHORTCUTS: Readonly<Record<string, DurationType>> = {
   '2': '32nd',
