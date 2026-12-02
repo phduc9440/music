@@ -22,6 +22,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.transaction.PlatformTransactionManager;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ptit.music_be.dto.enums.billing.BillingPeriod;
@@ -63,13 +64,22 @@ class PaymentServiceImplTest {
             .priceYear(990000)
             .build();
     private PaymentOrder order;
+    private final PlatformTransactionManager txManager = mock(PlatformTransactionManager.class);
+
+    /** Đơn quá hạn mà job đối soát sẽ thấy: chỉ mã, rồi đọc lại đơn trong giao dịch riêng. */
+    private void overdue(String... codes) {
+        order.setExpiresAt(LocalDateTime.now().minusMinutes(1));
+        when(orders.findCodesByStatusAndExpiresAtBefore(eq(PaymentStatus.PENDING), any()))
+                .thenReturn(List.of(codes));
+        when(orders.findByOrderCode("MU1")).thenReturn(Optional.of(order));
+    }
 
     @BeforeEach
     void setUp() {
         when(provider.type()).thenReturn(PaymentProviderType.VNPAY);
         when(provider.isConfigured()).thenReturn(true);
         service = new PaymentServiceImpl(
-                orders, plans, members, subscriptions, notifications, new ObjectMapper(), List.of(provider));
+                orders, plans, members, subscriptions, notifications, new ObjectMapper(), List.of(provider), txManager);
         order = PaymentOrder.builder()
                 .orderCode("MU1")
                 .member(buyer)
@@ -200,9 +210,55 @@ class PaymentServiceImplTest {
 
     @Test
     void expirePendingMarksOverdueOrders() {
-        order.setExpiresAt(LocalDateTime.now().minusMinutes(1));
-        when(orders.findByStatusAndExpiresAtBefore(eq(PaymentStatus.PENDING), any()))
-                .thenReturn(List.of(order));
+        overdue("MU1");
+
+        assertEquals(1, service.expirePending());
+        assertEquals(PaymentStatus.EXPIRED, order.getStatus());
+    }
+
+    @Test
+    void expirePendingDoesNotOverwriteOrderPaidByIpnWhileQueryingGateway() {
+        overdue("MU1");
+        // IPN commit PAID trong lúc job đang hỏi cổng (chưa giữ khóa)
+        when(provider.queryTransaction(any())).thenAnswer(i -> {
+            order.setStatus(PaymentStatus.PAID);
+            return Optional.of(new PaymentCallback(true, "MU1", 99000, "TXN9", true));
+        });
+
+        assertEquals(0, service.expirePending());
+        assertEquals(PaymentStatus.PAID, order.getStatus());
+        verify(subscriptions, never()).activate(any(), any(), any(), any());
+    }
+
+    @Test
+    void expirePendingQueriesGatewayBeforeTakingLocks() {
+        overdue("MU1");
+        when(provider.queryTransaction(any())).thenReturn(Optional.empty());
+
+        service.expirePending();
+
+        var inOrder = org.mockito.Mockito.inOrder(provider, members, orders);
+        inOrder.verify(provider).queryTransaction(any());
+        inOrder.verify(members).findByIdForUpdate("m");
+        inOrder.verify(orders).findByOrderCodeForUpdate("MU1");
+    }
+
+    @Test
+    void expirePendingSkipsOrderResumedMeanwhile() {
+        overdue("MU1");
+        when(provider.queryTransaction(any())).thenAnswer(i -> {
+            order.setExpiresAt(LocalDateTime.now().plusMinutes(15));
+            return Optional.of(new PaymentCallback(true, "MU1", 99000, null, false));
+        });
+
+        assertEquals(0, service.expirePending());
+        assertEquals(PaymentStatus.PENDING, order.getStatus());
+    }
+
+    @Test
+    void expirePendingFailureOfOneOrderDoesNotStopTheOthers() {
+        overdue("BROKEN", "MU1");
+        when(orders.findByOrderCode("BROKEN")).thenThrow(new IllegalStateException("db"));
 
         assertEquals(1, service.expirePending());
         assertEquals(PaymentStatus.EXPIRED, order.getStatus());
@@ -210,9 +266,7 @@ class PaymentServiceImplTest {
 
     @Test
     void expirePendingActivatesPlanWhenGatewayReportsPayment() {
-        order.setExpiresAt(LocalDateTime.now().minusMinutes(1));
-        when(orders.findByStatusAndExpiresAtBefore(eq(PaymentStatus.PENDING), any()))
-                .thenReturn(List.of(order));
+        overdue("MU1");
         when(provider.queryTransaction(order))
                 .thenReturn(Optional.of(new PaymentCallback(true, "MU1", 99000, "TXN9", true)));
 
@@ -224,9 +278,7 @@ class PaymentServiceImplTest {
 
     @Test
     void expirePendingIgnoresGatewayAnswerWithWrongAmount() {
-        order.setExpiresAt(LocalDateTime.now().minusMinutes(1));
-        when(orders.findByStatusAndExpiresAtBefore(eq(PaymentStatus.PENDING), any()))
-                .thenReturn(List.of(order));
+        overdue("MU1");
         when(provider.queryTransaction(order))
                 .thenReturn(Optional.of(new PaymentCallback(true, "MU1", 1000, "TXN9", true)));
 
