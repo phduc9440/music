@@ -83,7 +83,7 @@ public class VnPayProvider implements PaymentProvider {
         p.put("vnp_OrderType", "other");
         p.put("vnp_Locale", "en".equals(context.locale()) ? "en" : "vn");
         p.put("vnp_ReturnUrl", props.getReturnUrl());
-        p.put("vnp_IpAddr", context.clientIp());
+        p.put("vnp_IpAddr", vnpIp(context.clientIp()));
         p.put("vnp_CreateDate", STAMP.format(now));
         p.put("vnp_ExpireDate", STAMP.format(expire));
 
@@ -252,5 +252,13 @@ public class VnPayProvider implements PaymentProvider {
         } catch (NoSuchAlgorithmException | InvalidKeyException e) {
             throw new IllegalStateException("Không ký được yêu cầu VNPay", e);
         }
+    }
+
+    /**
+     * vnp_IpAddr nhận IPv4: IP rỗng hoặc IPv6 thì gửi 127.0.0.1 (như trước P-10), còn IP thật vẫn được ghi ở nhật ký
+     * thanh toán.
+     */
+    static String vnpIp(String ip) {
+        return ip == null || ip.isBlank() || ip.contains(":") ? "127.0.0.1" : ip;
     }
 }

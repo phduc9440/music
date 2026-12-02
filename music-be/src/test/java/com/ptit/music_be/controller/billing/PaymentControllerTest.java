@@ -38,4 +38,26 @@ class PaymentControllerTest {
 
         assertEquals("99", reply.get("RspCode"));
     }
+
+    @Test
+    void clientIpIsTheRealAddressWithMappedIpv4Unwrapped() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setRemoteAddr("203.0.113.9");
+        assertEquals("203.0.113.9", PaymentController.clientIp(request));
+        request.setRemoteAddr("::ffff:198.51.100.4");
+        assertEquals("198.51.100.4", PaymentController.clientIp(request));
+        request.setRemoteAddr("2001:db8::1");
+        assertEquals("2001:db8::1", PaymentController.clientIp(request), "IPv6 giữ nguyên cho nhật ký");
+    }
+
+    @Test
+    void ipnPassesRealClientIpToService() {
+        when(service.handleIpn(any(), any(), any())).thenReturn(IpnResult.OK);
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setRemoteAddr("::ffff:113.160.92.202");
+
+        controller.vnpayIpn(Map.of(), request);
+
+        org.mockito.Mockito.verify(service).handleIpn(any(), any(), org.mockito.ArgumentMatchers.eq("113.160.92.202"));
+    }
 }
