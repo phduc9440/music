@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.*;
 import com.ptit.music_be.dto.enums.billing.PaymentKind;
 import com.ptit.music_be.dto.enums.billing.PaymentStatus;
 import com.ptit.music_be.dto.response.admin.RevenueResponse;
+import com.ptit.music_be.dto.response.billing.PaymentEventResponse;
 import com.ptit.music_be.dto.response.billing.PaymentOrderResponse;
 import com.ptit.music_be.dto.response.common.ApiResponse;
 import com.ptit.music_be.dto.response.common.PageResponse;
@@ -53,6 +54,17 @@ public class AdminPaymentController {
             @RequestParam(defaultValue = "20") int size) {
         return ApiResponse.<PageResponse<PaymentOrderResponse>>builder()
                 .result(adminPaymentService.orders(status, kind, page, size))
+                .build();
+    }
+
+    @GetMapping("/orders/{id}/events")
+    @Operation(
+            summary = "Nhật ký thanh toán của đơn: mọi lần IPN, trang return, đối soát chạm tới đơn, cũ trước",
+            description = "Errors: 3713 không tồn tại",
+            security = @SecurityRequirement(name = "bearerAuth"))
+    public ApiResponse<java.util.List<PaymentEventResponse>> events(@PathVariable String id) {
+        return ApiResponse.<java.util.List<PaymentEventResponse>>builder()
+                .result(adminPaymentService.events(id))
                 .build();
     }
 

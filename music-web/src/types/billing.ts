@@ -99,6 +99,21 @@ export interface PaymentOrder {
   payUrl?: string | null;
 }
 
+// BE: PaymentEventResponse. Một lần cổng báo kết quả / trình duyệt quay về / hệ thống đối soát chạm tới đơn (chỉ ghi thêm).
+export type PaymentEventSource = 'IPN' | 'RETURN' | 'QUERYDR';
+
+export interface PaymentEvent {
+  id: string;
+  source: PaymentEventSource;
+  /** IPN/RETURN: OK, ALREADY_CONFIRMED, INVALID_SIGNATURE, ORDER_NOT_FOUND, INVALID_AMOUNT, ERROR.
+   * QUERYDR: PAID, FAILED, EXPIRED, ALREADY_HANDLED, RESUMED, ERROR. */
+  result: string;
+  /** Tham số thô (JSON). */
+  payload?: string | null;
+  clientIp?: string | null;
+  createdAt: string;
+}
+
 // BE: PlanGrantResponse. Một lần SUPER_ADMIN cấp gói thủ công (kể cả gia hạn nối tiếp và cấp hàng loạt)
 export interface PlanGrant {
   id: string;

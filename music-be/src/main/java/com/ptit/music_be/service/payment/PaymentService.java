@@ -28,13 +28,13 @@ public interface PaymentService {
      * Xử lý thông báo từ cổng: kiểm chữ ký, mã đơn, số tiền, trạng thái đơn, rồi trong một transaction đổi đơn thành
      * PAID và bật/gia hạn gói. Gọi lại nhiều lần chỉ kích hoạt một lần.
      */
-    IpnResult handleIpn(PaymentProviderType provider, Map<String, String> params);
+    IpnResult handleIpn(PaymentProviderType provider, Map<String, String> params, String clientIp);
 
     /**
      * Trang kết quả gửi lại các tham số cổng đưa người dùng về. Chỉ tin khi chữ ký đúng (cùng cách kiểm như IPN), nhờ
      * vậy gói vẫn bật được khi IPN không tới máy chủ (ví dụ chạy ở localhost). Trả trạng thái đơn của chính người dùng.
      */
-    PaymentOrderResponse confirmReturn(PaymentProviderType provider, Map<String, String> params);
+    PaymentOrderResponse confirmReturn(PaymentProviderType provider, Map<String, String> params, String clientIp);
 
     /** Lấy lại link thanh toán cho đơn PENDING còn hạn của chính người dùng (bấm "Thanh toán tiếp" trong lịch sử). */
     PaymentOrderResponse resumeOrder(String orderCode, String clientIp);

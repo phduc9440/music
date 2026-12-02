@@ -1,10 +1,12 @@
 package com.ptit.music_be.service.admin;
 
 import java.time.LocalDate;
+import java.util.List;
 
 import com.ptit.music_be.dto.enums.billing.PaymentKind;
 import com.ptit.music_be.dto.enums.billing.PaymentStatus;
 import com.ptit.music_be.dto.response.admin.RevenueResponse;
+import com.ptit.music_be.dto.response.billing.PaymentEventResponse;
 import com.ptit.music_be.dto.response.billing.PaymentOrderResponse;
 import com.ptit.music_be.dto.response.common.PageResponse;
 
@@ -17,4 +19,7 @@ public interface AdminPaymentService {
 
     /** Hoàn tiền thủ công: đánh dấu REFUNDED và trừ thời gian của gói đã cộng. Tiền trả lại làm ở cổng. */
     PaymentOrderResponse refund(String orderId);
+
+    /** Nhật ký sự kiện thanh toán của đơn (IPN, trang return, đối soát), cũ trước. */
+    List<PaymentEventResponse> events(String orderId);
 }

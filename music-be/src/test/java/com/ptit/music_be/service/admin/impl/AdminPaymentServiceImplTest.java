@@ -25,6 +25,7 @@ import com.ptit.music_be.entity.Plan;
 import com.ptit.music_be.exception.AppException;
 import com.ptit.music_be.exception.code.BillingErrorCode;
 import com.ptit.music_be.repository.auth.MemberRepository;
+import com.ptit.music_be.repository.billing.PaymentEventRepository;
 import com.ptit.music_be.repository.billing.PaymentOrderRepository;
 import com.ptit.music_be.service.billing.SubscriptionService;
 
@@ -33,7 +34,9 @@ class AdminPaymentServiceImplTest {
     private final PaymentOrderRepository orders = mock(PaymentOrderRepository.class);
     private final SubscriptionService subscriptions = mock(SubscriptionService.class);
     private final MemberRepository members = mock(MemberRepository.class);
-    private final AdminPaymentServiceImpl service = new AdminPaymentServiceImpl(orders, subscriptions, members);
+    private final PaymentEventRepository eventRepository = mock(PaymentEventRepository.class);
+    private final AdminPaymentServiceImpl service =
+            new AdminPaymentServiceImpl(orders, subscriptions, members, eventRepository);
 
     private final Member buyer = Member.builder().id("m").email("a@x.com").build();
     private final Plan pro = Plan.builder().id("p").code("PRO").name("Pro").build();
@@ -74,6 +77,27 @@ class AdminPaymentServiceImplTest {
         inOrder.verify(orders).findMemberIdById("o");
         inOrder.verify(members).findByIdForUpdate("m");
         inOrder.verify(orders).findByIdForUpdate("o");
+    }
+
+    @Test
+    void eventsListsLogOfExistingOrderOnly() {
+        when(orders.existsById("o")).thenReturn(true);
+        when(eventRepository.findByOrderIdOrderByCreatedAtAsc("o"))
+                .thenReturn(List.of(com.ptit.music_be.entity.PaymentEvent.builder()
+                        .id("e1")
+                        .source(com.ptit.music_be.dto.enums.billing.PaymentEventSource.IPN)
+                        .result("OK")
+                        .payload("{}")
+                        .clientIp("203.0.113.1")
+                        .build()));
+
+        var events = service.events("o");
+
+        assertEquals(1, events.size());
+        assertEquals("IPN", events.get(0).getSource());
+        assertEquals("203.0.113.1", events.get(0).getClientIp());
+        AppException e = assertThrows(AppException.class, () -> service.events("missing"));
+        assertEquals(BillingErrorCode.PAYMENT_ORDER_NOT_EXISTED, e.getErrorCode());
     }
 
     @Test
