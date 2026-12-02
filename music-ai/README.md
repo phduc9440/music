@@ -358,8 +358,8 @@ Chạy từ thư mục `music-ai`. Mở đầu mỗi file có ghi đủ các cá
 |---|---|
 | `scripts/check_env.py` | Kiểm tra phiên bản Python và các gói đã cài |
 | `scripts/omr_check.py` | So số khuông / số ô trên ảnh với kern đã lưu; chạy lại pipeline với nhiều cấu hình để so sánh; lưu ảnh và kern từng lần đọc (`--dump`) |
-| `scripts/omr_benchmark.py` | Đo chất lượng OMR trên bộ kiểm thử cố định `benchmark/cases.json` (thư mục chỉ có trên máy cục bộ, không commit) |
-| `scripts/omr_quality_report.py` | So bản OMR `v1` với bản đã sửa mới nhất của mọi bản nhạc trong storage, ghi `reports/omr-quality.csv` |
+| `scripts/omr_benchmark.py` | Đo chất lượng OMR trên bộ kiểm thử cố định `benchmark/cases.json` (thư mục chỉ có trên máy cục bộ, không commit). Chế độ `summary` gộp các file kết quả thành bảng cho báo cáo (theo biến thể, loại bản nhạc, nguồn ảnh); mọi chế độ có ground truth đều đo độ tin cậy của cờ ô cần kiểm tra (`app/eval/flags.py`) |
+| `scripts/omr_quality_report.py` | So bản OMR `v1` với bản đã sửa mới nhất của mọi bản nhạc trong storage, ghi `reports/omr-quality.csv`. `--measure-maps <thư mục>` (mỗi file `<scoreId>.json` là `result_data.measureMap` xuất từ DB): đo cờ ô cần kiểm tra có chỉ đúng các ô người dùng đã sửa không |
 | `scripts/autoharmonizer_convert.py` | Chuyển trọng số `weights.hdf5` và `chord_types.bin` của AutoHarmonizer gốc sang `weights.npz` + `chords.json` (đã chạy sẵn) |
 
 ## Test

@@ -61,3 +61,37 @@ def test_empty_storage_still_writes_a_report(tmp_path):
     assert rows == [] and skipped == []
     report.write_markdown(tmp_path / "q.md", rows, skipped)
     assert (tmp_path / "q.md").exists()
+
+
+def test_flag_reliability_against_user_edits(tmp_path):
+    e, f = [note("E", 4, 4)], [note("F", 4, 4)]
+    write(tmp_path, "aaaaaaaa-1", 1, A, B, e, A)  # OMR đọc sai ô 3
+    write(tmp_path, "aaaaaaaa-1", 2, A, B, f, A)  # người dùng sửa ô 3
+    maps = tmp_path / "maps"
+    maps.mkdir()
+    (maps / "aaaaaaaa-1.json").write_text(
+        '[{"measure": 1, "flags": ["LEAP"]}, {"measure": 3, "flags": ["PDF_MISMATCH"]}, {"measure": 4, "flags": []}]'
+    )
+    rows, _ = report.collect(tmp_path, maps)
+    flags = rows[0]["flagReliability"]
+    assert flags["measures"] == 4 and flags["wrongMeasures"] == 1
+    assert flags["review"]["precision"] == 0.5 and flags["review"]["recall"] == 1.0
+    assert flags["perFlag"]["PDF_MISMATCH"]["precision"] == 1.0
+    assert flags["perFlag"]["LEAP"]["precision"] == 0.0
+
+    out = tmp_path / "reports"
+    out.mkdir()
+    report.write_csv(out / "q.csv", rows)
+    report.write_markdown(out / "q.md", rows, [])
+    text = (out / "q.md").read_text(encoding="utf-8")
+    assert 'Cờ "ô cần kiểm tra"' in text and "| PDF_MISMATCH | 1 | 100.0% | 100.0% |" in text
+
+
+def test_edited_measures_from_diff_rows():
+    rows = [
+        {"base": 1, "target": 1, "status": "same"},
+        {"base": 2, "target": 2, "status": "edited"},
+        {"base": 3, "target": None, "status": "deleted"},
+        {"base": None, "target": 3, "status": "added"},
+    ]
+    assert report.edited_measures(rows) == ({2, 3}, 1)
