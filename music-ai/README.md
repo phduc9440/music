@@ -346,6 +346,14 @@ x^tan(πγ/2)):
 | `density` | `SPARSE` / `NORMAL` / `DENSE` | Đổi hợp âm ở phách mạnh / đầu phách / thêm chỗ nốt móc đơn; gamma của hợp âm vừa chọn 0,3 / 0,5 / 0,6 |
 | `style` (màu hợp âm) | `NATURAL` / `SIMPLE` / `COLORFUL` / `JAZZY` | Tăng / giảm nhóm hợp âm (`STYLE_GAMMAS` trong `harmonize.py`): tự nhiên (model tự chọn) / ưu tiên hợp âm ba / ưu tiên maj7, m7, sus, 6 / ưu tiên hợp âm 7 và mở rộng. Model không có khái niệm thể loại nên không có lựa chọn theo thể loại nhạc |
 
+### Đánh giá
+
+`scripts/chord_benchmark.py` chấm gợi ý so với hợp âm in trên bản gốc (`app/chords/evaluate.py`), theo từng nốt giai điệu
+có trọng số trường độ: đúng nốt gốc, đúng tính chất trưởng/thứ (kiểu "majmin" của MIREX), đúng nguyên hợp âm, tỉ lệ nốt
+giai điệu thuộc hợp âm và mật độ đổi hợp âm. Mốc so sánh là baseline theo luật (`app/chords/baseline.py`: hợp âm ba của
+giọng, chọn theo số phách nốt thuộc hợp âm, ưu tiên bậc I > V > IV). Bản tham chiếu: dân ca Nottingham và lead sheet có
+sẵn trong kho music21 (`prepare`) và bài trong benchmark OMR có ground truth giai điệu kèm hợp âm chép từ bản in (`add`).
+
 Mặc định, ô đã có hợp âm sẵn được giữ lại (model vẫn thấy chúng trong 32 hợp âm trước); mọi ô đều đã có thì báo
 `ALREADY_HARMONIZED`. Gửi `replaceExisting: true` thì gỡ hết `<harmony>` cũ rồi gợi ý lại cả bài. Bài quá 4096 nốt móc kép
 (khoảng 256 ô 4/4) báo `TOO_LONG`. Thời gian chạy khoảng 0,2–2 giây cho bài 10–20 ô trên CPU.
@@ -360,6 +368,7 @@ Chạy từ thư mục `music-ai`. Mở đầu mỗi file có ghi đủ các cá
 | `scripts/omr_check.py` | So số khuông / số ô trên ảnh với kern đã lưu; chạy lại pipeline với nhiều cấu hình để so sánh; lưu ảnh và kern từng lần đọc (`--dump`) |
 | `scripts/omr_benchmark.py` | Đo chất lượng OMR trên bộ kiểm thử cố định `benchmark/cases.json` (thư mục chỉ có trên máy cục bộ, không commit). Chế độ `summary` gộp các file kết quả thành bảng cho báo cáo (theo biến thể, loại bản nhạc, nguồn ảnh); mọi chế độ có ground truth đều đo độ tin cậy của cờ ô cần kiểm tra (`app/eval/flags.py`) |
 | `scripts/omr_quality_report.py` | So bản OMR `v1` với bản đã sửa mới nhất của mọi bản nhạc trong storage, ghi `reports/omr-quality.csv`. `--measure-maps <thư mục>` (mỗi file `<scoreId>.json` là `result_data.measureMap` xuất từ DB): đo cờ ô cần kiểm tra có chỉ đúng các ô người dùng đã sửa không |
+| `scripts/chord_benchmark.py` | Chấm gợi ý hợp âm so với hợp âm in trên bản gốc và so với baseline theo luật (`prepare` / `add` / `run`, xem mục Gợi ý hợp âm) |
 | `scripts/autoharmonizer_convert.py` | Chuyển trọng số `weights.hdf5` và `chord_types.bin` của AutoHarmonizer gốc sang `weights.npz` + `chords.json` (đã chạy sẵn) |
 
 ## Test
