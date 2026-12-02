@@ -23,6 +23,7 @@ import com.ptit.music_be.dto.response.common.PageResponse;
 import com.ptit.music_be.entity.PaymentOrder;
 import com.ptit.music_be.exception.AppException;
 import com.ptit.music_be.exception.code.BillingErrorCode;
+import com.ptit.music_be.repository.auth.MemberRepository;
 import com.ptit.music_be.repository.billing.PaymentOrderRepository;
 import com.ptit.music_be.service.admin.AdminPaymentService;
 import com.ptit.music_be.service.billing.SubscriptionService;
@@ -45,6 +46,7 @@ public class AdminPaymentServiceImpl implements AdminPaymentService {
 
     PaymentOrderRepository orderRepository;
     SubscriptionService subscriptionService;
+    MemberRepository memberRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -124,6 +126,8 @@ public class AdminPaymentServiceImpl implements AdminPaymentService {
     @Override
     @Transactional
     public PaymentOrderResponse refund(String orderId) {
+        // Thứ tự khóa member → order như IPN (revoke khóa lại member trong cùng giao dịch)
+        orderRepository.findMemberIdById(orderId).ifPresent(memberRepository::findByIdForUpdate);
         PaymentOrder order = orderRepository
                 .findByIdForUpdate(orderId)
                 .orElseThrow(() -> new AppException(BillingErrorCode.PAYMENT_ORDER_NOT_EXISTED));
