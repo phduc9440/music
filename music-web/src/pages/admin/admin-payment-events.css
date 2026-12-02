@@ -39,3 +39,21 @@
   white-space: pre-wrap;
   word-break: break-all;
 }
+
+/* Bộ lọc và nhãn "cần xem lại" (P-04) trong danh sách đơn */
+.pe-review-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 2.25rem;
+  color: var(--ui-text-2);
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.pe-status {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}

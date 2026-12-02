@@ -641,6 +641,8 @@
     "kind": "Loại đơn",
     "allKinds": "Tất cả loại đơn",
     "orderUnit": "đơn",
+    "needsReview": "Cần xem lại",
+    "needsReviewHint": "Trả hai đơn cách nhau không quá 30 phút: có thể khách đã trả cả link cũ lẫn link mới, xem nhật ký rồi hoàn tiền nếu trả nhầm.",
     "events": "Nhật ký",
     "eventsTitle": "Nhật ký thanh toán · {code}",
     "eventsHint": "Mọi lần cổng VNPay báo kết quả (IPN), trình duyệt quay về trang kết quả, hoặc hệ thống hỏi lại cổng khi đối soát. Chỉ ghi thêm, không sửa.",

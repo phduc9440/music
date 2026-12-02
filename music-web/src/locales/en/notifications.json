@@ -25,6 +25,7 @@
   "PLAN_EXPIRING": "Your {plan} plan expires in {days} day(s) (on {date}). Buy it again to avoid interruption",
   "PLAN_REVOKED": "Your {plan} plan has been revoked",
   "PLAN_BANNED": "You are banned from the {plan} plan until {date} (Free and other plans are still available)",
+  "PAYMENT_NEEDS_REVIEW": "Order {orderCode} from {email} was paid within 30 minutes of another order, check whether it was paid twice by mistake",
   "PLAN_BAN_LIFTED": "Your plan ban has been lifted",
   "TEAM_INVITED": "{name} invited you to {team} as {role}",
   "TEAM_MEMBER_JOINED": "{name} joined {team}",

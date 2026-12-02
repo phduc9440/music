@@ -29,6 +29,7 @@ import com.ptit.music_be.dto.response.billing.PaymentOrderResponse;
 import com.ptit.music_be.entity.Member;
 import com.ptit.music_be.entity.PaymentOrder;
 import com.ptit.music_be.entity.Plan;
+import com.ptit.music_be.event.PaymentNeedsReviewEvent;
 import com.ptit.music_be.event.PlanActivatedByPaymentEvent;
 import com.ptit.music_be.exception.AppException;
 import com.ptit.music_be.exception.code.AccountErrorCode;
@@ -52,6 +53,8 @@ import lombok.extern.slf4j.Slf4j;
 public class PaymentServiceImpl implements PaymentService {
 
     static final int ORDER_TTL_MINUTES = 15;
+    /** Hai đơn đã trả của cùng người cách nhau không quá khoảng này thì cần xem lại (P-04). */
+    public static final java.time.Duration REVIEW_WINDOW = java.time.Duration.ofMinutes(30);
 
     private final PaymentOrderRepository orderRepository;
     private final PlanRepository planRepository;
@@ -369,6 +372,20 @@ public class PaymentServiceImpl implements PaymentService {
             // Thông báo gửi sau commit (P-06): lỗi thông báo không rollback việc PAID
             eventPublisher.publishEvent(new PlanActivatedByPaymentEvent(
                     order.getMember().getId(), order.getPlan().getName(), order.getOrderCode()));
+            // P-04: vẫn PAID và bật gói (tiền đã về), nhưng nếu người này vừa trả một đơn khác sát giờ thì báo admin
+            // xem
+            LocalDateTime paidAt = order.getPaidAt();
+            if (!orderRepository
+                    .findOtherPaidOfMemberBetween(
+                            order.getMember().getId(),
+                            order.getId(),
+                            paidAt.minus(REVIEW_WINDOW),
+                            paidAt.plus(REVIEW_WINDOW))
+                    .isEmpty()) {
+                log.warn("Đơn {} được trả sát một đơn khác của cùng người, cần xem lại", order.getOrderCode());
+                eventPublisher.publishEvent(new PaymentNeedsReviewEvent(
+                        order.getOrderCode(), order.getMember().getEmail()));
+            }
         } else {
             if (order.getStatus() == PaymentStatus.PENDING) {
                 order.setStatus(PaymentStatus.FAILED);

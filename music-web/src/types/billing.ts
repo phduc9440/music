@@ -96,6 +96,8 @@ export interface PaymentOrder {
   /** Chỉ có ở dòng cấp gói thủ công (provider ADMIN_GRANT): số tháng được cấp. */
   months?: number | null;
   memberEmail?: string | null;
+  /** Chỉ có ở admin: cùng người còn đơn khác đã trả cách không quá 30 phút, có thể trả nhầm hai lần. */
+  needsReview?: boolean | null;
   payUrl?: string | null;
 }
 

@@ -673,6 +673,8 @@
     "kind": "Order type",
     "allKinds": "All order types",
     "orderUnit": "orders",
+    "needsReview": "Needs review",
+    "needsReviewHint": "Two orders paid within 30 minutes: the buyer may have paid both the old and the new link; check the log and refund if paid twice by mistake.",
     "events": "Log",
     "eventsTitle": "Payment log · {code}",
     "eventsHint": "Every time VNPay reported a result (IPN), the browser came back to the result page, or the system queried the gateway while reconciling. Append-only.",

@@ -1,6 +1,7 @@
 package com.ptit.music_be.service.admin.impl;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -110,13 +111,19 @@ public class AdminPaymentServiceImpl implements AdminPaymentService {
 
     @Override
     @Transactional(readOnly = true)
-    public PageResponse<PaymentOrderResponse> orders(PaymentStatus status, PaymentKind kind, int page, int size) {
+    public PageResponse<PaymentOrderResponse> orders(
+            PaymentStatus status, PaymentKind kind, boolean needsReview, int page, int size) {
         int safeSize = size <= 0 ? 20 : Math.min(size, MAX_PAGE_SIZE);
         PageRequest pageable = PageRequest.of(Math.max(page, 0), safeSize, Sort.by(Sort.Direction.DESC, "createdAt"));
-        Page<PaymentOrder> result = orderRepository.search(status, kind, pageable);
+        Page<PaymentOrder> result = orderRepository.search(status, kind, needsReview, pageable);
+        java.util.Set<String> flagged = needsReviewIds(result.getContent());
         return PageResponse.<PaymentOrderResponse>builder()
                 .content(result.getContent().stream()
-                        .map(o -> PaymentServiceImpl.toResponse(o, true))
+                        .map(o -> {
+                            PaymentOrderResponse r = PaymentServiceImpl.toResponse(o, true);
+                            r.setNeedsReview(flagged.contains(o.getId()));
+                            return r;
+                        })
                         .toList())
                 .pageNumber(result.getNumber())
                 .pageSize(result.getSize())
@@ -160,5 +167,50 @@ public class AdminPaymentServiceImpl implements AdminPaymentService {
                         .createdAt(e.getCreatedAt())
                         .build())
                 .toList();
+    }
+
+    /**
+     * Các đơn trong trang cần xem lại (P-04): đã trả, và cùng người có đơn khác đã trả cách không quá 30 phút. Một câu
+     * truy vấn cho cả trang: lấy đơn đã trả của các người mua trong khoảng bao quanh các đơn của trang rồi so trong bộ nhớ.
+     */
+    private java.util.Set<String> needsReviewIds(List<PaymentOrder> page) {
+        List<PaymentOrder> paid = page.stream()
+                .filter(o -> o.getPaidAt() != null
+                        && (o.getStatus() == PaymentStatus.PAID || o.getStatus() == PaymentStatus.REFUNDED))
+                .toList();
+        if (paid.isEmpty()) {
+            return java.util.Set.of();
+        }
+        java.time.Duration window = PaymentServiceImpl.REVIEW_WINDOW;
+        LocalDateTime from = paid.stream()
+                .map(PaymentOrder::getPaidAt)
+                .min(LocalDateTime::compareTo)
+                .orElseThrow()
+                .minus(window);
+        LocalDateTime to = paid.stream()
+                .map(PaymentOrder::getPaidAt)
+                .max(LocalDateTime::compareTo)
+                .orElseThrow()
+                .plus(window);
+        java.util.Set<String> memberIds =
+                paid.stream().map(o -> o.getMember().getId()).collect(java.util.stream.Collectors.toSet());
+        java.util.Map<String, List<PaymentOrder>> byMember =
+                orderRepository.findPaidOfMembersBetween(memberIds, from, to).stream()
+                        .collect(java.util.stream.Collectors.groupingBy(
+                                o -> o.getMember().getId()));
+        java.util.Set<String> flagged = new java.util.HashSet<>();
+        for (PaymentOrder o : paid) {
+            for (PaymentOrder other : byMember.getOrDefault(o.getMember().getId(), List.of())) {
+                if (!other.getId().equals(o.getId())
+                        && java.time.Duration.between(other.getPaidAt(), o.getPaidAt())
+                                        .abs()
+                                        .compareTo(window)
+                                <= 0) {
+                    flagged.add(o.getId());
+                    break;
+                }
+            }
+        }
+        return flagged;
     }
 }

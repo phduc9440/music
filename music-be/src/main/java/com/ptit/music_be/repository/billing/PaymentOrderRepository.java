@@ -47,11 +47,42 @@ public interface PaymentOrderRepository extends JpaRepository<PaymentOrder, Stri
 
     List<PaymentOrder> findByMemberEmailOrderByCreatedAtDesc(String email);
 
-    /** Lọc theo trạng thái và/hoặc loại đơn; tham số null thì không lọc theo tiêu chí đó. */
+    /**
+     * Lọc theo trạng thái và/hoặc loại đơn; tham số null thì không lọc theo tiêu chí đó. {@code needsReview} true thì chỉ
+     * lấy đơn cần xem lại (P-04): đơn đã trả mà cùng người còn đơn khác đã trả cách nhau không quá 30 phút.
+     */
     @Query("select o from PaymentOrder o where (:status is null or o.status = :status)"
-            + " and (:kind is null or o.kind = :kind)")
+            + " and (:kind is null or o.kind = :kind)"
+            + " and (:needsReview = false or (o.status in ('PAID', 'REFUNDED') and exists ("
+            + "select 1 from PaymentOrder x where x.member = o.member and x.id <> o.id"
+            + " and x.status in ('PAID', 'REFUNDED')"
+            + " and x.paidAt between o.paidAt - 30 minute and o.paidAt + 30 minute)))")
     Page<PaymentOrder> search(
-            @Param("status") PaymentStatus status, @Param("kind") PaymentKind kind, Pageable pageable);
+            @Param("status") PaymentStatus status,
+            @Param("kind") PaymentKind kind,
+            @Param("needsReview") boolean needsReview,
+            Pageable pageable);
+
+    /** Đơn đã trả (PAID / REFUNDED) của các thành viên, trả trong khoảng [from, to]: để tính cờ cần xem lại cho một trang. */
+    @Query("select o from PaymentOrder o where o.member.id in :memberIds and o.status in ('PAID', 'REFUNDED')"
+            + " and o.paidAt between :from and :to")
+    List<PaymentOrder> findPaidOfMembersBetween(
+            @Param("memberIds") Collection<String> memberIds,
+            @Param("from") LocalDateTime from,
+            @Param("to") LocalDateTime to);
+
+    /**
+     * Đơn đã trả khác của cùng người, trả trong khoảng [from, to]. Locking read (FOR SHARE) để thấy cả đơn vừa được IPN
+     * khác commit trong lúc chờ khóa member, dù snapshot REPEATABLE READ của giao dịch này lập từ trước.
+     */
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("select o from PaymentOrder o where o.member.id = :memberId and o.id <> :orderId"
+            + " and o.status in ('PAID', 'REFUNDED') and o.paidAt between :from and :to")
+    List<PaymentOrder> findOtherPaidOfMemberBetween(
+            @Param("memberId") String memberId,
+            @Param("orderId") String orderId,
+            @Param("from") LocalDateTime from,
+            @Param("to") LocalDateTime to);
 
     /** Mã các đơn ở trạng thái {@code status} đã quá hạn; chỉ lấy mã để job đối soát xử lý từng đơn một. */
     @Query("select o.orderCode from PaymentOrder o where o.status = :status and o.expiresAt < :time")

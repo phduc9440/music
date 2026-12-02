@@ -82,6 +82,7 @@ export default function NotificationBell() {
     // Lời xin vào kho mẫu: chủ trả lời ở trang riêng; kết quả gửi tới admin thì mở tab lời xin
     else if (n.type === 'OFFICIAL_REQUESTED') navigate('/scores/official-requests');
     else if (n.type === 'PLAN_ACTIVATED') navigate('/billing');
+    else if (n.type === 'PAYMENT_NEEDS_REVIEW') navigate('/admin/revenue?review=1');
     else if (n.type === 'PLAN_EXPIRING') navigate('/pricing');
     else if (n.type === 'PLAN_REVOKED' || n.type === 'PLAN_BANNED' || n.type === 'PLAN_BAN_LIFTED')
       navigate('/billing');
