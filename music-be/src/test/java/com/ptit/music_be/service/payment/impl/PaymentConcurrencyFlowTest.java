@@ -169,6 +169,13 @@ class PaymentConcurrencyFlowTest {
         // P-05: mỗi lần IPN đến là một dòng nhật ký, kết quả khớp mã đã trả cho cổng
         assertEquals(1, eventCount(order, "IPN", "OK"));
         assertEquals(THREADS - 1, eventCount(order, "IPN", "ALREADY_CONFIRMED"));
+        // P-06: thông báo "thanh toán thành công" gửi sau commit, đúng một lần
+        assertEquals(
+                1,
+                jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM notifications WHERE recipient_id = ? AND type = 'PLAN_ACTIVATED'",
+                        Integer.class,
+                        buyer.getId()));
     }
 
     /** Ca 3: IPN và trang return của cùng đơn đến cùng lúc → như ca 2. */
