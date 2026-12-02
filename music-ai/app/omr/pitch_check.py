@@ -668,34 +668,48 @@ def _kern_measure_notes(lines: list[str], spines: int) -> list[list[Optional[lis
     return out
 
 
-def _glyph_measures(heads: list[Head], layout: PageLayout, spines: int) -> Optional[list[Optional[list[list[int]]]]]:
-    """Vị trí khuông các đầu nốt của từng ô trên ảnh, theo khuông (khuông dưới cùng trước, như spine kern), mỗi khuông
-    theo x (hợp âm từ thấp lên cao). Ô của hệ khác số khuông là None; None cả trang nếu chưa đếm chắc vạch nhịp."""
-    if not layout.bars_confident:
+def staff_columns(staves: int, spines: int, filled: list[bool]) -> Optional[list[int]]:
+    """Cột kern (spine, 0 = khuông dưới cùng) của từng khuông trên ảnh (trên xuống) trong một ô.
+
+    Hệ đủ khuông: khuông ``t`` là cột ``spines - 1 - t``. Hệ ít khuông của trang hỗn hợp đã được độn khuông dấu lặng
+    (:func:`app.omr.routing.pad_to_page`): giai điệu ở các cột trên, bè trầm (khóa Fa) ở các cột dưới. Chọn cách xếp mà
+    mọi cột kern có nốt (``filled``) đều ứng với một khuông trên ảnh, ưu tiên cột trên; không cách nào hợp thì None."""
+    if staves == spines:
+        return [spines - 1 - t for t in range(staves)]
+    if staves <= 0 or staves > spines:
+        return None
+    for columns in ([spines - 1 - t for t in range(staves)], [staves - 1 - t for t in range(staves)]):
+        if all(column in columns for column in range(spines) if filled[column]):
+            return columns
+    return None
+
+
+def _glyph_measures(heads: list[Head], layout: PageLayout, count: int) -> Optional[list[Optional[list[list[int]]]]]:
+    """Vị trí khuông các đầu nốt của từng ô trên ảnh, theo khuông trên ảnh (trên xuống), mỗi khuông theo x (hợp âm từ
+    thấp lên cao). Ô vắt qua hai hệ ghép phần cuối hệ trước với phần đầu hệ sau (:meth:`PageLayout.measure_segments`).
+    Ô có các đoạn khác số khuông là None; None cả trang nếu không chia được đúng ``count`` ô."""
+    segments = layout.measure_segments(count)
+    if segments is None:
         return None
     il = layout.interline
     out: list[Optional[list[list[int]]]] = []
-    for si, system in enumerate(layout.systems):
-        edges = [float(system.left)] + [float(b) for b in system.barlines]
-        if not system.bars_closed:
-            edges.append(float(system.right) + 1.0)
-        own = [h for h in heads if h.system == si]
-        for a, b in zip(edges, edges[1:]):
-            if len(system.staves) != spines:
-                out.append(None)
-                continue
-            per_spine: list[list[int]] = []
-            for column in range(spines):
-                staff = spines - 1 - column
-                ordered = sorted((h for h in own if h.staff == staff and a <= h.x < b), key=lambda h: h.x)
+    for parts in segments:
+        sizes = {len(layout.systems[si].staves) for si, _a, _b in parts}
+        if len(sizes) != 1:
+            out.append(None)
+            continue
+        per_staff: list[list[int]] = [[] for _ in range(sizes.pop())]
+        for si, a, b in parts:
+            for staff, steps in enumerate(per_staff):
+                ordered = sorted((h for h in heads if h.system == si and h.staff == staff and a <= h.x < b), key=lambda h: h.x)
                 groups: list[list[Head]] = []
                 for head in ordered:
                     if groups and head.x - groups[-1][0].x <= 0.3 * il:
                         groups[-1].append(head)
                     else:
                         groups.append([head])
-                per_spine.append([h.step for group in groups for h in sorted(group, key=lambda h: h.step)])
-            out.append(per_spine)
+                steps.extend(h.step for group in groups for h in sorted(group, key=lambda h: h.step))
+        out.append(per_staff)
     return out
 
 
@@ -703,22 +717,28 @@ def fix_from_glyphs(lines: list[str], spines: int, heads: list[Head], layout: Pa
     """PDF vector: ô nào (theo từng khuông) có số đầu nốt trong PDF bằng số nốt kern thì lấy cao độ (tên nốt + quãng tám)
     theo vị trí đầu nốt trong PDF. Đầu nốt PDF là chính xác nên áp cho mọi khuông, mọi khóa Sol/Fa/Đô.
 
+    Ô vắt qua hai hệ (bản in xuống dòng giữa ô) và hệ một khuông của trang hỗn hợp cũng so được (:func:`staff_columns`).
+
     Hàng rào: số ô ảnh = số ô kern, ít nhất :data:`MIN_MEASURE_AGREEMENT` các cặp (ô, khuông) so được đã khớp sẵn (vạch
     nhịp căn đúng), và trong một cặp không quá nửa số nốt khác (lệch thứ tự thì không sửa). Trả ``(dòng, số nốt sửa, lý do)``."""
-    image = _glyph_measures(heads, layout, spines)
-    if image is None:
-        return lines, 0, "chưa đếm chắc vạch nhịp"
     kern = _kern_measure_notes(lines, spines)
-    if len(image) != len(kern):
-        return lines, 0, f"số ô ảnh ({len(image)}) khác số ô kern ({len(kern)})"
+    image = _glyph_measures(heads, layout, len(kern))
+    if image is None:
+        if not layout.confident or any(s.measures is None for s in layout.systems):
+            return lines, 0, "chưa đếm chắc vạch nhịp"
+        drawn = sum(s.measures or 0 for s in layout.systems)
+        return lines, 0, f"số ô ảnh ({drawn}, kể cả cách ghép ô vắt qua hai hệ) khác số ô kern ({len(kern)})"
     pairs: list[tuple[list[int], list[_Note]]] = []
     for img, notes in zip(image, kern):
         if img is None:
             continue
-        for column in range(spines):
+        columns = staff_columns(len(img), spines, [bool(n) for n in notes])
+        if columns is None:
+            continue
+        for staff, column in enumerate(columns):
             own = notes[column]
-            if own and len(own) == len(img[column]):
-                pairs.append((img[column], own))
+            if own and len(own) == len(img[staff]):
+                pairs.append((img[staff], own))
     if len(pairs) < MIN_MEASURES:
         return lines, 0, "quá ít ô so được"
     agree = sum(1 for img, own in pairs if sorted(img) == sorted(n.degree - n.bottom for n in own))
@@ -757,16 +777,17 @@ def check_page(
     if not layout.systems:
         return lines, 0, 0, "không có bố cục"
     staves_per_system = {len(system.staves) for system in layout.systems}
-    if staves_per_system != {spines}:
-        return lines, 0, 0, f"số khuông mỗi hệ {sorted(staves_per_system)} khác số spine {spines}"
     exact = heads is not None
+    rewritten = 0
+    if exact:
+        # PDF vector: so được cả trang hỗn hợp (hệ một khuông xen hệ hai khuông), xem fix_from_glyphs
+        lines, rewritten, _why = fix_from_glyphs(lines, spines, heads, layout)
+    if staves_per_system != {spines}:
+        return lines, rewritten, 0, f"số khuông mỗi hệ {sorted(staves_per_system)} khác số spine {spines}"
     if heads is None:
         heads = image_heads if image_heads is not None else find_heads(gray, layout)
     il = layout.interline
-    rewritten = 0
-    if exact:
-        lines, rewritten, _why = fix_from_glyphs(lines, spines, heads, layout)
-    elif spines == 1:
+    if not exact and spines == 1:
         lines, rewritten, _why = fix_measures(lines, heads, layout)
     clefs: dict[int, str] = {}
     events = _kern_events(lines, spines, clefs)

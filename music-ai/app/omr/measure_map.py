@@ -76,11 +76,13 @@ def build(
                 continue
             entry: dict = {"measure": measure, "page": number, "system": None, "box": None, "flags": []}
             if placed is not None:
-                system_index, box, mismatch, exact = placed[offset]
+                system_index, box, mismatch, exact, parts = placed[offset]
                 entry["system"] = system_index + 1
                 entry["box"] = box
                 if exact:
                     entry["_exact"] = True  # khung đúng ô trên ảnh (không phải khung cả hệ): đếm được ký hiệu PDF trong ô
+                if parts:
+                    entry["_segments"] = parts  # ô vắt qua hai hệ: box là phần đầu, các đoạn đủ để gom ký hiệu PDF
                 if mismatch:
                     entry["flags"].append(FLAG_COUNT)
             elif image is not None and image != count:
@@ -218,11 +220,17 @@ def image_measure_heads(layout: PageLayout, heads_x: list[tuple[int, float]]) ->
     return out
 
 
-def _place(
-    layout: Optional[PageLayout], count: int, counts: Optional[list[Optional[int]]]
-) -> Optional[list[tuple[int, Optional[list[int]], bool, bool]]]:
-    """Vị trí ``count`` ô của một trang: mỗi ô ``(chỉ số hệ, khung hoặc None, hệ lệch số ô, khung đúng ô)``; None nếu
-    không chia được."""
+Placed = tuple[int, Optional[list[int]], bool, bool, Optional[list[list[float]]]]
+"""Vị trí một ô: (chỉ số hệ, khung hoặc None, hệ lệch số ô, khung đúng ô, các đoạn ``[hệ, x0, x1]`` nếu ô vắt qua hai
+hệ)."""
+
+
+def _place(layout: Optional[PageLayout], count: int, counts: Optional[list[Optional[int]]]) -> Optional[list[Placed]]:
+    """Vị trí ``count`` ô của một trang; None nếu không chia được.
+
+    Ngoài số ô từng hệ (đọc lại theo hệ hoặc ước lượng) và số ô đếm trên ảnh, còn thử cách hiểu ô vắt qua hai hệ: hệ không
+    kết thúc bằng vạch nhịp mà ghép đoạn cuối với đoạn đầu hệ sau thì vừa đúng số ô kern (:meth:`PageLayout.measure_segments`).
+    Khi đó ô vắt qua có khung là phần đầu (cuối hệ trước) và mang các đoạn để so ký hiệu PDF cả hai phần."""
     if layout is None or not layout.confident or not layout.systems:
         return None
     if counts is not None and len(counts) == len(layout.systems) and all(c is not None for c in counts):
@@ -230,15 +238,30 @@ def _place(
     elif layout.bars_confident and layout.measure_count == count:
         per_system = [s.measures or 0 for s in layout.systems]
     else:
-        return None
+        return _place_segments(layout, count)
     if sum(per_system) != count:
         return None
-    placed: list[tuple[int, Optional[list[int]], bool, bool]] = []
+    placed: list[Placed] = []
     for index, (system, got) in enumerate(zip(layout.systems, per_system)):
         exact = system.bars_closed and system.measures == got
         for position in range(got):
             box = _measure_box(layout, system, position) if exact else _system_box(layout, system)
-            placed.append((index, box, not exact and system.measures is not None and system.bars_closed, exact))
+            placed.append((index, box, not exact and system.measures is not None and system.bars_closed, exact, None))
+    return placed
+
+
+def _place_segments(layout: PageLayout, count: int) -> Optional[list[Placed]]:
+    """Đặt ô theo :meth:`PageLayout.measure_segments` khi số ô ảnh chỉ khớp kern nếu ô vắt qua hai hệ tính là một ô."""
+    segments = layout.measure_segments(count)
+    if segments is None:
+        return None
+    placed: list[Placed] = []
+    for parts in segments:
+        index, x0, x1 = parts[0]
+        y0, y1 = _vertical(layout, layout.systems[index])
+        box = [int(round(x0)), y0, int(round(min(x1, float(layout.systems[index].right)))), y1]
+        extra = [[float(si), a, b] for si, a, b in parts] if len(parts) > 1 else None
+        placed.append((index, box, False, True, extra))
     return placed
 
 

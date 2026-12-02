@@ -446,6 +446,10 @@ như Leland/Bravura, Maestro/Anastasia...). Với loại PDF này (tự nhận t
   `pitch_check` sửa cả tên nốt lẫn quãng tám theo từng ô ở mọi khuông (mã `PDF_PITCH_FIXED`), mỗi ô được so số đầu nốt,
   số chấm dôi, cao độ với PDF (cờ `PDF_MISMATCH`; ô khớp hoàn toàn thì bỏ các cờ đoán theo nhạc lý), trọng tài engine thêm
   ưu tiên cách đọc khớp PDF.
+- Ô in vắt qua hai hệ (xuống dòng giữa ô, hệ trên không có vạch nhịp ở mép phải) được ghép phần cuối hệ trước với phần đầu
+  hệ sau khi nhờ vậy số ô ảnh mới khớp số ô kern (`PageLayout.measure_segments`), nên vẫn được so với PDF, sửa cao độ và
+  kiểm dấu nối như ô thường. Hệ một khuông của trang hỗn hợp (phần lời xen điệp khúc hai khuông) được so với cột kern đã độn
+  tương ứng (`pitch_check.staff_columns`).
 
 Trang PDF là ảnh scan (một ảnh phủ kín trang, không có font nhạc) mà loại nguồn là "PDF gốc" thì được khử nhiễu như bản
 scan (cảnh báo `PAGE_SCANNED_PDF`); trang tải lên cũng tự chọn "Bản scan" cho PDF loại này.

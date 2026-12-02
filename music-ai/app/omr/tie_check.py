@@ -7,8 +7,9 @@ nhạc lý không thấy gì; chỉ ảnh mới cho biết nốt sau nằm ở d
 
 Cách kiểm, theo từng ô và từng khuông (spine gốc, gộp cả hai bè nếu spine tách):
 
-1. Ảnh: đầu nốt của ô (:func:`app.omr.pitch_check.find_heads`, ô theo vạch nhịp của bố cục) gom theo hoành độ thành
-   các *thời điểm*; mỗi thời điểm là tập vị trí khuông.
+1. Ảnh: đầu nốt của ô (:func:`app.omr.pitch_check.find_heads`, ô theo vạch nhịp của bố cục; ô in vắt qua hai hệ ghép
+   hai phần, :meth:`app.omr.layout.PageLayout.measure_segments`) gom theo hoành độ thành các *thời điểm*; mỗi thời điểm
+   là tập vị trí khuông. Hệ một khuông của trang hỗn hợp so với cột kern đã độn tương ứng.
 2. Kern: các thời điểm có nốt (trục thời gian Humdrum, :func:`app.omr.merge.timeline`), mỗi thời điểm là tập vị trí khuông
    theo khóa (hai bè cùng một nốt chỉ tính một đầu nốt, như ảnh in chung một đầu).
 3. Chỉ sửa khi số thời điểm hai bên bằng nhau, **đúng một** thời điểm lệch, thời điểm đó là nốt cuối của một dấu nối và
@@ -27,7 +28,7 @@ from typing import Optional
 
 from app.omr import merge
 from app.omr.layout import PageLayout
-from app.omr.pitch_check import Head, _clef_bottom
+from app.omr.pitch_check import Head, _clef_bottom, staff_columns
 
 TAB = "\t"
 _LETTERS = "cdefgab"
@@ -157,24 +158,23 @@ def _kern_measures(lines: list[str], spines: int) -> Optional[list[dict]]:
     return measures
 
 
-def _image_measures(heads: list[Head], layout: PageLayout, spines: int) -> Optional[list[Optional[list[list[set[int]]]]]]:
-    """Thời điểm (tập vị trí khuông) của từng ô trên ảnh, theo spine gốc (khuông dưới cùng là spine 0). Ô của hệ khác số
-    khuông là None; None cả trang nếu chưa đếm chắc vạch nhịp."""
-    if not layout.bars_confident:
+def _image_measures(heads: list[Head], layout: PageLayout, count: int) -> Optional[list[Optional[list[list[set[int]]]]]]:
+    """Thời điểm (tập vị trí khuông) của từng ô trên ảnh, theo khuông trên ảnh (trên xuống). Ô vắt qua hai hệ ghép phần
+    cuối hệ trước với phần đầu hệ sau (:meth:`PageLayout.measure_segments`); ô có các đoạn khác số khuông là None. None cả
+    trang nếu không chia được đúng ``count`` ô."""
+    segments = layout.measure_segments(count)
+    if segments is None:
         return None
     gap = CLUSTER_GAP * layout.interline
     out: list[Optional[list[list[set[int]]]]] = []
-    for si, system in enumerate(layout.systems):
-        edges = [float(system.left)] + [float(b) for b in system.barlines]
-        if not system.bars_closed:
-            edges.append(float(system.right) + 1.0)
-        for a, b in zip(edges, edges[1:]):
-            if len(system.staves) != spines:
-                out.append(None)
-                continue
-            per_spine: list[list[set[int]]] = []
-            for column in range(spines):
-                staff = spines - 1 - column
+    for parts in segments:
+        sizes = {len(layout.systems[si].staves) for si, _a, _b in parts}
+        if len(sizes) != 1:
+            out.append(None)
+            continue
+        per_staff: list[list[set[int]]] = [[] for _ in range(sizes.pop())]
+        for si, a, b in parts:
+            for staff, clusters_out in enumerate(per_staff):
                 ordered = sorted((h for h in heads if h.system == si and h.staff == staff and a <= h.x < b), key=lambda h: h.x)
                 clusters: list[list[Head]] = []
                 for head in ordered:
@@ -182,8 +182,8 @@ def _image_measures(heads: list[Head], layout: PageLayout, spines: int) -> Optio
                         clusters[-1].append(head)
                     else:
                         clusters.append([head])
-                per_spine.append([{h.step for h in cluster} for cluster in clusters])
-            out.append(per_spine)
+                clusters_out.extend({h.step for h in cluster} for cluster in clusters)
+        out.append(per_staff)
     return out
 
 
@@ -307,19 +307,23 @@ def _fix_onset(lines: list[str], onset: _Onset, image: set[int], bottom: int, ke
 def fix_page(lines: list[str], spines: int, heads: list[Head], layout: PageLayout) -> tuple[list[str], TieReport]:
     """Sửa dấu luyến bị đọc thành dấu nối trên các dòng kern của MỘT trang (xem docstring module).
 
-    Chỉ chạy khi số ô trên ảnh bằng số ô kern của trang. Trả ``(dòng, báo cáo)``."""
+    Chỉ chạy khi số ô trên ảnh bằng số ô kern của trang (ô vắt qua hai hệ tính một ô nếu nhờ vậy mới khớp). Hệ một khuông
+    của trang hỗn hợp so với cột kern đã độn tương ứng (:func:`app.omr.pitch_check.staff_columns`). Trả ``(dòng, báo cáo)``."""
     report = TieReport()
-    image = _image_measures(heads, layout, spines)
     kern = _kern_measures(lines, spines)
+    image = _image_measures(heads, layout, len(kern)) if kern is not None else None
     if image is None or kern is None or len(image) != len(kern):
         return lines, report
     out = list(lines)
     for img, measure in zip(image, kern):
         if img is None:
             continue
-        for column in range(spines):
+        columns = staff_columns(len(img), spines, [bool(onsets) for onsets in measure["onsets"]])
+        if columns is None:
+            continue
+        for staff, column in enumerate(columns):
             onsets = measure["onsets"][column]
-            clusters = img[column]
+            clusters = img[staff]
             if measure["grace"][column] or not onsets or len(onsets) != len(clusters):
                 continue
             wrong = [k for k, (onset, steps) in enumerate(zip(onsets, clusters)) if onset.steps != steps]
