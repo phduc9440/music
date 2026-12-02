@@ -81,6 +81,9 @@ class PaymentServiceImplTest {
                 .expiresAt(LocalDateTime.now().plusMinutes(10))
                 .build();
         when(orders.findByOrderCodeForUpdate("MU1")).thenReturn(Optional.of(order));
+        when(orders.findMemberIdByOrderCode("MU1")).thenReturn(Optional.of("m"));
+        when(members.findByIdForUpdate("m")).thenReturn(Optional.of(buyer));
+        when(members.findByEmailForUpdate("a@x.com")).thenReturn(Optional.of(buyer));
     }
 
     private void callback(boolean valid, String code, long amount, boolean success) {
@@ -102,6 +105,19 @@ class PaymentServiceImplTest {
         // Cổng gọi lại lần hai: không kích hoạt thêm
         assertEquals(IpnResult.ALREADY_CONFIRMED, service.handleIpn(PaymentProviderType.VNPAY, Map.of()));
         verify(subscriptions, times(1)).activate(any(), any(), any(), any());
+    }
+
+    @Test
+    void ipnLocksMemberBeforeOrder() {
+        callback(true, "MU1", 99000, true);
+
+        service.handleIpn(PaymentProviderType.VNPAY, Map.of());
+
+        // Thứ tự khóa member → order, giống createOrder: không deadlock
+        var inOrder = org.mockito.Mockito.inOrder(orders, members);
+        inOrder.verify(orders).findMemberIdByOrderCode("MU1");
+        inOrder.verify(members).findByIdForUpdate("m");
+        inOrder.verify(orders).findByOrderCodeForUpdate("MU1");
     }
 
     @Test
@@ -161,6 +177,7 @@ class PaymentServiceImplTest {
 
     @Test
     void createOrderFailsWhenProviderNotConfigured() {
+        loginAsBuyer();
         when(provider.isConfigured()).thenReturn(false);
 
         AppException e = assertThrows(
@@ -171,6 +188,7 @@ class PaymentServiceImplTest {
 
     @Test
     void freePlanCannotBePurchased() {
+        loginAsBuyer();
         Plan free = Plan.builder().code("FREE").priceMonth(0).priceYear(0).build();
         when(plans.findByCode("FREE")).thenReturn(Optional.of(free));
 
@@ -255,7 +273,7 @@ class PaymentServiceImplTest {
     void buyingSamePlanAgainReusesPendingOrderInsteadOfCreatingSecondRow() {
         loginAsBuyer();
         when(plans.findByCode("PRO")).thenReturn(Optional.of(pro));
-        when(members.findByEmail("a@x.com")).thenReturn(Optional.of(buyer));
+        when(members.findByEmailForUpdate("a@x.com")).thenReturn(Optional.of(buyer));
         when(orders.findByMemberEmailOrderByCreatedAtDesc("a@x.com")).thenReturn(List.of(order));
         when(provider.createPayment(any(), any())).thenReturn(new PaymentProvider.PaymentInit("https://pay/url"));
 
@@ -264,6 +282,39 @@ class PaymentServiceImplTest {
         assertEquals("MU1", result.getOrderCode());
         assertEquals("https://pay/url", result.getPayUrl());
         verify(orders, never()).save(argThat(o -> !o.getOrderCode().equals("MU1")));
+    }
+
+    @Test
+    void createOrderLocksBuyerBeforeAnyOtherRead() {
+        loginAsBuyer();
+        when(plans.findByCode("PRO")).thenReturn(Optional.of(pro));
+        when(orders.findByMemberEmailOrderByCreatedAtDesc("a@x.com")).thenReturn(List.of(order));
+        when(provider.createPayment(any(), any())).thenReturn(new PaymentProvider.PaymentInit("https://pay/url"));
+
+        service.createOrder(new CreatePaymentOrderRequest("PRO", BillingPeriod.MONTH, null), "1.1.1.1");
+
+        // P-01: bấm mua 2 lần thì lần sau chờ khóa member rồi mới đọc đơn, thấy đơn PENDING vừa tạo
+        var inOrder = org.mockito.Mockito.inOrder(members, plans, orders);
+        inOrder.verify(members).findByEmailForUpdate("a@x.com");
+        inOrder.verify(plans).findByCode("PRO");
+        inOrder.verify(orders).findByMemberEmailOrderByCreatedAtDesc("a@x.com");
+        verify(members, never()).findByEmail(any());
+    }
+
+    @Test
+    void resumeLocksBuyerBeforeOrderAndHidesOthersOrders() {
+        loginAsBuyer();
+        when(provider.createPayment(any(), any())).thenReturn(new PaymentProvider.PaymentInit("https://pay/again"));
+
+        service.resumeOrder("MU1", "1.1.1.1");
+
+        var inOrder = org.mockito.Mockito.inOrder(members, orders);
+        inOrder.verify(members).findByEmailForUpdate("a@x.com");
+        inOrder.verify(orders).findByOrderCodeForUpdate("MU1");
+
+        order.setMember(Member.builder().id("other").email("b@x.com").build());
+        AppException e = assertThrows(AppException.class, () -> service.resumeOrder("MU1", "1.1.1.1"));
+        assertEquals(BillingErrorCode.PAYMENT_ORDER_NOT_EXISTED, e.getErrorCode());
     }
 
     @Test
@@ -277,7 +328,7 @@ class PaymentServiceImplTest {
                 .priceYear(1990000)
                 .build();
         when(plans.findByCode("TEAM")).thenReturn(Optional.of(team));
-        when(members.findByEmail("a@x.com")).thenReturn(Optional.of(buyer));
+        when(members.findByEmailForUpdate("a@x.com")).thenReturn(Optional.of(buyer));
         when(orders.findByMemberEmailOrderByCreatedAtDesc("a@x.com")).thenReturn(List.of(order));
         when(orders.save(any())).thenAnswer(i -> i.getArgument(0));
         when(provider.createPayment(any(), any())).thenReturn(new PaymentProvider.PaymentInit("https://pay/url"));
@@ -325,7 +376,7 @@ class PaymentServiceImplTest {
     void orderIsRenewalOnlyWhenBuyerAlreadyHasThatPlan() {
         loginAsBuyer();
         when(plans.findByCode("PRO")).thenReturn(Optional.of(pro));
-        when(members.findByEmail("a@x.com")).thenReturn(Optional.of(buyer));
+        when(members.findByEmailForUpdate("a@x.com")).thenReturn(Optional.of(buyer));
         when(orders.findByMemberEmailOrderByCreatedAtDesc("a@x.com")).thenReturn(List.of());
         when(orders.save(any())).thenAnswer(i -> i.getArgument(0));
         when(provider.createPayment(any(), any())).thenReturn(new PaymentProvider.PaymentInit("https://pay/url"));
@@ -342,7 +393,7 @@ class PaymentServiceImplTest {
     @Test
     void superAdminCannotBuyAndAdminCannotBuyPro() {
         when(plans.findByCode("PRO")).thenReturn(Optional.of(pro));
-        when(members.findByEmail(any())).thenReturn(Optional.of(buyer));
+        when(members.findByEmailForUpdate(any())).thenReturn(Optional.of(buyer));
         var request = new CreatePaymentOrderRequest("PRO", BillingPeriod.MONTH, null);
 
         SecurityContextHolder.getContext()
@@ -362,7 +413,7 @@ class PaymentServiceImplTest {
     void bannedMemberCannotBuy() {
         loginAsBuyer();
         when(plans.findByCode("PRO")).thenReturn(Optional.of(pro));
-        when(members.findByEmail("a@x.com")).thenReturn(Optional.of(buyer));
+        when(members.findByEmailForUpdate("a@x.com")).thenReturn(Optional.of(buyer));
         when(subscriptions.planBannedUntil("m", "PRO"))
                 .thenReturn(LocalDateTime.now().plusMonths(1));
 

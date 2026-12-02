@@ -76,6 +76,12 @@ public class PaymentServiceImpl implements PaymentService {
     @Override
     @Transactional
     public PaymentOrderResponse createOrder(CreatePaymentOrderRequest request, String clientIp) {
+        // Khóa dòng member trước mọi câu đọc khác: hai lần bấm mua (2 tab, gọi thẳng API) của cùng người chạy lần lượt,
+        // lần sau thấy đơn PENDING lần trước vừa tạo và dùng lại nó. Phải là câu đầu tiên của giao dịch để snapshot
+        // REPEATABLE READ được lập sau khi có khóa, nếu không lần đọc danh sách đơn bên dưới vẫn thấy dữ liệu cũ.
+        Member member = memberRepository
+                .findByEmailForUpdate(SecurityUtils.getCurrentEmail())
+                .orElseThrow(() -> new AppException(AccountErrorCode.USER_NOT_EXISTED));
         PaymentProviderType type = request.getProvider() == null ? PaymentProviderType.VNPAY : request.getProvider();
         PaymentProvider provider = providers.get(type);
         if (provider == null || !provider.isConfigured()) {
@@ -91,9 +97,6 @@ public class PaymentServiceImpl implements PaymentService {
         if (amount <= 0) {
             throw new AppException(BillingErrorCode.PAYMENT_PLAN_NOT_PURCHASABLE);
         }
-        Member member = memberRepository
-                .findByEmail(SecurityUtils.getCurrentEmail())
-                .orElseThrow(() -> new AppException(AccountErrorCode.USER_NOT_EXISTED));
         requirePurchaseNeeded(plan, member.getId());
 
         PaymentOrder order = reuseOrSupersedePending(member, plan, request.getPeriod(), type);
@@ -181,8 +184,12 @@ public class PaymentServiceImpl implements PaymentService {
     @Override
     @Transactional
     public PaymentOrderResponse resumeOrder(String orderCode, String clientIp) {
+        // Thứ tự khóa member → order như createOrder và IPN
+        Member member = memberRepository
+                .findByEmailForUpdate(SecurityUtils.getCurrentEmail())
+                .orElseThrow(this::notFound);
         PaymentOrder order = orderRepository.findByOrderCodeForUpdate(orderCode).orElseThrow(this::notFound);
-        if (!order.getMember().getEmail().equals(SecurityUtils.getCurrentEmail())) {
+        if (!order.getMember().getId().equals(member.getId())) {
             throw notFound();
         }
         PaymentProvider provider = providers.get(order.getProvider());
@@ -257,9 +264,8 @@ public class PaymentServiceImpl implements PaymentService {
             log.warn("IPN {} sai chữ ký, bỏ qua", type);
             return IpnResult.INVALID_SIGNATURE;
         }
-        PaymentOrder order = orderRepository
-                .findByOrderCodeForUpdate(callback.orderCode() == null ? "" : callback.orderCode())
-                .orElse(null);
+        String orderCode = callback.orderCode() == null ? "" : callback.orderCode();
+        PaymentOrder order = lockOwnerThenOrder(orderCode);
         if (order == null) {
             return IpnResult.ORDER_NOT_FOUND;
         }
@@ -277,6 +283,21 @@ public class PaymentServiceImpl implements PaymentService {
 
         applyResult(order, callback, toJson(params));
         return IpnResult.OK;
+    }
+
+    /**
+     * Khóa dòng member chủ đơn rồi mới khóa đơn (thứ tự member → order dùng chung cho createOrder, resumeOrder, IPN,
+     * trang return, đối soát và hoàn tiền; activate khóa lại member trong cùng giao dịch nên không đảo thứ tự). Nhờ khóa
+     * member, IPN của hai đơn khác nhau của cùng người chạy lần lượt. Chủ đơn được đọc bằng projection để entity đơn
+     * chưa nằm trong persistence context: câu FOR UPDATE sau đó nạp đúng trạng thái mới nhất. Trả null nếu không có đơn.
+     */
+    private PaymentOrder lockOwnerThenOrder(String orderCode) {
+        String memberId = orderRepository.findMemberIdByOrderCode(orderCode).orElse(null);
+        if (memberId == null) {
+            return null;
+        }
+        memberRepository.findByIdForUpdate(memberId);
+        return orderRepository.findByOrderCodeForUpdate(orderCode).orElse(null);
     }
 
     /** Ghi kết quả đã xác thực của cổng vào đơn: thành công thì PAID và bật gói, thất bại thì PENDING → FAILED. */
@@ -312,7 +333,9 @@ public class PaymentServiceImpl implements PaymentService {
                 orderRepository.findByStatusAndExpiresAtBefore(PaymentStatus.PENDING, LocalDateTime.now());
         int closed = 0;
         for (PaymentOrder candidate : due) {
-            // Khóa dòng rồi đọc lại: IPN có thể vừa xử lý xong đơn này
+            // Khóa member rồi khóa đơn (cùng thứ tự với IPN): IPN có thể vừa xử lý xong đơn này
+            // TODO P-03: candidate đã nằm trong persistence context nên FOR UPDATE không làm mới status
+            memberRepository.findByIdForUpdate(candidate.getMember().getId());
             PaymentOrder order = orderRepository
                     .findByOrderCodeForUpdate(candidate.getOrderCode())
                     .orElse(null);

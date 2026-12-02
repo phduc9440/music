@@ -24,6 +24,7 @@ import com.ptit.music_be.entity.PaymentOrder;
 import com.ptit.music_be.entity.Plan;
 import com.ptit.music_be.exception.AppException;
 import com.ptit.music_be.exception.code.BillingErrorCode;
+import com.ptit.music_be.repository.auth.MemberRepository;
 import com.ptit.music_be.repository.billing.PaymentOrderRepository;
 import com.ptit.music_be.service.billing.SubscriptionService;
 
@@ -31,7 +32,8 @@ class AdminPaymentServiceImplTest {
 
     private final PaymentOrderRepository orders = mock(PaymentOrderRepository.class);
     private final SubscriptionService subscriptions = mock(SubscriptionService.class);
-    private final AdminPaymentServiceImpl service = new AdminPaymentServiceImpl(orders, subscriptions);
+    private final MemberRepository members = mock(MemberRepository.class);
+    private final AdminPaymentServiceImpl service = new AdminPaymentServiceImpl(orders, subscriptions, members);
 
     private final Member buyer = Member.builder().id("m").email("a@x.com").build();
     private final Plan pro = Plan.builder().id("p").code("PRO").name("Pro").build();
@@ -58,6 +60,20 @@ class AdminPaymentServiceImplTest {
 
         assertEquals(PaymentStatus.REFUNDED, o.getStatus());
         verify(subscriptions).revoke("m", pro, BillingPeriod.MONTH.duration());
+    }
+
+    @Test
+    void refundLocksMemberBeforeOrder() {
+        PaymentOrder o = order(PaymentStatus.PAID, 99000, LocalDateTime.now());
+        when(orders.findMemberIdById("o")).thenReturn(Optional.of("m"));
+        when(orders.findByIdForUpdate("o")).thenReturn(Optional.of(o));
+
+        service.refund("o");
+
+        var inOrder = org.mockito.Mockito.inOrder(orders, members);
+        inOrder.verify(orders).findMemberIdById("o");
+        inOrder.verify(members).findByIdForUpdate("m");
+        inOrder.verify(orders).findByIdForUpdate("o");
     }
 
     @Test

@@ -35,6 +35,16 @@ public interface PaymentOrderRepository extends JpaRepository<PaymentOrder, Stri
     @Query("select o from PaymentOrder o where o.id = :id")
     Optional<PaymentOrder> findByIdForUpdate(@Param("id") String id);
 
+    /**
+     * Chủ đơn, đọc không khóa và không nạp entity đơn: dùng để khóa dòng member trước rồi mới khóa đơn (thứ tự khóa
+     * member → order, tránh deadlock với createOrder / activate).
+     */
+    @Query("select o.member.id from PaymentOrder o where o.orderCode = :code")
+    Optional<String> findMemberIdByOrderCode(@Param("code") String code);
+
+    @Query("select o.member.id from PaymentOrder o where o.id = :id")
+    Optional<String> findMemberIdById(@Param("id") String id);
+
     List<PaymentOrder> findByMemberEmailOrderByCreatedAtDesc(String email);
 
     /** Lọc theo trạng thái và/hoặc loại đơn; tham số null thì không lọc theo tiêu chí đó. */

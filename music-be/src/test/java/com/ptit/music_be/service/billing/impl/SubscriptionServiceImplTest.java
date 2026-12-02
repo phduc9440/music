@@ -63,6 +63,13 @@ class SubscriptionServiceImplTest {
             grants);
 
     private final Member member = Member.builder().id("m").build();
+
+    {
+        // Các lần ghi đọc gói qua findCurrentForUpdate (sau khi khóa member): trả cùng dữ liệu đã stub cho findCurrent
+        when(subs.findCurrentForUpdate(any(), any()))
+                .thenAnswer(i -> subs.findCurrent(i.getArgument(0), i.getArgument(1)));
+    }
+
     private final Plan pro = Plan.builder().id("pro").code("PRO").limits("{}").build();
     private final Plan team =
             Plan.builder().id("team").code("TEAM").limits("{}").build();
@@ -87,6 +94,22 @@ class SubscriptionServiceImplTest {
         service.activate(member, pro, Period.ofMonths(1), SubscriptionSource.PAYMENT);
 
         assertEquals(expires.plusMonths(1), sub.getExpiresAt());
+    }
+
+    @Test
+    void activateAndRevokeLockMemberBeforeReadingSubscriptions() {
+        when(subs.findCurrent(any(), any()))
+                .thenReturn(List.of(current(pro, LocalDateTime.now().plusDays(40))));
+
+        service.activate(member, pro, Period.ofMonths(1), SubscriptionSource.PAYMENT);
+        service.revoke("m", pro, Period.ofMonths(1));
+
+        // P-02: hai IPN của hai đơn khác nhau cùng người phải chạy lần lượt, không mất lần gia hạn
+        var order = org.mockito.Mockito.inOrder(memberRepo, subs);
+        order.verify(memberRepo).findByIdForUpdate("m");
+        order.verify(subs).findCurrentForUpdate(eq("m"), any());
+        order.verify(memberRepo).findByIdForUpdate("m");
+        order.verify(subs).findCurrentForUpdate(eq("m"), any());
     }
 
     @Test

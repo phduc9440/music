@@ -620,7 +620,7 @@ public class SubscriptionServiceImpl implements SubscriptionService {
     @Transactional
     public void activate(Member member, Plan plan, Period duration, SubscriptionSource source) {
         LocalDateTime now = LocalDateTime.now();
-        List<Subscription> current = subscriptionRepository.findCurrent(member.getId(), now);
+        List<Subscription> current = lockedCurrent(member.getId(), now);
         Subscription same = current.stream()
                 .filter(s -> s.getPlan().getId().equals(plan.getId()))
                 .findFirst()
@@ -653,7 +653,10 @@ public class SubscriptionServiceImpl implements SubscriptionService {
     @Transactional
     public void revoke(String memberId, Plan plan, Period duration) {
         LocalDateTime now = LocalDateTime.now();
-        Subscription current = currentOf(memberId, plan, now);
+        Subscription current = lockedCurrent(memberId, now).stream()
+                .filter(s -> s.getPlan().getId().equals(plan.getId()))
+                .findFirst()
+                .orElse(null);
         if (current == null) {
             return;
         }
@@ -691,7 +694,7 @@ public class SubscriptionServiceImpl implements SubscriptionService {
         if (FREE.equals(plan.getCode())) {
             // Cấp Free = bỏ gói cá nhân đang có (gói team giữ nguyên; muốn bỏ hết thì dùng Hủy gói)
             LocalDateTime now = LocalDateTime.now();
-            for (Subscription s : subscriptionRepository.findCurrent(memberId, now)) {
+            for (Subscription s : lockedCurrent(memberId, now)) {
                 if (Plan.PERSONAL.equals(audienceOf(s.getPlan()))) {
                     s.setStatus(SubscriptionStatus.CANCELED);
                     s.setExpiresAt(now);
@@ -707,7 +710,10 @@ public class SubscriptionServiceImpl implements SubscriptionService {
     /** Bật hoặc gia hạn gói theo lệnh cấp của SUPER_ADMIN rồi ghi một dòng lịch sử cấp gói. Trả true nếu là gia hạn. */
     private boolean grantAndRecord(Member member, Plan plan, int months) {
         LocalDateTime now = LocalDateTime.now();
-        Subscription before = currentOf(member.getId(), plan, now);
+        Subscription before = lockedCurrent(member.getId(), now).stream()
+                .filter(s -> s.getPlan().getId().equals(plan.getId()))
+                .findFirst()
+                .orElse(null);
         // activate cộng hạn thẳng vào đối tượng này, nên chụp hạn cũ trước
         LocalDateTime previousExpiry = before == null ? null : before.getExpiresAt();
         activate(member, plan, Period.ofMonths(months), SubscriptionSource.ADMIN_GRANT);
@@ -723,6 +729,18 @@ public class SubscriptionServiceImpl implements SubscriptionService {
                 .expiresAt(after != null ? after.getExpiresAt() : now.plusMonths(months))
                 .build());
         return renew;
+    }
+
+    /**
+     * Khóa dòng member rồi đọc các gói đang hiệu lực bằng locking read, dùng trước mọi lần ghi subscriptions của một
+     * người. Khóa member để hai giao dịch cùng người (vd. IPN của hai đơn khác nhau) chạy lần lượt: không tạo hai dòng
+     * ACTIVE cùng gói, không mất một lần gia hạn. Locking read để luôn thấy bản giao dịch trước vừa commit, kể cả khi
+     * snapshot REPEATABLE READ của giao dịch này đã lập trước lúc chờ khóa. Thứ tự khóa luôn là member → order →
+     * subscriptions; khóa lại member đã khóa trong cùng giao dịch không tốn gì.
+     */
+    private List<Subscription> lockedCurrent(String memberId, LocalDateTime now) {
+        memberRepository.findByIdForUpdate(memberId);
+        return subscriptionRepository.findCurrentForUpdate(memberId, now);
     }
 
     /** Gói {@code plan} còn hạn của thành viên; null nếu họ không có gói đó. */
@@ -835,7 +853,7 @@ public class SubscriptionServiceImpl implements SubscriptionService {
     @PreAuthorize("@perm.has('SUBSCRIPTIONS_MANAGE')")
     public void cancel(String memberId) {
         LocalDateTime now = LocalDateTime.now();
-        for (Subscription s : subscriptionRepository.findCurrent(memberId, now)) {
+        for (Subscription s : lockedCurrent(memberId, now)) {
             s.setStatus(SubscriptionStatus.CANCELED);
             s.setExpiresAt(now);
             subscriptionRepository.save(s);
