@@ -126,6 +126,9 @@ class PaymentConcurrencyFlowTest {
         if (buyer != null) {
             String id = buyer.getId();
             jdbc.update("DELETE FROM notifications WHERE recipient_id = ?", id);
+            jdbc.update(
+                    "DELETE FROM payment_events WHERE order_id IN (SELECT id FROM payment_orders WHERE member_id = ?)",
+                    id);
             jdbc.update("DELETE FROM subscriptions WHERE member_id = ?", id);
             jdbc.update("DELETE FROM payment_orders WHERE member_id = ?", id);
             jdbc.update("DELETE FROM members WHERE id = ?", id);
@@ -154,7 +157,8 @@ class PaymentConcurrencyFlowTest {
     void concurrentSuccessfulIpnActivatesPlanOnce() throws Exception {
         PaymentOrder order = pendingOrder(LocalDateTime.now().plusMinutes(15));
 
-        List<Object> results = race(THREADS, () -> payments.handleIpn(PaymentProviderType.VNPAY, paid(order, "TXN-A")));
+        List<Object> results =
+                race(THREADS, () -> payments.handleIpn(PaymentProviderType.VNPAY, paid(order, "TXN-A"), "203.0.113.1"));
 
         assertEquals(1, results.stream().filter(IpnResult.OK::equals).count());
         assertEquals(
@@ -162,6 +166,9 @@ class PaymentConcurrencyFlowTest {
                 results.stream().filter(IpnResult.ALREADY_CONFIRMED::equals).count(),
                 "các IPN còn lại nhận mã 02");
         assertOnePaidPeriod(order, 1);
+        // P-05: mỗi lần IPN đến là một dòng nhật ký, kết quả khớp mã đã trả cho cổng
+        assertEquals(1, eventCount(order, "IPN", "OK"));
+        assertEquals(THREADS - 1, eventCount(order, "IPN", "ALREADY_CONFIRMED"));
     }
 
     /** Ca 3: IPN và trang return của cùng đơn đến cùng lúc → như ca 2. */
@@ -173,9 +180,9 @@ class PaymentConcurrencyFlowTest {
         for (int i = 0; i < THREADS; i++) {
             tasks.add(
                     i % 2 == 0
-                            ? () -> payments.handleIpn(PaymentProviderType.VNPAY, paid(order, "TXN-B"))
-                            : () -> asBuyer(
-                                    () -> payments.confirmReturn(PaymentProviderType.VNPAY, paid(order, "TXN-B"))));
+                            ? () -> payments.handleIpn(PaymentProviderType.VNPAY, paid(order, "TXN-B"), "203.0.113.1")
+                            : () -> asBuyer(() -> payments.confirmReturn(
+                                    PaymentProviderType.VNPAY, paid(order, "TXN-B"), "198.51.100.7")));
         }
         List<Object> results = race(tasks);
 
@@ -221,7 +228,8 @@ class PaymentConcurrencyFlowTest {
             List<Object> results = race(List.of(() -> payments.expirePending(), () -> {
                 assertTrue(firstQueryStarted.await(10, TimeUnit.SECONDS), "job không hỏi cổng");
                 PaymentOrder other = ours.get(firstAsked.get()) == a ? b : a;
-                return payments.handleIpn(PaymentProviderType.VNPAY, paid(other, "TXN-C-" + gatewayAnswers));
+                return payments.handleIpn(
+                        PaymentProviderType.VNPAY, paid(other, "TXN-C-" + gatewayAnswers), "203.0.113.1");
             }));
 
             assertEquals(IpnResult.OK, results.get(1));
@@ -233,6 +241,11 @@ class PaymentConcurrencyFlowTest {
                             .findByOrderCode(firstAsked.get())
                             .orElseThrow()
                             .getStatus());
+            // P-05: lần hỏi cổng về đơn thứ nhất có nhật ký; đơn thứ hai đã PAID trước khi job tới nên không hỏi cổng,
+            // còn lần IPN của nó có nhật ký OK
+            assertEquals(1, eventCount(ours.get(firstAsked.get()), "QUERYDR", "EXPIRED"));
+            assertEquals(0, eventCount(other, "QUERYDR", "ALREADY_HANDLED"));
+            assertEquals(1, eventCount(other, "IPN", "OK"));
             jdbc.update("DELETE FROM subscriptions WHERE member_id = ?", buyer.getId());
         }
     }
@@ -244,8 +257,8 @@ class PaymentConcurrencyFlowTest {
         PaymentOrder second = pendingOrder(LocalDateTime.now().plusMinutes(15));
 
         List<Object> results = race(List.of(
-                () -> payments.handleIpn(PaymentProviderType.VNPAY, paid(first, "TXN-D1")),
-                () -> payments.handleIpn(PaymentProviderType.VNPAY, paid(second, "TXN-D2"))));
+                () -> payments.handleIpn(PaymentProviderType.VNPAY, paid(first, "TXN-D1"), "203.0.113.1"),
+                () -> payments.handleIpn(PaymentProviderType.VNPAY, paid(second, "TXN-D2"), "203.0.113.1")));
 
         assertEquals(List.of(IpnResult.OK, IpnResult.OK), results);
         List<Subscription> active = subscriptionRepository.findCurrent(buyer.getId(), LocalDateTime.now());
@@ -254,8 +267,8 @@ class PaymentConcurrencyFlowTest {
     }
 
     /**
-     * Ca 6: 100 IPN sai chữ ký hoặc sai số tiền đến cùng lúc → đơn vẫn PENDING, không bật gói. (Phần "có ghi
-     * payment_events" thêm vào đây khi làm P-05.)
+     * Ca 6: 100 IPN sai chữ ký hoặc sai số tiền đến cùng lúc → đơn vẫn PENDING, không bật gói, và đủ 100 dòng nhật ký
+     * (P-05) kèm IP gửi.
      */
     @Test
     void floodOfForgedIpnChangesNothing() throws Exception {
@@ -268,7 +281,7 @@ class PaymentConcurrencyFlowTest {
         List<Callable<Object>> tasks = new ArrayList<>();
         for (int i = 0; i < 100; i++) {
             Map<String, String> params = i % 2 == 0 ? badSignature : wrongAmount;
-            tasks.add(() -> payments.handleIpn(PaymentProviderType.VNPAY, params));
+            tasks.add(() -> payments.handleIpn(PaymentProviderType.VNPAY, params, "203.0.113.1"));
         }
         List<Object> results = race(tasks, 20);
 
@@ -283,6 +296,15 @@ class PaymentConcurrencyFlowTest {
         assertTrue(subscriptionRepository
                 .findCurrent(buyer.getId(), LocalDateTime.now())
                 .isEmpty());
+        assertEquals(50, eventCount(order, "IPN", "INVALID_SIGNATURE"));
+        assertEquals(50, eventCount(order, "IPN", "INVALID_AMOUNT"));
+        assertEquals(
+                100,
+                jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM payment_events e JOIN payment_orders o ON o.id = e.order_id"
+                                + " WHERE o.order_code = ? AND e.client_ip = '203.0.113.1'",
+                        Integer.class,
+                        order.getOrderCode()));
     }
 
     // ------------------------------------------------------------------------------------------------ tiện ích
@@ -321,6 +343,16 @@ class PaymentConcurrencyFlowTest {
                 "00",
                 "sig",
                 "ok");
+    }
+
+    private int eventCount(PaymentOrder order, String source, String result) {
+        return jdbc.queryForObject(
+                "SELECT COUNT(*) FROM payment_events e JOIN payment_orders o ON o.id = e.order_id"
+                        + " WHERE o.order_code = ? AND e.source = ? AND e.result = ?",
+                Integer.class,
+                order.getOrderCode(),
+                source,
+                result);
     }
 
     private List<PaymentOrder> ordersWith(PaymentStatus status) {

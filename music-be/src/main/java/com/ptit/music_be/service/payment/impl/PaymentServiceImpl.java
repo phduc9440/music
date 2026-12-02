@@ -18,6 +18,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ptit.music_be.dto.enums.auth.AppLocale;
 import com.ptit.music_be.dto.enums.billing.BillingPeriod;
+import com.ptit.music_be.dto.enums.billing.PaymentEventSource;
 import com.ptit.music_be.dto.enums.billing.PaymentKind;
 import com.ptit.music_be.dto.enums.billing.PaymentProviderType;
 import com.ptit.music_be.dto.enums.billing.PaymentStatus;
@@ -37,6 +38,7 @@ import com.ptit.music_be.repository.billing.PlanRepository;
 import com.ptit.music_be.service.billing.SubscriptionService;
 import com.ptit.music_be.service.billing.impl.SubscriptionServiceImpl;
 import com.ptit.music_be.service.notification.NotificationService;
+import com.ptit.music_be.service.payment.PaymentEventService;
 import com.ptit.music_be.service.payment.PaymentProvider;
 import com.ptit.music_be.service.payment.PaymentProvider.PaymentCallback;
 import com.ptit.music_be.service.payment.PaymentProvider.PaymentContext;
@@ -56,12 +58,24 @@ public class PaymentServiceImpl implements PaymentService {
     private final MemberRepository memberRepository;
     private final SubscriptionService subscriptionService;
     private final NotificationService notificationService;
+    private final PaymentEventService eventService;
     private final ObjectMapper objectMapper;
     private final Map<PaymentProviderType, PaymentProvider> providers;
     /** Mỗi đơn của job đối soát một giao dịch riêng (REQUIRES_NEW): một đơn lỗi không rollback cả lô. */
     private final TransactionTemplate perOrderTx;
 
     private final TransactionTemplate readTx;
+    /** Bean này qua proxy để lời gọi nội bộ vẫn mở giao dịch; unit test dựng tay thì là chính nó. */
+    private PaymentServiceImpl self;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setSelf(@org.springframework.context.annotation.Lazy PaymentServiceImpl self) {
+        this.self = self;
+    }
+
+    private PaymentServiceImpl self() {
+        return self;
+    }
 
     public PaymentServiceImpl(
             PaymentOrderRepository orderRepository,
@@ -69,6 +83,7 @@ public class PaymentServiceImpl implements PaymentService {
             MemberRepository memberRepository,
             SubscriptionService subscriptionService,
             NotificationService notificationService,
+            PaymentEventService eventService,
             ObjectMapper objectMapper,
             List<PaymentProvider> providerList,
             PlatformTransactionManager transactionManager) {
@@ -77,6 +92,8 @@ public class PaymentServiceImpl implements PaymentService {
         this.memberRepository = memberRepository;
         this.subscriptionService = subscriptionService;
         this.notificationService = notificationService;
+        this.eventService = eventService;
+        this.self = this;
         this.objectMapper = objectMapper;
         this.providers = providerList.stream().collect(Collectors.toMap(PaymentProvider::type, Function.identity()));
         this.perOrderTx = new TransactionTemplate(transactionManager);
@@ -255,19 +272,44 @@ public class PaymentServiceImpl implements PaymentService {
         return history;
     }
 
+    /**
+     * Không mở giao dịch ở đây: phần xử lý chạy trong giao dịch riêng ({@link #verifyAndApply}), xong mới ghi nhật ký
+     * rồi mới đọc đơn để trả về.
+     */
     @Override
-    @Transactional
-    public PaymentOrderResponse confirmReturn(PaymentProviderType type, Map<String, String> params) {
-        IpnResult result = handleIpn(type, params);
+    public PaymentOrderResponse confirmReturn(PaymentProviderType type, Map<String, String> params, String clientIp) {
+        IpnResult result = process(type, params, PaymentEventSource.RETURN, clientIp);
         if (result == IpnResult.INVALID_SIGNATURE || result == IpnResult.ORDER_NOT_FOUND) {
             throw notFound();
         }
-        return getMyOrder(params.getOrDefault("vnp_TxnRef", ""));
+        return self().getMyOrder(params.getOrDefault("vnp_TxnRef", ""));
     }
 
     @Override
+    public IpnResult handleIpn(PaymentProviderType type, Map<String, String> params, String clientIp) {
+        return process(type, params, PaymentEventSource.IPN, clientIp);
+    }
+
+    /**
+     * Xử lý tham số cổng gửi về (IPN hoặc trang return) trong giao dịch riêng, rồi ghi một dòng nhật ký (P-05), kể cả
+     * khi sai chữ ký hay lỗi giữa chừng (ghi ERROR). Ghi sau khi giao dịch xử lý kết thúc: lúc đó đã nhả khóa dòng đơn
+     * và trả connection, nên nhiều IPN cùng lúc không phải giữ hai connection mỗi luồng.
+     */
+    private IpnResult process(
+            PaymentProviderType type, Map<String, String> params, PaymentEventSource source, String clientIp) {
+        IpnResult result = null;
+        try {
+            result = self().verifyAndApply(type, params);
+            return result;
+        } finally {
+            eventService.record(
+                    source, params.get("vnp_TxnRef"), params, result == null ? null : result.name(), clientIp);
+        }
+    }
+
+    /** Kiểm chữ ký, khóa member → đơn, kiểm số tiền / trạng thái rồi áp kết quả. Public để gọi qua proxy (giao dịch). */
     @Transactional
-    public IpnResult handleIpn(PaymentProviderType type, Map<String, String> params) {
+    public IpnResult verifyAndApply(PaymentProviderType type, Map<String, String> params) {
         PaymentProvider provider = providers.get(type);
         if (provider == null) {
             return IpnResult.INVALID_SIGNATURE;
@@ -360,7 +402,7 @@ public class PaymentServiceImpl implements PaymentService {
         int closed = 0;
         for (String orderCode : due) {
             try {
-                if (Boolean.TRUE.equals(reconcile(orderCode))) {
+                if (CLOSED.contains(reconcile(orderCode))) {
                     closed++;
                 }
             } catch (RuntimeException e) {
@@ -370,40 +412,69 @@ public class PaymentServiceImpl implements PaymentService {
         return closed;
     }
 
-    /** Đối soát một đơn; true nếu đơn đã được đóng (PAID / FAILED / EXPIRED) ở lần này. */
-    private Boolean reconcile(String orderCode) {
+    /** Kết quả đối soát nghĩa là đơn đã được đóng ở lần này. */
+    private static final java.util.Set<String> CLOSED = java.util.Set.of("PAID", "FAILED", "EXPIRED");
+
+    /**
+     * Đối soát một đơn; trả kết quả PAID / FAILED / EXPIRED (đã đóng), ALREADY_HANDLED (IPN đã xử lý trong lúc hỏi cổng),
+     * RESUMED (người dùng vừa lấy lại link), hoặc null nếu đơn không còn chờ nên không hỏi cổng. Mỗi lần đã hỏi cổng
+     * đều ghi nhật ký QUERYDR, sau khi giao dịch của đơn kết thúc (lúc không còn giữ khóa).
+     */
+    private String reconcile(String orderCode) {
         PaymentOrder snapshot = readTx.execute(status -> orderRepository
                 .findByOrderCode(orderCode)
                 .filter(o -> o.getStatus() == PaymentStatus.PENDING)
                 .orElse(null));
         if (snapshot == null) {
-            return false;
+            return null;
         }
         PaymentProvider provider = providers.get(snapshot.getProvider());
         Optional<PaymentCallback> answer = provider == null ? Optional.empty() : provider.queryTransaction(snapshot);
         Optional<PaymentCallback> trusted = answer.filter(
                 a -> a.validSignature() && orderCode.equals(a.orderCode()) && snapshot.getAmount() == a.amount());
 
-        return perOrderTx.execute(status -> {
-            PaymentOrder order = lockOwnerThenOrder(orderCode);
-            if (order == null || order.getStatus() != PaymentStatus.PENDING) {
-                // IPN / trang return đã xử lý đơn trong lúc hỏi cổng
-                return false;
-            }
-            boolean paid = trusted.isPresent() && trusted.get().success();
-            if (!paid && order.getExpiresAt().isAfter(LocalDateTime.now())) {
-                // Người dùng vừa resume đơn (gia hạn thêm) và có thể đang ở trang thanh toán: chưa đóng
-                return false;
-            }
-            if (trusted.isPresent()) {
-                applyResult(order, trusted.get(), null);
-                log.info("Đối soát đơn {}: cổng báo {}", orderCode, paid ? "đã trả tiền" : "thất bại");
-                return true;
-            }
-            order.setStatus(PaymentStatus.EXPIRED);
-            orderRepository.save(order);
-            return true;
+        String outcome = null;
+        try {
+            outcome = perOrderTx.execute(status -> {
+                PaymentOrder order = lockOwnerThenOrder(orderCode);
+                if (order == null || order.getStatus() != PaymentStatus.PENDING) {
+                    // IPN / trang return đã xử lý đơn trong lúc hỏi cổng
+                    return "ALREADY_HANDLED";
+                }
+                boolean paid = trusted.isPresent() && trusted.get().success();
+                if (!paid && order.getExpiresAt().isAfter(LocalDateTime.now())) {
+                    // Người dùng vừa resume đơn (gia hạn thêm) và có thể đang ở trang thanh toán: chưa đóng
+                    return "RESUMED";
+                }
+                if (trusted.isPresent()) {
+                    applyResult(order, trusted.get(), null);
+                    log.info("Đối soát đơn {}: cổng báo {}", orderCode, paid ? "đã trả tiền" : "thất bại");
+                    return paid ? "PAID" : "FAILED";
+                }
+                order.setStatus(PaymentStatus.EXPIRED);
+                orderRepository.save(order);
+                return "EXPIRED";
+            });
+            return outcome;
+        } finally {
+            eventService.record(PaymentEventSource.QUERYDR, orderCode, answerPayload(answer, trusted), outcome, null);
+        }
+    }
+
+    /** Câu trả lời querydr đã đọc, để ghi nhật ký (cổng không trả lời thì answered = false). */
+    private static Map<String, Object> answerPayload(
+            Optional<PaymentCallback> answer, Optional<PaymentCallback> trusted) {
+        Map<String, Object> m = new java.util.LinkedHashMap<>();
+        m.put("answered", answer.isPresent());
+        answer.ifPresent(a -> {
+            m.put("validSignature", a.validSignature());
+            m.put("orderCode", a.orderCode());
+            m.put("amount", a.amount());
+            m.put("providerTxnId", a.providerTxnId());
+            m.put("success", a.success());
         });
+        m.put("trusted", trusted.isPresent());
+        return m;
     }
 
     /** Dòng lịch sử cho một lần được cấp gói: provider ADMIN_GRANT, trạng thái GRANTED, số tiền 0. */

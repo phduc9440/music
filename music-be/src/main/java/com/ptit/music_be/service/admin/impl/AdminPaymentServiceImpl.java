@@ -18,12 +18,14 @@ import org.springframework.transaction.annotation.Transactional;
 import com.ptit.music_be.dto.enums.billing.PaymentKind;
 import com.ptit.music_be.dto.enums.billing.PaymentStatus;
 import com.ptit.music_be.dto.response.admin.RevenueResponse;
+import com.ptit.music_be.dto.response.billing.PaymentEventResponse;
 import com.ptit.music_be.dto.response.billing.PaymentOrderResponse;
 import com.ptit.music_be.dto.response.common.PageResponse;
 import com.ptit.music_be.entity.PaymentOrder;
 import com.ptit.music_be.exception.AppException;
 import com.ptit.music_be.exception.code.BillingErrorCode;
 import com.ptit.music_be.repository.auth.MemberRepository;
+import com.ptit.music_be.repository.billing.PaymentEventRepository;
 import com.ptit.music_be.repository.billing.PaymentOrderRepository;
 import com.ptit.music_be.service.admin.AdminPaymentService;
 import com.ptit.music_be.service.billing.SubscriptionService;
@@ -47,6 +49,7 @@ public class AdminPaymentServiceImpl implements AdminPaymentService {
     PaymentOrderRepository orderRepository;
     SubscriptionService subscriptionService;
     MemberRepository memberRepository;
+    PaymentEventRepository eventRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -139,5 +142,23 @@ public class AdminPaymentServiceImpl implements AdminPaymentService {
         subscriptionService.revoke(
                 order.getMember().getId(), order.getPlan(), order.getPeriod().duration());
         return PaymentServiceImpl.toResponse(order, true);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public java.util.List<PaymentEventResponse> events(String orderId) {
+        if (!orderRepository.existsById(orderId == null ? "" : orderId)) {
+            throw new AppException(BillingErrorCode.PAYMENT_ORDER_NOT_EXISTED);
+        }
+        return eventRepository.findByOrderIdOrderByCreatedAtAsc(orderId).stream()
+                .map(e -> PaymentEventResponse.builder()
+                        .id(e.getId())
+                        .source(e.getSource().name())
+                        .result(e.getResult())
+                        .payload(e.getPayload())
+                        .clientIp(e.getClientIp())
+                        .createdAt(e.getCreatedAt())
+                        .build())
+                .toList();
     }
 }

@@ -640,7 +640,36 @@
     "refundFailed": "Không hoàn tiền được",
     "kind": "Loại đơn",
     "allKinds": "Tất cả loại đơn",
-    "orderUnit": "đơn"
+    "orderUnit": "đơn",
+    "events": "Nhật ký",
+    "eventsTitle": "Nhật ký thanh toán · {code}",
+    "eventsHint": "Mọi lần cổng VNPay báo kết quả (IPN), trình duyệt quay về trang kết quả, hoặc hệ thống hỏi lại cổng khi đối soát. Chỉ ghi thêm, không sửa.",
+    "eventsEmpty": "Chưa có sự kiện nào cho đơn này",
+    "eventsLoadFailed": "Không tải được nhật ký thanh toán",
+    "eventTime": "Thời điểm",
+    "eventSource": "Nguồn",
+    "eventResult": "Kết quả",
+    "eventIp": "IP",
+    "eventPayload": "Dữ liệu thô",
+    "eventShowPayload": "Xem dữ liệu thô",
+    "eventSources": {
+      "IPN": "IPN từ cổng",
+      "RETURN": "Trang kết quả",
+      "QUERYDR": "Đối soát"
+    },
+    "eventResults": {
+      "OK": "Xác nhận đã trả",
+      "ALREADY_CONFIRMED": "Đơn đã xử lý (02)",
+      "INVALID_SIGNATURE": "Sai chữ ký (97)",
+      "ORDER_NOT_FOUND": "Không thấy đơn (01)",
+      "INVALID_AMOUNT": "Sai số tiền (04)",
+      "ERROR": "Lỗi khi xử lý",
+      "PAID": "Cổng báo đã trả",
+      "FAILED": "Cổng báo thất bại",
+      "EXPIRED": "Hết hạn, không có giao dịch",
+      "ALREADY_HANDLED": "Đã được IPN xử lý",
+      "RESUMED": "Người mua vừa lấy lại link"
+    }
   },
   "plans": {
     "subtitle": "Tên, giá và hạn mức của từng gói. Đơn đã tạo trước khi đổi giá giữ số tiền cũ; hạn mức mới áp dụng ngay cho người đang dùng gói.",

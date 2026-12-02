@@ -26,6 +26,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ptit.music_be.dto.enums.billing.BillingPeriod;
+import com.ptit.music_be.dto.enums.billing.PaymentEventSource;
 import com.ptit.music_be.dto.enums.billing.PaymentProviderType;
 import com.ptit.music_be.dto.enums.billing.PaymentStatus;
 import com.ptit.music_be.dto.enums.billing.SubscriptionSource;
@@ -41,6 +42,7 @@ import com.ptit.music_be.repository.billing.PaymentOrderRepository;
 import com.ptit.music_be.repository.billing.PlanRepository;
 import com.ptit.music_be.service.billing.SubscriptionService;
 import com.ptit.music_be.service.notification.NotificationService;
+import com.ptit.music_be.service.payment.PaymentEventService;
 import com.ptit.music_be.service.payment.PaymentProvider;
 import com.ptit.music_be.service.payment.PaymentProvider.PaymentCallback;
 import com.ptit.music_be.service.payment.PaymentService.IpnResult;
@@ -65,6 +67,7 @@ class PaymentServiceImplTest {
             .build();
     private PaymentOrder order;
     private final PlatformTransactionManager txManager = mock(PlatformTransactionManager.class);
+    private final PaymentEventService events = mock(PaymentEventService.class);
 
     /** Đơn quá hạn mà job đối soát sẽ thấy: chỉ mã, rồi đọc lại đơn trong giao dịch riêng. */
     private void overdue(String... codes) {
@@ -79,7 +82,15 @@ class PaymentServiceImplTest {
         when(provider.type()).thenReturn(PaymentProviderType.VNPAY);
         when(provider.isConfigured()).thenReturn(true);
         service = new PaymentServiceImpl(
-                orders, plans, members, subscriptions, notifications, new ObjectMapper(), List.of(provider), txManager);
+                orders,
+                plans,
+                members,
+                subscriptions,
+                notifications,
+                events,
+                new ObjectMapper(),
+                List.of(provider),
+                txManager);
         order = PaymentOrder.builder()
                 .orderCode("MU1")
                 .member(buyer)
@@ -104,7 +115,7 @@ class PaymentServiceImplTest {
     void successfulIpnMarksPaidAndActivatesPlanOnce() {
         callback(true, "MU1", 99000, true);
 
-        assertEquals(IpnResult.OK, service.handleIpn(PaymentProviderType.VNPAY, Map.of()));
+        assertEquals(IpnResult.OK, service.handleIpn(PaymentProviderType.VNPAY, Map.of(), "9.9.9.9"));
         verify(notifications, times(1))
                 .notify(eq(buyer), any(), eq(NotificationType.PLAN_ACTIVATED), any(), any(), any());
         assertEquals(PaymentStatus.PAID, order.getStatus());
@@ -113,7 +124,7 @@ class PaymentServiceImplTest {
                 .activate(eq(buyer), eq(pro), eq(BillingPeriod.MONTH.duration()), eq(SubscriptionSource.PAYMENT));
 
         // Cổng gọi lại lần hai: không kích hoạt thêm
-        assertEquals(IpnResult.ALREADY_CONFIRMED, service.handleIpn(PaymentProviderType.VNPAY, Map.of()));
+        assertEquals(IpnResult.ALREADY_CONFIRMED, service.handleIpn(PaymentProviderType.VNPAY, Map.of(), "9.9.9.9"));
         verify(subscriptions, times(1)).activate(any(), any(), any(), any());
     }
 
@@ -121,7 +132,7 @@ class PaymentServiceImplTest {
     void ipnLocksMemberBeforeOrder() {
         callback(true, "MU1", 99000, true);
 
-        service.handleIpn(PaymentProviderType.VNPAY, Map.of());
+        service.handleIpn(PaymentProviderType.VNPAY, Map.of(), "9.9.9.9");
 
         // Thứ tự khóa member → order, giống createOrder: không deadlock
         var inOrder = org.mockito.Mockito.inOrder(orders, members);
@@ -131,10 +142,51 @@ class PaymentServiceImplTest {
     }
 
     @Test
+    void everyIpnAndReturnIsLoggedWithResultAndIp() {
+        callback(false, null, 0, false);
+        service.handleIpn(PaymentProviderType.VNPAY, Map.of("vnp_TxnRef", "MU1"), "9.9.9.9");
+        verify(events).record(eq(PaymentEventSource.IPN), eq("MU1"), any(), eq("INVALID_SIGNATURE"), eq("9.9.9.9"));
+
+        callback(true, "MU1", 99000, true);
+        loginAsBuyer();
+        when(orders.findByOrderCode("MU1")).thenReturn(Optional.of(order));
+        service.confirmReturn(PaymentProviderType.VNPAY, Map.of("vnp_TxnRef", "MU1"), "8.8.8.8");
+        verify(events).record(eq(PaymentEventSource.RETURN), eq("MU1"), any(), eq("OK"), eq("8.8.8.8"));
+    }
+
+    @Test
+    void ipnThatFailsMidwayIsStillLoggedWithoutResult() {
+        callback(true, "MU1", 99000, true);
+        when(orders.findMemberIdByOrderCode("MU1")).thenThrow(new IllegalStateException("db down"));
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> service.handleIpn(PaymentProviderType.VNPAY, Map.of("vnp_TxnRef", "MU1"), "9.9.9.9"));
+        verify(events).record(eq(PaymentEventSource.IPN), eq("MU1"), any(), eq(null), eq("9.9.9.9"));
+    }
+
+    @Test
+    void reconcileLogsEveryGatewayQuery() {
+        overdue("MU1");
+        when(provider.queryTransaction(any()))
+                .thenReturn(Optional.of(new PaymentCallback(true, "MU1", 99000, "TXN9", true)));
+
+        service.expirePending();
+
+        verify(events)
+                .record(
+                        eq(PaymentEventSource.QUERYDR),
+                        eq("MU1"),
+                        argThat(m -> Boolean.TRUE.equals(m.get("trusted"))),
+                        eq("PAID"),
+                        eq(null));
+    }
+
+    @Test
     void invalidSignatureTouchesNothing() {
         callback(false, null, 0, false);
 
-        assertEquals(IpnResult.INVALID_SIGNATURE, service.handleIpn(PaymentProviderType.VNPAY, Map.of()));
+        assertEquals(IpnResult.INVALID_SIGNATURE, service.handleIpn(PaymentProviderType.VNPAY, Map.of(), "9.9.9.9"));
         verify(orders, never()).findByOrderCodeForUpdate(any());
         verify(subscriptions, never()).activate(any(), any(), any(), any());
     }
@@ -143,7 +195,7 @@ class PaymentServiceImplTest {
     void wrongAmountIsRejectedAndOrderStaysPending() {
         callback(true, "MU1", 1000, true);
 
-        assertEquals(IpnResult.INVALID_AMOUNT, service.handleIpn(PaymentProviderType.VNPAY, Map.of()));
+        assertEquals(IpnResult.INVALID_AMOUNT, service.handleIpn(PaymentProviderType.VNPAY, Map.of(), "9.9.9.9"));
         assertEquals(PaymentStatus.PENDING, order.getStatus());
         verify(subscriptions, never()).activate(any(), any(), any(), any());
     }
@@ -153,14 +205,14 @@ class PaymentServiceImplTest {
         callback(true, "NOPE", 99000, true);
         when(orders.findByOrderCodeForUpdate("NOPE")).thenReturn(Optional.empty());
 
-        assertEquals(IpnResult.ORDER_NOT_FOUND, service.handleIpn(PaymentProviderType.VNPAY, Map.of()));
+        assertEquals(IpnResult.ORDER_NOT_FOUND, service.handleIpn(PaymentProviderType.VNPAY, Map.of(), "9.9.9.9"));
     }
 
     @Test
     void failedPaymentMarksFailedWithoutActivating() {
         callback(true, "MU1", 99000, false);
 
-        assertEquals(IpnResult.OK, service.handleIpn(PaymentProviderType.VNPAY, Map.of()));
+        assertEquals(IpnResult.OK, service.handleIpn(PaymentProviderType.VNPAY, Map.of(), "9.9.9.9"));
         assertEquals(PaymentStatus.FAILED, order.getStatus());
         assertNull(order.getProviderTxnId());
         verify(subscriptions, never()).activate(any(), any(), any(), any());
@@ -171,7 +223,7 @@ class PaymentServiceImplTest {
         order.setStatus(PaymentStatus.EXPIRED);
         callback(true, "MU1", 99000, true);
 
-        assertEquals(IpnResult.OK, service.handleIpn(PaymentProviderType.VNPAY, Map.of()));
+        assertEquals(IpnResult.OK, service.handleIpn(PaymentProviderType.VNPAY, Map.of(), "9.9.9.9"));
         assertEquals(PaymentStatus.PAID, order.getStatus());
         verify(subscriptions).activate(any(), any(), any(), any());
     }
@@ -181,7 +233,7 @@ class PaymentServiceImplTest {
         order.setStatus(PaymentStatus.REFUNDED);
         callback(true, "MU1", 99000, true);
 
-        assertEquals(IpnResult.ALREADY_CONFIRMED, service.handleIpn(PaymentProviderType.VNPAY, Map.of()));
+        assertEquals(IpnResult.ALREADY_CONFIRMED, service.handleIpn(PaymentProviderType.VNPAY, Map.of(), "9.9.9.9"));
         verify(subscriptions, never()).activate(any(), any(), any(), any());
     }
 
@@ -300,7 +352,7 @@ class PaymentServiceImplTest {
         when(orders.findByOrderCode("MU1")).thenReturn(Optional.of(order));
         callback(true, "MU1", 99000, true);
 
-        var result = service.confirmReturn(PaymentProviderType.VNPAY, Map.of("vnp_TxnRef", "MU1"));
+        var result = service.confirmReturn(PaymentProviderType.VNPAY, Map.of("vnp_TxnRef", "MU1"), "8.8.8.8");
 
         assertEquals("PAID", result.getStatus());
         verify(subscriptions, times(1)).activate(any(), any(), any(), eq(SubscriptionSource.PAYMENT));
@@ -312,7 +364,7 @@ class PaymentServiceImplTest {
 
         assertThrows(
                 AppException.class,
-                () -> service.confirmReturn(PaymentProviderType.VNPAY, Map.of("vnp_TxnRef", "MU1")));
+                () -> service.confirmReturn(PaymentProviderType.VNPAY, Map.of("vnp_TxnRef", "MU1"), "8.8.8.8"));
         verify(subscriptions, never()).activate(any(), any(), any(), any());
     }
 

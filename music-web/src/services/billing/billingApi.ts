@@ -4,6 +4,7 @@ import type {
   BillingPeriod,
   MySubscription,
   PageResult,
+  PaymentEvent,
   PaymentKind,
   PaymentOrder,
   PaymentStatus,
@@ -73,4 +74,5 @@ export const billingApi = {
   grantHistory: (params?: { memberId?: string; page?: number; size?: number }) =>
     apiClient.get<ApiResponse<PageResult<PlanGrant>>>('/admin/subscriptions/grants', { params }),
   refund: (id: string) => apiClient.post<ApiResponse<PaymentOrder>>(`/admin/payments/orders/${id}/refund`),
+  orderEvents: (id: string) => apiClient.get<ApiResponse<PaymentEvent[]>>(`/admin/payments/orders/${id}/events`),
 };

@@ -4,6 +4,7 @@ import { Badge, Button, Card, PageHeader, Pager, StatCard, StatGrid, Table, Tabl
 import { errorMessage, formatDateTime, DEFAULT_PAGE_SIZE } from '../../components/ui/helpers';
 import type { Tone } from '../../components/ui/helpers';
 import { useDialog } from '../../components/ui/dialog-context';
+import PaymentEventsModal from './PaymentEventsModal';
 import { billingApi } from '../../services';
 import type { PaymentKind, PaymentOrder, PaymentStatus, Revenue } from '../../types';
 import { formatDate, formatNumber, formatVnd, t } from '../../i18n/core';
@@ -32,6 +33,7 @@ export default function AdminRevenue() {
   const [totalPages, setTotalPages] = useState(0);
   const [totalOrders, setTotalOrders] = useState(0);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [logOf, setLogOf] = useState<PaymentOrder | null>(null);
 
   const loadRevenue = useCallback(() => {
     billingApi
@@ -230,7 +232,15 @@ export default function AdminRevenue() {
                   <Badge tone={TONE[o.status]}>{t(`billing.result.status.${o.status}`)}</Badge>
                 </td>
                 <td className="adm-nowrap adm-muted">{formatDateTime(o.createdAt)}</td>
-                <td>
+                <td className="adm-nowrap">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    aria-label={`${t('admin.revenue.events')} ${o.orderCode}`}
+                    onClick={() => setLogOf(o)}
+                  >
+                    {t('admin.revenue.events')}
+                  </Button>
                   {o.status === 'PAID' && (
                     <Button size="sm" variant="ghost" disabled={busyId === o.id} onClick={() => refund(o)}>
                       {t('admin.revenue.refund')}
@@ -254,6 +264,7 @@ export default function AdminRevenue() {
           }}
         />
       </Card>
+      {logOf && <PaymentEventsModal order={logOf} onClose={() => setLogOf(null)} />}
     </>
   );
 }
