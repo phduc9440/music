@@ -30,18 +30,17 @@ import com.ptit.music_be.dto.enums.billing.PaymentEventSource;
 import com.ptit.music_be.dto.enums.billing.PaymentProviderType;
 import com.ptit.music_be.dto.enums.billing.PaymentStatus;
 import com.ptit.music_be.dto.enums.billing.SubscriptionSource;
-import com.ptit.music_be.dto.enums.notification.NotificationType;
 import com.ptit.music_be.dto.request.billing.CreatePaymentOrderRequest;
 import com.ptit.music_be.entity.Member;
 import com.ptit.music_be.entity.PaymentOrder;
 import com.ptit.music_be.entity.Plan;
+import com.ptit.music_be.event.PlanActivatedByPaymentEvent;
 import com.ptit.music_be.exception.AppException;
 import com.ptit.music_be.exception.code.BillingErrorCode;
 import com.ptit.music_be.repository.auth.MemberRepository;
 import com.ptit.music_be.repository.billing.PaymentOrderRepository;
 import com.ptit.music_be.repository.billing.PlanRepository;
 import com.ptit.music_be.service.billing.SubscriptionService;
-import com.ptit.music_be.service.notification.NotificationService;
 import com.ptit.music_be.service.payment.PaymentEventService;
 import com.ptit.music_be.service.payment.PaymentProvider;
 import com.ptit.music_be.service.payment.PaymentProvider.PaymentCallback;
@@ -51,7 +50,8 @@ class PaymentServiceImplTest {
 
     private final PaymentOrderRepository orders = mock(PaymentOrderRepository.class);
     private final PlanRepository plans = mock(PlanRepository.class);
-    private final NotificationService notifications = mock(NotificationService.class);
+    private final org.springframework.context.ApplicationEventPublisher publisher =
+            mock(org.springframework.context.ApplicationEventPublisher.class);
     private final MemberRepository members = mock(MemberRepository.class);
     private final SubscriptionService subscriptions = mock(SubscriptionService.class);
     private final PaymentProvider provider = mock(PaymentProvider.class);
@@ -86,7 +86,7 @@ class PaymentServiceImplTest {
                 plans,
                 members,
                 subscriptions,
-                notifications,
+                publisher,
                 events,
                 new ObjectMapper(),
                 List.of(provider),
@@ -116,8 +116,7 @@ class PaymentServiceImplTest {
         callback(true, "MU1", 99000, true);
 
         assertEquals(IpnResult.OK, service.handleIpn(PaymentProviderType.VNPAY, Map.of(), "9.9.9.9"));
-        verify(notifications, times(1))
-                .notify(eq(buyer), any(), eq(NotificationType.PLAN_ACTIVATED), any(), any(), any());
+        verify(publisher, times(1)).publishEvent(new PlanActivatedByPaymentEvent("m", "Pro", "MU1"));
         assertEquals(PaymentStatus.PAID, order.getStatus());
         assertEquals("TXN1", order.getProviderTxnId());
         verify(subscriptions)

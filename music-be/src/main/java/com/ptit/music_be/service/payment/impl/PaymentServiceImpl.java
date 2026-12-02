@@ -8,6 +8,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -23,12 +24,12 @@ import com.ptit.music_be.dto.enums.billing.PaymentKind;
 import com.ptit.music_be.dto.enums.billing.PaymentProviderType;
 import com.ptit.music_be.dto.enums.billing.PaymentStatus;
 import com.ptit.music_be.dto.enums.billing.SubscriptionSource;
-import com.ptit.music_be.dto.enums.notification.NotificationType;
 import com.ptit.music_be.dto.request.billing.CreatePaymentOrderRequest;
 import com.ptit.music_be.dto.response.billing.PaymentOrderResponse;
 import com.ptit.music_be.entity.Member;
 import com.ptit.music_be.entity.PaymentOrder;
 import com.ptit.music_be.entity.Plan;
+import com.ptit.music_be.event.PlanActivatedByPaymentEvent;
 import com.ptit.music_be.exception.AppException;
 import com.ptit.music_be.exception.code.AccountErrorCode;
 import com.ptit.music_be.exception.code.BillingErrorCode;
@@ -37,7 +38,6 @@ import com.ptit.music_be.repository.billing.PaymentOrderRepository;
 import com.ptit.music_be.repository.billing.PlanRepository;
 import com.ptit.music_be.service.billing.SubscriptionService;
 import com.ptit.music_be.service.billing.impl.SubscriptionServiceImpl;
-import com.ptit.music_be.service.notification.NotificationService;
 import com.ptit.music_be.service.payment.PaymentEventService;
 import com.ptit.music_be.service.payment.PaymentProvider;
 import com.ptit.music_be.service.payment.PaymentProvider.PaymentCallback;
@@ -57,7 +57,7 @@ public class PaymentServiceImpl implements PaymentService {
     private final PlanRepository planRepository;
     private final MemberRepository memberRepository;
     private final SubscriptionService subscriptionService;
-    private final NotificationService notificationService;
+    private final ApplicationEventPublisher eventPublisher;
     private final PaymentEventService eventService;
     private final ObjectMapper objectMapper;
     private final Map<PaymentProviderType, PaymentProvider> providers;
@@ -82,7 +82,7 @@ public class PaymentServiceImpl implements PaymentService {
             PlanRepository planRepository,
             MemberRepository memberRepository,
             SubscriptionService subscriptionService,
-            NotificationService notificationService,
+            ApplicationEventPublisher eventPublisher,
             PaymentEventService eventService,
             ObjectMapper objectMapper,
             List<PaymentProvider> providerList,
@@ -91,7 +91,7 @@ public class PaymentServiceImpl implements PaymentService {
         this.planRepository = planRepository;
         this.memberRepository = memberRepository;
         this.subscriptionService = subscriptionService;
-        this.notificationService = notificationService;
+        this.eventPublisher = eventPublisher;
         this.eventService = eventService;
         this.self = this;
         this.objectMapper = objectMapper;
@@ -366,13 +366,9 @@ public class PaymentServiceImpl implements PaymentService {
             orderRepository.save(order);
             subscriptionService.activate(
                     order.getMember(), order.getPlan(), order.getPeriod().duration(), SubscriptionSource.PAYMENT);
-            notificationService.notify(
-                    order.getMember(),
-                    null,
-                    NotificationType.PLAN_ACTIVATED,
-                    null,
-                    "Thanh toán thành công, gói " + order.getPlan().getName() + " đã được kích hoạt",
-                    NotificationService.params("plan", order.getPlan().getName(), "orderCode", order.getOrderCode()));
+            // Thông báo gửi sau commit (P-06): lỗi thông báo không rollback việc PAID
+            eventPublisher.publishEvent(new PlanActivatedByPaymentEvent(
+                    order.getMember().getId(), order.getPlan().getName(), order.getOrderCode()));
         } else {
             if (order.getStatus() == PaymentStatus.PENDING) {
                 order.setStatus(PaymentStatus.FAILED);
