@@ -297,7 +297,7 @@ def _augmentation_dots(
 
 def attach(entries: list[dict], pages: dict[int, GlyphPage], layouts: dict[int, PageLayout]) -> int:
     """Ghi bằng chứng PDF của từng ô vào ``entry["_glyph"]`` (chỉ ô có khung đúng ô trên ảnh, không phải khung cả hệ).
-    Trả số ô được gắn."""
+    Ô vắt qua hai hệ (``entry["_segments"]``) gộp bằng chứng các đoạn khi các hệ cùng số khuông. Trả số ô được gắn."""
     count = 0
     for entry in entries:
         entry.pop("_glyph", None)
@@ -306,6 +306,24 @@ def attach(entries: list[dict], pages: dict[int, GlyphPage], layouts: dict[int, 
         box, system = entry.get("box"), entry.get("system")
         if page is None or layout is None or not box or not system or not entry.get("_exact"):
             continue
-        entry["_glyph"] = page.measure(int(system) - 1, float(box[0]), float(box[2]))
+        parts = entry.get("_segments") or [[int(system) - 1, float(box[0]), float(box[2])]]
+        evidence = combine([page.measure(int(si), float(a), float(b)) for si, a, b in parts])
+        if evidence is None:
+            continue
+        entry["_glyph"] = evidence
         count += 1
     return count
+
+
+def combine(pieces: list[dict]) -> Optional[dict]:
+    """Gộp bằng chứng của các đoạn một ô (theo thứ tự đọc): cộng số đầu nốt, chấm dôi, nối vị trí khuông từng khuông.
+    None nếu các đoạn khác số khuông."""
+    if not pieces:
+        return None
+    if len({len(p["staves"]) for p in pieces}) != 1:
+        return None
+    return {
+        "heads": sum(p["heads"] for p in pieces),
+        "dots": sum(p["dots"] for p in pieces),
+        "staves": [[step for p in pieces for step in p["staves"][k]] for k in range(len(pieces[0]["staves"]))],
+    }

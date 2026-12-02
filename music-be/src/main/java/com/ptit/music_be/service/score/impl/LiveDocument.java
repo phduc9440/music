@@ -92,6 +92,9 @@ public final class LiveDocument {
     private long startSeq;
     private long savedSeq;
     private int baseVersion;
+    /** MusicXML của version đã lưu gần nhất, để không lưu version mới khi thao tác chỉ đưa bản nhạc về như cũ. */
+    private String savedXml;
+
     private final Set<String> seenOps = new LinkedHashSet<>();
 
     private LiveDocument(Document dom, int baseVersion, long startSeq) {
@@ -100,6 +103,7 @@ public final class LiveDocument {
         this.seq = startSeq;
         this.savedSeq = startSeq;
         load(dom);
+        this.savedXml = SuggestionDiffer.serialize(this.dom, false);
     }
 
     /**
@@ -155,6 +159,37 @@ public final class LiveDocument {
         synchronized (monitor) {
             this.savedSeq = savedTo;
             this.baseVersion = version;
+            this.savedXml = fullXml();
+        }
+    }
+
+    /**
+     * Nội dung hiện tại y hệt version đã lưu (ví dụ nạp hợp âm AI rồi bỏ): các thao tác chưa lưu không đổi gì, không cần
+     * version mới.
+     */
+    public boolean matchesSaved() {
+        synchronized (monitor) {
+            return fullXml().equals(savedXml);
+        }
+    }
+
+    /**
+     * Bỏ mọi thay đổi chưa lưu, trả về đúng version đã lưu. Seq tăng thêm một và mọi seq cũ không còn phát lại được, nên
+     * client nào vào lại cũng nhận cả bài mới (không giữ bản cũ có thay đổi đã bỏ).
+     */
+    public void discardUnsaved() {
+        synchronized (monitor) {
+            load(MusicXmlInspector.parseStored(savedXml.getBytes(StandardCharsets.UTF_8)));
+            seq += 1;
+            startSeq = seq;
+            savedSeq = seq;
+        }
+    }
+
+    /** Coi các thao tác tới {@code savedTo} như đã lưu mà không tạo version (chúng không đổi nội dung). */
+    public void markUnchanged(long savedTo) {
+        synchronized (monitor) {
+            this.savedSeq = savedTo;
         }
     }
 

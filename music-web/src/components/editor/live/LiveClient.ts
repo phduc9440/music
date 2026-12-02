@@ -113,6 +113,11 @@ export class LiveClient {
     this.publish('save', {});
   }
 
+  /** Giữ / nhả việc server tự lưu phiên khi yên 30 giây. */
+  hold(hold: boolean): void {
+    this.publish('hold', { hold });
+  }
+
   private publish(action: string, body: unknown): void {
     if (!this.client.connected) return;
     this.client.publish({ destination: `/app/scores/${this.scoreId}/${action}`, body: JSON.stringify(body) });

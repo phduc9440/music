@@ -59,12 +59,10 @@ interface Props {
 export default function EditorHeader(p: Props) {
   const { score, editor, live, player, mode, zoom, fullscreen } = p;
   const canEdit = score.canEdit;
-  const saveLabel = editor.saving
-    ? t('editor.view.save.saving')
-    : editor.dirty
-      ? t('editor.view.save.dirty')
-      : t('editor.view.save.saved', { version: editor.version });
-  const saveClass = editor.saving ? ' is-saving' : editor.dirty ? ' is-dirty' : '';
+  // Khi cùng sửa, thay đổi nằm ở phiên chung cho tới khi bấm Lưu (cùng điều kiện với nút Lưu)
+  const unsaved = live.active ? live.state.unsaved || live.state.pending > 0 : editor.dirty;
+  const saveLabel = editor.saving ? t('editor.view.save.saving') : t('editor.view.save.dirty');
+  const saveClass = editor.saving ? ' is-saving' : ' is-dirty';
 
   return (
     <header className="sv-toolbar">
@@ -81,10 +79,13 @@ export default function EditorHeader(p: Props) {
           <h1 title={score.title}>{score.title}</h1>
           <p>{score.composer || t('editor.view.header.unknownComposer')}</p>
         </div>
+        {/* Chấm trạng thái chỉ hiện khi có việc cần biết (chưa lưu / đang lưu); đã lưu thì để trống */}
         {canEdit ? (
-          <span className={`sv-savestate${saveClass}`} role="status" aria-live="polite" title={saveLabel}>
-            <span className="sv-sr">{saveLabel}</span>
-          </span>
+          (unsaved || editor.saving) && (
+            <span className={`sv-savestate${saveClass}`} role="status" aria-live="polite" title={saveLabel}>
+              <span className="sv-sr">{saveLabel}</span>
+            </span>
+          )
         ) : (
           <span className="sv-badge">{t('editor.view.header.readOnly')}</span>
         )}
@@ -141,8 +142,9 @@ export default function EditorHeader(p: Props) {
               }
               onClick={() => void editor.save()}
               title={t('editor.view.saveTitle', { shortcut: `${MOD}+S` })}
+              aria-label={t('editor.view.saveButton')}
             >
-              <IconSave /> {t('editor.view.saveButton')}
+              <IconSave /> <span className="sv-btn-label--save">{t('editor.view.saveButton')}</span>
             </button>
           </div>
         )}
@@ -179,24 +181,28 @@ export default function EditorHeader(p: Props) {
           aria-pressed={p.commentsOpen}
           onClick={p.onToggleComments}
           title={`${t('scores.comments.panelToggle')} (${MOD}+${ALT}+M)`}
+          aria-label={t('scores.comments.panelToggle')}
         >
-          <IconComment /> <span className="sv-desktop-only">{t('scores.comments.panelToggle')}</span>
+          <IconComment /> <span className="sv-desktop-only sv-btn-label">{t('scores.comments.panelToggle')}</span>
           {p.openThreadCount > 0 && <span className="sv-count">{p.openThreadCount}</span>}
         </button>
         <button
           className="sc-btn"
           onClick={p.onPlay}
           aria-pressed={player.status === 'playing'}
-          title={
+          aria-label={player.status === 'playing' ? t('editor.view.play.pause') : t('editor.view.play.play')}
+          title={`${
             player.status === 'playing'
               ? t('editor.view.play.pause')
               : editor.selection.size > 0
                 ? t('editor.view.play.fromSelection')
                 : t('editor.view.play.all')
-          }
+          } (Space)`}
         >
           {player.status === 'playing' ? <IconStop /> : <IconPlay />}{' '}
-          {player.status === 'playing' ? t('editor.view.play.pause') : t('editor.view.play.play')}
+          <span className="sv-btn-label">
+            {player.status === 'playing' ? t('editor.view.play.pause') : t('editor.view.play.play')}
+          </span>
         </button>
         <InstrumentMenu parts={player.parts} onChange={player.setInstrument} compact />
         <DownloadMenu

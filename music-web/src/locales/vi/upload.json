@@ -120,7 +120,8 @@
     "heading": "Hoặc tạo bản nhạc theo cách khác",
     "importTitle": "Nhập file MusicXML / MIDI",
     "blankTitle": "Bắt đầu từ bản nhạc trống",
-    "omrTitle": "Số hóa từ PDF / ảnh"
+    "omrTitle": "Số hóa từ PDF / ảnh",
+    "recordTitle": "Ghi từ đàn MIDI"
   },
   "startBlank": "Bắt đầu từ bản nhạc trống",
   "images": "{count} ảnh",
@@ -504,7 +505,8 @@
     "OTTAVA_FIXED": "Bỏ dấu 8va máy tự thêm, đưa {count} nốt về đúng quãng tám in trên ảnh",
     "REREAD_REPLACED": "Đã thay ô này bằng cách đọc giống nhau của các lần đọc lại",
     "AI_REPLACED": "AI đối chiếu ảnh và chọn cách đọc khác cho ô này",
-    "ENGINE_REPLACED": "Đã thay ô này theo cách đọc của engine {engine} (đúng trường độ hoặc khớp ký hiệu PDF gốc hơn máy chính)"
+    "ENGINE_REPLACED": "Đã thay ô này theo cách đọc của engine {engine} (đúng trường độ hoặc khớp ký hiệu PDF gốc hơn máy chính)",
+    "SLURS_FIXED": "Đổi {count} dấu nối thành dấu luyến và sửa cao độ nốt sau theo đầu nốt trên ảnh"
   },
   "check": {
     "title": "Cần kiểm tra",
@@ -542,5 +544,84 @@
     "saving": "Đang lưu…",
     "saved": "Đã lưu tên bài",
     "failed": "Không lưu được tên bài"
+  },
+  "record": {
+    "title": "Ghi từ đàn MIDI",
+    "subtitle": "Nối đàn piano với máy tính bằng cáp MIDI rồi đánh: nốt hiện ngay trên bản nhạc, xong thì lưu và sửa tiếp trong trình chỉnh sửa.",
+    "setup": "Thiết lập bản nhạc",
+    "titlePlaceholder": "Ví dụ: Giai điệu mới",
+    "untitled": "Bản ghi từ đàn",
+    "layout": "Khuông nhạc",
+    "layouts": {
+      "PIANO": "Piano (2 khuông)",
+      "TREBLE": "Một khuông khóa Sol"
+    },
+    "layoutHints": {
+      "PIANO": "Từ nốt Đô giữa trở lên vào khuông khóa Sol, thấp hơn vào khuông khóa Fa.",
+      "TREBLE": "Mọi nốt ghi trên một khuông, hợp cho giai điệu."
+    },
+    "timingLocked": "Đã có phần ghi theo nhịp: xóa hết để đổi tempo hoặc số chỉ nhịp.",
+    "input": "Đàn và cách ghi",
+    "midi": {
+      "searching": "Đang chờ trình duyệt cho phép dùng MIDI. Nếu thanh địa chỉ hỏi quyền MIDI, hãy bấm Cho phép.",
+      "unsupported": "Trình duyệt này chưa hỗ trợ Web MIDI. Hãy mở trang bằng Chrome hoặc Edge để nhận đàn.",
+      "denied": "Trình duyệt đang chặn quyền MIDI. Cho phép MIDI trong cài đặt trang rồi tải lại.",
+      "none": "Chưa thấy đàn. Cắm đàn vào máy qua cáp USB-MIDI, trang sẽ tự nhận.",
+      "ready": "Đã nối: {devices}"
+    },
+    "modeLabel": "Cách ghi",
+    "modes": {
+      "realtime": {
+        "name": "Theo nhịp",
+        "hint": "Đếm vào một ô rồi đánh tự nhiên theo tiếng gõ nhịp, trường độ được tự làm tròn."
+      },
+      "step": {
+        "name": "Từng nốt",
+        "hint": "Chọn trường độ rồi bấm phím; các phím bấm cùng lúc thành hợp âm."
+      }
+    },
+    "modeLocked": "Muốn đổi cách ghi thì xóa phần đã ghi trước.",
+    "grid": "Làm tròn theo",
+    "grids": {
+      "eighth": "Móc đơn",
+      "sixteenth": "Móc kép"
+    },
+    "metronome": "Gõ nhịp khi ghi",
+    "start": "Bắt đầu ghi",
+    "continue": "Ghi tiếp",
+    "stop": "Dừng",
+    "duration": "Trường độ",
+    "durations": {
+      "whole": "Tròn",
+      "half": "Trắng",
+      "quarter": "Đen",
+      "eighth": "Móc đơn",
+      "16th": "Móc kép",
+      "32nd": "Móc ba"
+    },
+    "dotted": "Chấm dôi",
+    "rest": "Thêm dấu lặng",
+    "undoStep": "Xóa bước cuối",
+    "status": {
+      "countIn": "Đếm vào: phách {beat}",
+      "recording": "Đang ghi ô {measure}",
+      "limit": "Đã đủ {max} ô, không ghi thêm được.",
+      "measures": "Đã ghi {count} ô nhịp.",
+      "stepHint": "Chọn trường độ rồi bấm phím trên đàn để ghi nốt.",
+      "realtimeHint": "Bấm Bắt đầu ghi, nghe đếm vào một ô rồi đánh."
+    },
+    "preview": "Xem trước bản nhạc",
+    "clear": "Xóa hết",
+    "save": "Lưu và mở trình chỉnh sửa",
+    "saving": "Đang lưu…",
+    "failed": "Không lưu được bản nhạc",
+    "needTitle": "Nhập tiêu đề để lưu.",
+    "leave": {
+      "title": "Bỏ phần đã ghi?",
+      "message": "Phần ghi từ đàn chưa được lưu sẽ mất nếu rời trang này.",
+      "confirm": "Bỏ và rời trang",
+      "stay": "Ở lại"
+    },
+    "shortcutHint": "Phím tắt như MuseScore: 2–7 chọn trường độ, dấu chấm bật chấm dôi, 0 thêm dấu lặng, Backspace xóa bước cuối. Giữ Shift khi bấm phím đàn để thêm nốt vào hợp âm vừa ghi."
   }
 }

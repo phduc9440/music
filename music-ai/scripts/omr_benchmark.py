@@ -12,7 +12,15 @@ Chạy từ thư mục music-ai. Ba chế độ:
     #    của đúng ảnh trang/hệ đó (đo phần ngoài model: bố cục, định tuyến, ghép, sửa lỗi, xuất; thời gian không gồm model)
     python scripts/omr_benchmark.py replay --score 4ef2e6be-2d18-4a84-b089-98f3ddab42cc=gt/dang/score.krn --score b8ffa495-...
 
+    # 4. Gộp các file kết quả thành bảng cho báo cáo (trung bình theo biến thể, theo loại bản nhạc, theo nguồn ảnh;
+    #    độ tin cậy của cờ "ô cần kiểm tra"; chi phí lớp AI xác minh nếu có)
+    python scripts/omr_benchmark.py summary benchmark/results/run-20261202-101500.json [thêm file khác...]
+
 Kết quả in ra bảng và ghi ``benchmark/results/<chế-độ>-<thời-gian>.json`` (+ ``.md``). Metric: xem ``app/eval``.
+
+Độ tin cậy của cờ (``flagReliability``, :mod:`app.eval.flags`) có ở chế độ ``run``/``replay`` (lấy ``measureMap`` từ
+kết quả job) và ở chế độ ``stored`` khi có file ``benchmark/measure-maps/<id lần chạy>.json``
+(``result_data.measureMap`` của task OMR trong DB, xem README).
 """
 
 from __future__ import annotations
@@ -32,10 +40,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from app.eval.flags import flag_reliability, merge_reliability  # noqa: E402
 from app.eval.metrics import compare  # noqa: E402
 from app.eval.score import load_score, read_musicxml  # noqa: E402
 
 BENCH = ROOT / "benchmark"
+MEASURE_MAPS = BENCH / "measure-maps"
 MUSIC_KEYS = ("noteF1", "notePrecision", "noteRecall", "pitchAccuracy", "durationAccuracy", "chordAccuracy",
               "measureExactRate", "ser")
 
@@ -68,15 +78,33 @@ def cmd_stored(cases: list[dict]) -> dict:
                 if not path.is_file():
                     continue
                 hyp = load_score(path)
-                metrics = compare(ref, hyp).to_dict()
-                rows.append({"case": case["id"], "run": run_id[:8], "output": label, **metrics})
+                result = compare(ref, hyp)
+                row = {"case": case["id"], "run": run_id[:8], "output": label, **result.to_dict()}
+                measure_map = _stored_measure_map(run_id)
+                if measure_map is not None and rel == "kern/merged.krn":
+                    row["flagReliability"] = flag_reliability(result, measure_map, hyp.measures)
+                rows.append(row)
             simulated = _resimulate_systems(folder)
             if simulated is not None:
                 metrics = compare(ref, load_score(simulated)).to_dict()
                 rows.append({"case": case["id"], "run": run_id[:8], "output": "hệ đã lưu + sửa 8va (mô phỏng)",
                              **metrics})
     _print_music(rows)
+    _print_flags(rows)
     return {"mode": "stored", "rows": rows}
+
+
+def _stored_measure_map(run_id: str) -> list[dict] | None:
+    """``measureMap`` đã xuất từ DB cho lần chạy ``run_id``.
+
+    File là danh sách ô, hoặc cả ``result_data`` có khóa ``measureMap``."""
+    path = MEASURE_MAPS / f"{run_id}.json"
+    if not path.is_file():
+        return None
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if isinstance(data, dict):
+        data = data.get("measureMap")
+    return data if isinstance(data, list) else None
 
 
 def _resimulate_systems(folder: Path) -> Path | None:
@@ -232,6 +260,7 @@ def cmd_run(cases: list[dict], variants: list[str]) -> dict:
         os.environ["STORAGE_ROOT"] = original_storage
     config.get_settings.cache_clear()
     _print_music(rows)
+    _print_flags(rows)
     _print_timing(rows)
     return {"mode": "run", "rows": rows}
 
@@ -406,6 +435,7 @@ def cmd_replay(specs: list[str], variants: list[str], dump: Path | None = None, 
         os.environ["STORAGE_ROOT"] = original_storage
     config.get_settings.cache_clear()
     _print_music(rows)
+    _print_flags(rows)
     return {"mode": "replay", "rows": rows}
 
 
@@ -496,15 +526,20 @@ def _score_run(case: dict, variant: str, folder: Path, callback: RecordingCallba
         ref = load_score(BENCH / gt["music"])
         kern = folder / "kern" / "merged.krn"
         xml = folder / "musicxml" / "v1.musicxml"
+        hyp, output = None, None
         if xml.is_file():
-            hyp = _top_staves(read_musicxml(xml.read_bytes()), ref.staves)
+            hyp, output = _top_staves(read_musicxml(xml.read_bytes()), ref.staves), "musicxml"
+        elif kern.is_file():
+            hyp, output = _top_staves(load_score(kern), ref.staves), "kern"
+        if hyp is not None:
             res = compare(ref, hyp)
             row.update({k: v for k, v in res.to_dict().items() if k in MUSIC_KEYS})
-            row["output"] = "musicxml"
-        elif kern.is_file():
-            hyp = _top_staves(load_score(kern), ref.staves)
-            row.update({k: v for k, v in compare(ref, hyp).to_dict().items() if k in MUSIC_KEYS})
-            row["output"] = "kern"
+            row["output"] = output
+            if result.get("measureMap"):
+                row["flagReliability"] = flag_reliability(res, result["measureMap"], hyp.measures)
+    ai = (((result.get("measureCheck") or {}).get("review") or {}).get("ai")) or None
+    if ai:
+        row["ai"] = ai
     return row
 
 
@@ -536,6 +571,76 @@ def _print_music(rows: list[dict]) -> None:
         print(" | ".join(values))
 
 
+def _print_flags(rows: list[dict]) -> None:
+    rows = [r for r in rows if r.get("flagReliability")]
+    if not rows:
+        return
+    print("\ncase | run/variant | ô | ô sai | ô phải xem | precision | recall | lỗi lọt qua | ô sai không được báo")
+    for r in rows:
+        f = r["flagReliability"]
+        print(f"{r['case']} | {r.get('run') or r.get('variant', '')} | {f['measures']} | {f['wrongMeasures']} | "
+              f"{f['reviewLoad']} | {f['review']['precision']} | {f['review']['recall']} | {f['residualErrorRate']} | "
+              f"{f['missedWrong']}")
+
+
+# ====================================================================== 4. bảng tổng cho báo cáo
+
+SUMMARY_KEYS = ("noteF1", "pitchAccuracy", "durationAccuracy", "measureExactRate", "ser", "secondsPerPage")
+
+
+def _mean(values: list[float]) -> float | None:
+    values = [v for v in values if isinstance(v, (int, float))]
+    return round(sum(values) / len(values), 4) if values else None
+
+
+def summarize(reports: list[dict], cases: list[dict]) -> dict:
+    """Gộp các dòng kết quả (``run``/``replay``/``stored``) thành bảng trung bình theo biến thể × nhóm.
+
+    Nhóm: tất cả, theo ``category`` (loại bản nhạc) và theo ``sourceType`` (PDF gốc / scan / ảnh chụp) của case. Mỗi ô
+    bảng là trung bình các case có ground truth. Độ tin cậy của cờ được cộng dồn bằng :func:`merge_reliability`."""
+    meta = {c["id"]: c for c in cases}
+    rows = [r for report in reports for r in report.get("rows", []) if "noteF1" in r]
+    groups: dict[tuple[str, str, str], list[dict]] = {}
+    for r in rows:
+        variant = r.get("variant") or f"{r.get('run', '')} {r.get('output', '')}".strip()
+        case = meta.get(r["case"], {})
+        for kind, value in (("all", "all"), ("category", case.get("category")), ("source", case.get("sourceType"))):
+            if value:
+                groups.setdefault((variant, kind, value), []).append(r)
+    table = []
+    for (variant, kind, value), items in sorted(groups.items()):
+        entry = {"variant": variant, "group": kind, "value": value, "cases": len(items)}
+        entry.update({k: _mean([i.get(k) for i in items]) for k in SUMMARY_KEYS})
+        flags = [i["flagReliability"] for i in items if i.get("flagReliability")]
+        if flags:
+            merged = merge_reliability(flags)
+            entry.update({"reviewLoad": merged["reviewLoad"], "flagPrecision": merged["review"]["precision"],
+                          "flagRecall": merged["review"]["recall"], "residualErrorRate": merged["residualErrorRate"]})
+            if kind == "all":
+                entry["perFlag"] = merged["perFlag"]
+        ai = [i["ai"] for i in items if i.get("ai")]
+        if ai:
+            entry["aiCalls"] = sum(a.get("calls", 0) for a in ai)
+            entry["aiInputTokens"] = sum(a.get("inputTokens", 0) for a in ai)
+            entry["aiOutputTokens"] = sum(a.get("outputTokens", 0) for a in ai)
+            entry["aiReplaced"] = sum(a.get("replaced", 0) for a in ai)
+        table.append(entry)
+    return {"mode": "summary", "rows": table}
+
+
+def _print_summary(report: dict) -> None:
+    keys = ["variant", "group", "value", "cases", *SUMMARY_KEYS, "reviewLoad", "flagPrecision", "flagRecall",
+            "residualErrorRate"]
+    print(" | ".join(keys))
+    for r in report["rows"]:
+        print(" | ".join("-" if r.get(k) is None else str(r[k]) for k in keys))
+    for r in report["rows"]:
+        if r.get("perFlag"):
+            print(f"\nCờ theo loại ({r['variant']}): cờ | số ô mang cờ | precision | recall")
+            for flag, s in r["perFlag"].items():
+                print(f"{flag} | {s['flagged']} | {s['precision']} | {s['recall']}")
+
+
 def _write(report: dict) -> Path:
     out_dir = BENCH / "results"
     out_dir.mkdir(exist_ok=True)
@@ -549,14 +654,22 @@ def _write(report: dict) -> Path:
         lines.append("| " + " | ".join(keys) + " |")
         lines.append("|" + "---|" * len(keys))
         for r in rows:
-            lines.append("| " + " | ".join(str(r.get(k, "")) for k in keys) + " |")
+            lines.append("| " + " | ".join(_cell(r.get(k, "")) for k in keys) + " |")
     path.with_suffix(".md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     return path
 
 
+def _cell(value) -> str:
+    """Ô bảng Markdown: dict/list (cờ, độ tin cậy) ghi gọn thành JSON một dòng."""
+    if isinstance(value, (dict, list)):
+        return json.dumps(value, ensure_ascii=False, separators=(",", ":"), default=str).replace("|", "/")
+    return str(value)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("mode", choices=["stored", "run", "replay"])
+    parser.add_argument("mode", choices=["stored", "run", "replay", "summary"])
+    parser.add_argument("files", nargs="*", type=Path, help="(chế độ summary) các file kết quả .json cần gộp")
     parser.add_argument("--cases", type=Path, default=BENCH / "cases.json")
     parser.add_argument("--only", action="append", help="chỉ chạy case có id này (lặp lại được)")
     parser.add_argument("--variant", action="append", default=[], help="tên:BIẾN=GIÁ_TRỊ,... (chế độ run)")
@@ -571,7 +684,12 @@ def main() -> None:
     cases = load_cases(args.cases)
     if args.only:
         cases = [c for c in cases if c["id"] in args.only]
-    if args.mode == "stored":
+    if args.mode == "summary":
+        if not args.files:
+            raise SystemExit("Chế độ summary cần ít nhất một file kết quả .json")
+        report = summarize([json.loads(p.read_text(encoding="utf-8")) for p in args.files], load_cases(args.cases))
+        _print_summary(report)
+    elif args.mode == "stored":
         report = cmd_stored(cases)
     elif args.mode == "replay":
         report = cmd_replay(args.score, args.variant, args.dump, args.stored_pages)

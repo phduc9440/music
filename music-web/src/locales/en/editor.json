@@ -218,13 +218,30 @@
   },
   "instruments": {
     "piano": "Piano",
-    "strings": "Strings",
-    "flute": "Flute / woodwinds",
+    "epiano": "Electric piano",
     "organ": "Organ",
-    "guitar": "Guitar / plucked strings",
-    "choir": "Voice / choir",
+    "accordion": "Accordion",
+    "strings": "Strings",
+    "guitar": "Guitar / plucked",
+    "harp": "Harp",
+    "zither": "Zither (đàn tranh)",
+    "bass": "Bass guitar",
+    "flute": "Flute / woodwinds",
+    "clarinet": "Clarinet",
+    "sax": "Saxophone",
     "brass": "Brass",
-    "bells": "Bells / glockenspiel"
+    "bells": "Bells / glockenspiel",
+    "marimba": "Marimba / xylophone",
+    "musicbox": "Music box",
+    "choir": "Voice / choir",
+    "synth": "Synth pad"
+  },
+  "instrumentFamilies": {
+    "keys": "Keyboards",
+    "strings": "Strings",
+    "winds": "Winds",
+    "percussion": "Percussion",
+    "other": "Other"
   },
   "flash": {
     "inputDuration": "Input duration: {duration}",
@@ -886,7 +903,8 @@
         "name": "Outro",
         "keywords": "outro ending"
       }
-    }
+    },
+    "moreGroups": "More tool groups"
   },
   "view": {
     "state": {
@@ -1082,6 +1100,9 @@
       },
       "delete": {
         "desc": "Delete the selected note (a chord with other notes keeps them)"
+      },
+      "play": {
+        "desc": "Play / pause (plays from the selected note if any); while entering lyrics or chords, Space moves to the next note"
       },
       "esc": {
         "desc": "Deselect"
