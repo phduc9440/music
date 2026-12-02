@@ -584,7 +584,8 @@
     "grid": "Làm tròn theo",
     "grids": {
       "eighth": "Móc đơn",
-      "sixteenth": "Móc kép"
+      "sixteenth": "Móc kép",
+      "triplet": "Móc kép + liên ba"
     },
     "metronome": "Gõ nhịp khi ghi",
     "start": "Bắt đầu ghi",
