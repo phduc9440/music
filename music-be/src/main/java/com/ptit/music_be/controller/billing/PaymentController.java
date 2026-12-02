@@ -118,8 +118,17 @@ public class PaymentController {
         return Map.of("RspCode", code, "Message", message);
     }
 
-    private static String clientIp(HttpServletRequest request) {
+    /**
+     * IP thật của người gửi. Sau nginx, {@code getRemoteAddr()} đã là IP lấy từ X-Forwarded-For nhờ
+     * {@code server.forward-headers-strategy: native} (chỉ tin header khi request đến từ proxy nội bộ). Địa chỉ IPv4 viết
+     * dạng IPv6 ({@code ::ffff:1.2.3.4}) được đưa về IPv4; IPv6 thật giữ nguyên (VnPayProvider tự đổi khi gửi cổng).
+     */
+    static String clientIp(HttpServletRequest request) {
         String ip = request.getRemoteAddr();
-        return ip == null || ip.contains(":") ? "127.0.0.1" : ip;
+        if (ip == null || ip.isBlank()) {
+            return null;
+        }
+        String lower = ip.toLowerCase(java.util.Locale.ROOT);
+        return lower.startsWith("::ffff:") && lower.indexOf('.') > 0 ? ip.substring("::ffff:".length()) : ip;
     }
 }

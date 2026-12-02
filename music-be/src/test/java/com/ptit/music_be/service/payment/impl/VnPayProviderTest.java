@@ -175,4 +175,11 @@ class VnPayProviderTest {
         r.put("vnp_Amount", "100");
         assertTrue(provider.parseQueryResponse(om.valueToTree(r), "MU123").isEmpty());
     }
+
+    @org.junit.jupiter.api.Test
+    void vnpIpAddrFallsBackToLoopbackOnlyForMissingOrIpv6Address() {
+        org.junit.jupiter.api.Assertions.assertEquals("203.0.113.5", VnPayProvider.vnpIp("203.0.113.5"));
+        org.junit.jupiter.api.Assertions.assertEquals("127.0.0.1", VnPayProvider.vnpIp("2001:db8::1"));
+        org.junit.jupiter.api.Assertions.assertEquals("127.0.0.1", VnPayProvider.vnpIp(null));
+    }
 }

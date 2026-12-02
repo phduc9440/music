@@ -42,6 +42,8 @@ services:
         condition: service_healthy
     environment:
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/music_db?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+      # Chạy sau nginx của music-web: lấy IP thật từ X-Forwarded-For (chỉ tin khi đến từ proxy nội bộ), xem P-10
+      SERVER_FORWARD_HEADERS_STRATEGY: native
       SPRING_DATASOURCE_USERNAME: root
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD}
       JWT_SIGNER_KEY: ${JWT_SIGNER_KEY}

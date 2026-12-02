@@ -24,8 +24,8 @@ import com.ptit.music_be.dto.response.common.ApiResponse;
 /**
  * In-memory sliding-window rate limiter for the public /api/auth endpoints, keyed by client IP + path.
  * Single-instance only; use a shared store (e.g. Redis) if the backend is scaled horizontally.
- * Note: the client IP is {@code getRemoteAddr()}; behind a reverse proxy configure
- * {@code server.forward-headers-strategy} so it reflects the real client.
+ * Note: the client IP is {@code getRemoteAddr()}; behind the nginx reverse proxy {@code server.forward-headers-strategy:
+ * native} (docker-compose, application.yaml.example) makes it the real client taken from X-Forwarded-For.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
