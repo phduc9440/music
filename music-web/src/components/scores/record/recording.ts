@@ -3,7 +3,8 @@
  *
  * Hai cách ghi, giống MuseScore:
  * - **Theo nhịp** (real-time): đánh tự nhiên theo tiếng gõ nhịp; thời điểm nhấn / nhả phím được làm tròn về lưới
- *   (móc đơn hoặc móc kép) rồi thành trường độ ({@link quantize}).
+ *   (móc đơn hoặc móc kép) rồi thành trường độ ({@link quantize}); hợp âm rải nhẹ vẫn là một hợp âm, tay được chia theo
+ *   nốt trước của mỗi tay, pedal vang (CC64) kéo dài nốt.
  * - **Từng nốt** (step-time): chọn trường độ rồi bấm phím; các phím bấm cùng lúc là một hợp âm ({@link stepTracks}).
  *
  * Cả hai cùng ra {@link Tracks}: mỗi khuông một dãy hợp âm không chồng nhau, tính theo đơn vị nốt móc ba (1/32), rồi
@@ -111,16 +112,97 @@ export function stepTracks(entries: readonly StepEntry[], settings: RecordSettin
 /** Tổng độ dài các bước (1/32). */
 export const stepLength = (entries: readonly StepEntry[]): number => entries.reduce((sum, e) => sum + e.length, 0);
 
+/** Các phím nhấn cách nhau không quá khoảng này (ms) là một hợp âm, kể cả khi rải nhẹ và vắt qua hai ô lưới. */
+export const CHORD_WINDOW_MS = 50;
+
+/** Một bàn tay ôm được tối đa quãng 10 (16 nửa cung): hợp âm rộng hơn thì chia cho hai tay. */
+export const HAND_SPAN = 16;
+
+/** Gần Đô giữa (cách điểm chia không quá chừng này nửa cung) thì xét tay theo nốt trước của mỗi tay, xa hơn thì cố định. */
+export const HAND_AMBIGUOUS = 7;
+
+const OCTAVE = 12;
+
+/** Một lần nhấn hoặc nhả pedal vang (CC64), thời gian cùng gốc với {@link PlayedNote}. */
+export interface PedalEvent {
+  at: number;
+  down: boolean;
+}
+
 /**
- * Chế độ theo nhịp: làm tròn thời điểm nhấn và nhả về lưới, gom các nốt nhấn cùng ô lưới trên cùng khuông thành một hợp
- * âm, rồi cắt hợp âm trước khi hợp âm sau bắt đầu (đánh liền tay hơi chồng nhau vẫn ra các nốt nối tiếp).
+ * Pedal vang: nốt nhả phím lúc đang giữ pedal thì vẫn ngân tới lúc nhả pedal, nhưng dừng khi chính phím đó được đánh lại.
+ * Pedal còn giữ thì ngân tới {@code nowMs}.
+ */
+export function applySustain(notes: readonly PlayedNote[], pedal: readonly PedalEvent[], nowMs: number): PlayedNote[] {
+  if (pedal.length === 0) return [...notes];
+  const events = [...pedal].sort((a, b) => a.at - b.at);
+  const downAt = (t: number) => {
+    let down = false;
+    for (const e of events) {
+      if (e.at > t) break;
+      down = e.down;
+    }
+    return down;
+  };
+  const releaseAfter = (t: number) => events.find((e) => e.at > t && !e.down)?.at ?? nowMs;
+  return notes.map((note) => {
+    if (note.off === null || !downAt(note.off)) return note;
+    const restrike = notes
+      .filter((n) => n.midi === note.midi && n.on > note.on)
+      .reduce((min, n) => Math.min(min, n.on), Infinity);
+    return { ...note, off: Math.max(note.off, Math.min(releaseAfter(note.off), restrike)) };
+  });
+}
+
+/**
+ * Chia tay cho một nhóm phím nhấn cùng lúc (cao độ tăng dần). Nốt xa Đô giữa thì theo điểm chia; nốt gần Đô giữa thì
+ * theo tay có nốt trước gần hơn (bắt chéo tay, giai điệu đi xuống dưới Đô giữa vẫn ở tay phải). Nhóm gọn trong một tay
+ * (≤ quãng 10, không có khoảng trống từ quãng tám trở lên) thì cả nhóm một tay; còn lại cắt ở khoảng trống lớn nhất.
+ */
+function assignHands(
+  pitches: readonly number[],
+  split: number,
+  last: { right: number | null; left: number | null },
+): number[] {
+  const fixed = (p: number): number | null => (p >= split + HAND_AMBIGUOUS ? 0 : p < split - HAND_AMBIGUOUS ? 1 : null);
+  const nearest = (p: number): number => {
+    if (last.right === null && last.left === null) return p >= split ? 0 : 1;
+    if (last.left === null) return 0;
+    if (last.right === null) return 1;
+    return Math.abs(p - last.right) <= Math.abs(p - last.left) ? 0 : 1;
+  };
+  let cut = 1;
+  for (let i = 1; i < pitches.length; i++) {
+    if (pitches[i] - pitches[i - 1] > pitches[cut] - pitches[cut - 1]) cut = i;
+  }
+  const span = pitches[pitches.length - 1] - pitches[0];
+  const widestGap = pitches.length > 1 ? pitches[cut] - pitches[cut - 1] : 0;
+  // Gọn trong một tay: không rộng quá quãng 10 và không có khoảng trống từ một quãng tám trở lên giữa hai nốt liền nhau
+  if (span <= HAND_SPAN && widestGap < OCTAVE) {
+    const hands = new Set(pitches.map(fixed).filter((h): h is number => h !== null));
+    if (hands.size <= 1) {
+      const center = (pitches[0] + pitches[pitches.length - 1]) / 2;
+      const hand = hands.size === 1 ? [...hands][0] : nearest(center);
+      return pitches.map(() => hand);
+    }
+  }
+  return pitches.map((_, i) => (i < cut ? 1 : 0));
+}
+
+/**
+ * Chế độ theo nhịp: áp pedal vang, gom các phím nhấn cách nhau ≤ {@link CHORD_WINDOW_MS} thành một hợp âm (theo lần
+ * nhấn đầu, nên hợp âm rải nhẹ không bị tách sang ô lưới kế bên), chia tay theo nốt trước của mỗi tay, làm tròn thời
+ * điểm nhấn và nhả về lưới, rồi cắt hợp âm trước khi hợp âm sau bắt đầu (đánh liền tay hơi chồng nhau vẫn ra các nốt
+ * nối tiếp).
  * @param nowMs thời điểm hiện tại, dùng cho phím còn đang giữ
+ * @param pedal các lần nhấn / nhả pedal vang (CC64)
  */
 export function quantize(
   notes: readonly PlayedNote[],
   settings: RecordSettings,
   grid: QuantizeGrid,
   nowMs: number,
+  pedal: readonly PedalEvent[] = [],
 ): Tracks {
   const step = grid === 'eighth' ? 4 : 2;
   const stepMs = unitMs(settings.tempoBpm) * step;
@@ -128,15 +210,36 @@ export function quantize(
   const tracks: Tracks = Array.from({ length: staffCount(settings) }, () => []);
   const byStaff = tracks.map(() => new Map<number, { end: number; pitches: number[] }>());
 
-  for (const note of notes) {
-    const start = snap(note.on);
-    const end = Math.max(start + step, snap(note.off ?? nowMs));
-    const groups = byStaff[staffOf(note.midi, settings)];
-    const group = groups.get(start);
-    if (group) {
-      group.end = Math.max(group.end, end);
-      group.pitches.push(note.midi);
-    } else groups.set(start, { end, pitches: [note.midi] });
+  const sustained = applySustain(notes, pedal, nowMs).sort((a, b) => a.on - b.on || a.midi - b.midi);
+  const clusters: PlayedNote[][] = [];
+  for (const note of sustained) {
+    const current = clusters[clusters.length - 1];
+    if (current && note.on - current[0].on <= CHORD_WINDOW_MS) current.push(note);
+    else clusters.push([note]);
+  }
+
+  const last = { right: null as number | null, left: null as number | null };
+  for (const cluster of clusters) {
+    const start = snap(cluster[0].on);
+    const pitches = uniqueSorted(cluster.map((n) => n.midi));
+    const hands = settings.layout === 'PIANO' ? assignHands(pitches, settings.splitMidi, last) : pitches.map(() => 0);
+    const handOf = new Map(pitches.map((p, i) => [p, hands[i]]));
+    for (const hand of [0, 1]) {
+      const mine = pitches.filter((p) => handOf.get(p) === hand);
+      if (mine.length === 0) continue;
+      const avg = mine.reduce((sum, p) => sum + p, 0) / mine.length;
+      if (hand === 0) last.right = avg;
+      else last.left = avg;
+    }
+    for (const note of cluster) {
+      const end = Math.max(start + step, snap(note.off ?? nowMs));
+      const groups = byStaff[handOf.get(note.midi) ?? 0];
+      const group = groups.get(start);
+      if (group) {
+        group.end = Math.max(group.end, end);
+        group.pitches.push(note.midi);
+      } else groups.set(start, { end, pitches: [note.midi] });
+    }
   }
 
   byStaff.forEach((groups, staff) => {

@@ -17,6 +17,7 @@ import {
 import type {
   DurationChoice,
   DurationType,
+  PedalEvent,
   PlayedNote,
   QuantizeGrid,
   RecordSettings,
@@ -61,6 +62,8 @@ export function useMidiRecorder(settings: RecordSettings) {
   const [grid, setGrid] = useState<QuantizeGrid>('sixteenth');
   const [metronome, setMetronome] = useState(true);
   const [notes, setNotes] = useState<PlayedNote[]>([]);
+  /** Các lần nhấn / nhả pedal vang (CC64) lúc đang ghi theo nhịp, cùng gốc thời gian với notes. */
+  const [pedal, setPedal] = useState<PedalEvent[]>([]);
   const [entries, setEntries] = useState<StepEntry[]>([]);
   const [stepChoice, setStepChoice] = useState<DurationChoice>({ type: 'quarter', dotted: false });
   const [held, setHeld] = useState<number[]>([]);
@@ -90,8 +93,9 @@ export function useMidiRecorder(settings: RecordSettings) {
   const tracks: Tracks = useMemo(() => {
     if (mode === 'step') return stepTracks(entries, settings);
     const lastOff = notes.reduce((max, n) => Math.max(max, n.off ?? n.on), 0);
-    return quantize(notes, settings, grid, phase === 'idle' ? lastOff : nowMs);
-  }, [mode, entries, notes, settings, grid, phase, nowMs]);
+    const lastPedal = pedal.reduce((max, e) => Math.max(max, e.at), 0);
+    return quantize(notes, settings, grid, phase === 'idle' ? Math.max(lastOff, lastPedal) : nowMs, pedal);
+  }, [mode, entries, notes, pedal, settings, grid, phase, nowMs]);
 
   const measureCount = useMemo(() => measuresFor(tracks, settings), [tracks, settings]);
 
@@ -108,6 +112,8 @@ export function useMidiRecorder(settings: RecordSettings) {
     stopTimers();
     const at = performance.now() - startPerfRef.current + offsetMsRef.current;
     setNotes((prev) => prev.map((n) => (n.off === null ? { ...n, off: Math.max(n.on, at) } : n)));
+    // Pedal còn giữ lúc dừng: coi như nhả lúc này
+    setPedal((prev) => (prev.length > 0 && prev[prev.length - 1].down ? [...prev, { at, down: false }] : prev));
     setCountIn(0);
     setPhase('idle');
   }, [stopTimers]);
@@ -161,6 +167,18 @@ export function useMidiRecorder(settings: RecordSettings) {
     });
   }, []);
 
+  /** Pedal vang (CC64, giá trị ≥ 64 là nhấn): chỉ ghi khi đang ghi theo nhịp, bỏ qua lần gửi lặp cùng trạng thái. */
+  const control = useCallback((controller: number, value: number) => {
+    if (controller !== 64) return;
+    if (live.current.mode !== 'realtime' || live.current.phase === 'idle') return;
+    const at = performance.now() - startPerfRef.current + offsetMsRef.current;
+    const down = value >= 64;
+    setPedal((prev) => {
+      const wasDown = prev.length > 0 && prev[prev.length - 1].down;
+      return wasDown === down ? prev : [...prev, { at, down }];
+    });
+  }, []);
+
   // Đàn MIDI: nối khi mở trang; cắm / rút đàn giữa chừng thì webMidiInput tự nối lại
   useEffect(() => {
     let disconnect: (() => void) | null = null;
@@ -169,6 +187,7 @@ export function useMidiRecorder(settings: RecordSettings) {
       (midi, velocity) => noteOn(midi, velocity),
       (status) => alive && setMidiStatus(status),
       (midi) => noteOff(midi),
+      control,
     ).then((stopMidi) => {
       if (alive) disconnect = stopMidi;
       else stopMidi();
@@ -177,7 +196,7 @@ export function useMidiRecorder(settings: RecordSettings) {
       alive = false;
       disconnect?.();
     };
-  }, [noteOn, noteOff]);
+  }, [noteOn, noteOff, control]);
 
   const metronomeRef = useRef(metronome);
   const stopRef = useRef(stop);
@@ -279,6 +298,7 @@ export function useMidiRecorder(settings: RecordSettings) {
     chordOpenRef.current = false;
     setLimitReached(false);
     setNotes([]);
+    setPedal([]);
     setEntries([]);
   }, [phase]);
 

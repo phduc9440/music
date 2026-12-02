@@ -4,6 +4,7 @@ import test from 'node:test';
 import { ScoreDocument } from '../../src/components/editor/core/ScoreDocument.ts';
 import { checkMeasures } from '../../src/components/editor/structure/measureCheck.ts';
 import {
+  applySustain,
   buildMusicXml,
   measuresFor,
   quantize,
@@ -184,4 +185,91 @@ test('quantize: nốt chạm rất ngắn vẫn dài ít nhất một ô lưới
   const tracks = quantize([{ midi: 62, on: 2010, off: 2020 }], TREBLE, 'eighth', 2100);
   assert.deepEqual(tracks[0], [{ start: 32, length: 4, pitches: [62] }]);
   assert.equal(measuresFor(tracks, TREBLE), 2);
+});
+
+test('quantize: hợp âm rải nhẹ vắt qua ranh giới ô lưới vẫn là một hợp âm (gom theo 50 ms)', () => {
+  // Lưới móc kép = 125 ms; ranh giới làm tròn ở 62,5 ms: 50 ms về ô 0, 80 ms về ô kế bên nếu làm tròn từng nốt
+  const tracks = quantize(
+    [
+      { midi: 60, on: 50, off: 480 },
+      { midi: 64, on: 80, off: 480 },
+      { midi: 67, on: 95, off: 480 },
+    ],
+    TREBLE,
+    'sixteenth',
+    500,
+  );
+  assert.deepEqual(tracks[0], [{ start: 0, length: 8, pitches: [60, 64, 67] }]);
+});
+
+test('quantize: giai điệu tay phải đi xuống dưới Đô giữa vẫn ở khuông trên (chia tay theo nốt trước)', () => {
+  const beat = 500; // ♩ = 120
+  const notes = [
+    { midi: 48, on: 0, off: 4 * beat - 10 }, // tay trái giữ Đô thấp
+    { midi: 64, on: 0, off: beat - 10 },
+    { midi: 62, on: beat, off: 2 * beat - 10 },
+    { midi: 60, on: 2 * beat, off: 3 * beat - 10 },
+    { midi: 59, on: 3 * beat, off: 4 * beat - 10 }, // Si dưới Đô giữa: điểm chia cố định sẽ đưa xuống tay trái
+  ];
+  const tracks = quantize(notes, PIANO, 'sixteenth', 2000);
+  assert.deepEqual(
+    tracks[0].map((c) => c.pitches[0]),
+    [64, 62, 60, 59],
+  );
+  assert.deepEqual(tracks[1], [{ start: 0, length: 32, pitches: [48] }]);
+});
+
+test('quantize: nốt xa Đô giữa luôn theo điểm chia; hợp âm rộng hơn quãng 10 chia hai tay ở khoảng trống lớn nhất', () => {
+  const tracks = quantize(
+    [43, 47, 50, 67, 72, 76].map((midi) => ({ midi, on: 0, off: 490 })),
+    PIANO,
+    'sixteenth',
+    500,
+  );
+  assert.deepEqual(tracks[0], [{ start: 0, length: 8, pitches: [67, 72, 76] }]);
+  assert.deepEqual(tracks[1], [{ start: 0, length: 8, pitches: [43, 47, 50] }]);
+});
+
+test('quantize: hợp âm gọn trong một tay (≤ quãng 10) quanh Đô giữa không bị xé đôi', () => {
+  // C4-E4-G4 có Đô giữa và nốt dưới điểm chia nếu xét từng nốt; cả hợp âm thuộc tay phải vì vừa chơi tay phải ở trên
+  const tracks = quantize(
+    [
+      { midi: 67, on: 0, off: 490 },
+      { midi: 57, on: 500, off: 990 },
+      { midi: 60, on: 500, off: 990 },
+      { midi: 64, on: 500, off: 990 },
+    ],
+    PIANO,
+    'sixteenth',
+    1000,
+  );
+  assert.deepEqual(tracks[0], [
+    { start: 0, length: 8, pitches: [67] },
+    { start: 8, length: 8, pitches: [57, 60, 64] },
+  ]);
+  assert.deepEqual(tracks[1], []);
+});
+
+test('applySustain: nhả phím lúc giữ pedal thì ngân tới lúc nhả pedal, đánh lại cùng phím thì dừng ở đó', () => {
+  const pedal = [
+    { at: 100, down: true },
+    { at: 900, down: false },
+  ];
+  const out = applySustain(
+    [
+      { midi: 60, on: 0, off: 50 }, // nhả trước khi nhấn pedal: giữ nguyên
+      { midi: 64, on: 120, off: 300 }, // nhả lúc pedal đang giữ: ngân tới 900
+      { midi: 67, on: 150, off: 200 },
+      { midi: 67, on: 600, off: 700 }, // đánh lại Sol: Sol trước dừng ở 600
+    ],
+    pedal,
+    1000,
+  );
+  assert.deepEqual(
+    out.map((n) => n.off),
+    [50, 900, 600, 900],
+  );
+  // Pedal chưa nhả: ngân tới hiện tại; quantize dùng pedal để kéo dài nốt
+  const tracks = quantize([{ midi: 72, on: 0, off: 200 }], TREBLE, 'eighth', 1000, [{ at: 100, down: true }]);
+  assert.deepEqual(tracks[0], [{ start: 0, length: 16, pitches: [72] }]);
 });
