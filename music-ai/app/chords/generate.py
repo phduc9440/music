@@ -1,6 +1,6 @@
 """Gợi ý hợp âm cho một file MusicXML: đọc giai điệu → AutoHarmonizer lấy mẫu vài phương án → chèn ``<harmony>`` → ghi file.
 
-Phương án A (điểm model cộng độ khớp giai điệu cao nhất, xem ``Option.rank``) ghi ra ``out_path``, các phương án sau ghi ra ``<tên>-2.musicxml``,
+Phương án A (hợp tai nhất theo model) ghi ra ``out_path``, các phương án sau ghi ra ``<tên>-2.musicxml``,
 ``<tên>-3.musicxml`` cạnh đó. Mỗi lần chạy ra kết quả khác (lấy mẫu); truyền ``seed`` để tái hiện đúng một lần chạy.
 """
 
@@ -17,7 +17,6 @@ import numpy as np
 
 from app.chords import ChordError
 from app.chords.autoharmonizer.harmonize import (
-    CANDIDATES,
     CREATIVITY,
     DENSITY,
     MAX_OPTIONS,
@@ -40,9 +39,6 @@ class OptionResult:
     out_path: Path
     filled: int
     score: float
-    """Log xác suất trung bình của model."""
-    fit: float = 0.0
-    """Tỉ lệ nốt giai điệu (trọng số phách) thuộc hợp âm; phương án xếp theo ``score + FIT_WEIGHT * fit``."""
 
 
 @dataclass
@@ -92,19 +88,18 @@ def generate_file(
     seed = secrets.randbits(32) if seed is None else int(seed) & 0xFFFFFFFF
     rng = np.random.default_rng(seed)
 
-    # Rút song song nhiều dãy rồi bỏ phương án trùng (cùng hợp âm ở mọi ô) hoặc không thêm được hợp âm nào; thiếu thì rút
-    # thêm. Xếp hạng theo điểm model cộng độ khớp giai điệu (Option.rank)
+    # Rút song song rồi bỏ phương án trùng (cùng hợp âm ở mọi ô) hoặc không thêm được hợp âm nào; thiếu thì rút thêm
     chosen: dict[tuple, object] = {}
     for _ in range(1 + EXTRA_ROUNDS):
-        for option in sample_options(grid, rng, style, creativity, density, count=max(options, CANDIDATES)):
+        for option in sample_options(grid, rng, style, creativity, density, count=options):
             if not placements(grid, option.tokens, locked):
                 continue
             key = signature(grid, option.tokens)
-            if key not in chosen or option.rank > chosen[key].rank:
+            if key not in chosen or option.score > chosen[key].score:
                 chosen[key] = option
         if len(chosen) >= options:
             break
-    ranked = sorted(chosen.values(), key=lambda o: -o.rank)[:options]
+    ranked = sorted(chosen.values(), key=lambda o: -o.score)[:options]
     if not ranked:
         raise ChordError("NO_CHORDS", "Không đặt được hợp âm nào cho giai điệu này")
 
@@ -115,9 +110,7 @@ def generate_file(
         filled, measures = _write(src, grid, option.tokens, locked, target)
         if index == 0:
             first_filled_measures = measures
-        results.append(
-            OptionResult(out_path=target, filled=filled, score=round(option.score, 4), fit=round(option.fit, 4))
-        )
+        results.append(OptionResult(out_path=target, filled=filled, score=round(option.score, 4)))
 
     return GenerateResult(
         key=key_name(detect_key(notes, src.fifths)),

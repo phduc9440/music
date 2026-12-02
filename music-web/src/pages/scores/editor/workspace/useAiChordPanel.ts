@@ -10,7 +10,6 @@ import type { AiChordMark } from '../../../../components/scores/chords/aiChordHi
 import { suggestionPath } from '../../../../components/scores/suggestions/suggestionUtils';
 import { suggestionApi } from '../../../../services/score/suggestionApi';
 import { useDialog } from '../../../../components/ui/dialog-context';
-import { displayName } from '../../../../components/editor/live/presence';
 import type { ScoreDocument } from '../../../../components/editor/core/ScoreDocument';
 import type { ScoreEditor } from '../../../../components/editor/core/useScoreEditor';
 import type { useLiveCollab } from '../../../../components/editor/live/useLiveCollab';
@@ -59,19 +58,7 @@ export function useAiChordPanel({
     (suggestionId: string) => navigate(suggestionPath(base, scoreId, suggestionId)),
     [navigate, base, scoreId],
   );
-  // Mỗi phiên đồng chỉnh sửa chỉ một người mở bản nháp hợp âm AI cùng lúc (người nào lưu cũng lưu luôn bản nháp còn lại)
-  const reviewer = live.state.participants.find((p) => p.reviewingDraft && p.sessionId !== live.state.selfSessionId);
-  const otherReviewer = reviewer ? displayName(reviewer) : null;
-  const aiDraft = useAiChordDraft({ doc, editor, canEdit, onFallback: openSuggestionReview, otherReviewer });
-  // Server không cho giữ bản nháp nữa (đã có thông báo lỗi): hai người mở gần như cùng lúc và mình là người sau, hoặc
-  // bản nháp đã chặn người khác quá 15 phút. Gỡ hợp âm AI để chúng không bị lưu theo phiên; gợi ý vẫn mở
-  const dropAiDraft = aiDraft.drop;
-  const revokedSeen = useRef(live.draftRevoked);
-  useEffect(() => {
-    if (live.draftRevoked === revokedSeen.current) return;
-    revokedSeen.current = live.draftRevoked;
-    dropAiDraft();
-  }, [live.draftRevoked, dropAiDraft]);
+  const aiDraft = useAiChordDraft({ doc, editor, canEdit, onFallback: openSuggestionReview });
   const startAiDraft = aiDraft.start;
   const closeCommentsRef = useRef(closeComments);
   useEffect(() => {
@@ -196,24 +183,6 @@ export function useAiChordPanel({
   };
   const shown = panelOpen && (aiDraft.draft !== null || aiDraft.loading);
 
-  /**
-   * Rời trình chỉnh sửa khi còn bản nháp hợp âm AI: hỏi, đồng ý thì gỡ hợp âm AI và đợi gửi xong cho phiên đồng chỉnh sửa
-   * (nếu không, server lưu chúng thành phiên bản mới khi người cuối rời phiên). True nếu được rời (hoặc không có bản nháp).
-   */
-  const leaveAiDraft = async () => {
-    if (!aiDraft.draft) return true;
-    const ok = await confirm({
-      title: t('chords.draft.leaveTitle'),
-      message: t('chords.draft.leaveMessage'),
-      confirmLabel: t('chords.draft.leaveConfirm'),
-      cancelLabel: t('chords.draft.leaveStay'),
-      tone: 'danger',
-    });
-    if (!ok || !(await aiDraft.discard())) return false;
-    await live.session?.waitSent(5000);
-    return true;
-  };
-
   return {
     aiDraft,
     aiFocus,
@@ -223,7 +192,6 @@ export function useAiChordPanel({
     editAiChord,
     removeAiChord,
     discardAiDraft,
-    leaveAiDraft,
     clearAllChords,
   };
 }

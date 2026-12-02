@@ -218,30 +218,13 @@
   },
   "instruments": {
     "piano": "Piano",
-    "epiano": "Piano điện",
-    "organ": "Đàn organ",
-    "accordion": "Accordion (phong cầm)",
     "strings": "Đàn dây",
-    "guitar": "Guitar / đàn gảy",
-    "harp": "Đàn hạc",
-    "zither": "Đàn tranh",
-    "bass": "Guitar bass",
     "flute": "Sáo / kèn gỗ",
-    "clarinet": "Kèn clarinet",
-    "sax": "Kèn saxophone",
-    "brass": "Kèn đồng",
-    "bells": "Chuông / glockenspiel",
-    "marimba": "Marimba / đàn gỗ",
-    "musicbox": "Hộp nhạc",
+    "organ": "Đàn organ",
+    "guitar": "Guitar / đàn gảy",
     "choir": "Giọng hát / hợp xướng",
-    "synth": "Synth pad (đệm điện tử)"
-  },
-  "instrumentFamilies": {
-    "keys": "Phím",
-    "strings": "Dây",
-    "winds": "Hơi",
-    "percussion": "Gõ",
-    "other": "Khác"
+    "brass": "Kèn đồng",
+    "bells": "Chuông / glockenspiel"
   },
   "flash": {
     "inputDuration": "Trường độ nhập: {duration}",
@@ -903,8 +886,7 @@
         "name": "Kết",
         "keywords": "outro ending kết thúc"
       }
-    },
-    "moreGroups": "Nhóm công cụ khác"
+    }
   },
   "view": {
     "state": {
@@ -1100,9 +1082,6 @@
       },
       "delete": {
         "desc": "Xóa nốt đang chọn (hợp âm còn nốt khác thì giữ lại)"
-      },
-      "play": {
-        "desc": "Phát / tạm dừng (có nốt đang chọn thì phát từ nốt đó); khi đang nhập lời hay hợp âm thì Space là sang nốt kế"
       },
       "esc": {
         "desc": "Bỏ chọn"

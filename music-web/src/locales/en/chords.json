@@ -115,12 +115,7 @@
     "pending": "You have an AI chord suggestion you have not reviewed. Click here to load the draft again.",
     "listen": "Listen",
     "listenOption": "Listen to option {option}",
-    "listenHint": "Play the score with these chords, from the selected chord (or from the start)",
-    "leaveTitle": "Leave with an unsaved AI chord draft?",
-    "leaveMessage": "The unsaved AI chords will be removed from the score and the suggestion closed. To keep them, stay and click Save to score.",
-    "leaveConfirm": "Discard and leave",
-    "leaveStay": "Stay",
-    "busy": "{name} is reviewing an AI chord draft in this session; wait until they save or discard it, then open yours"
+    "listenHint": "Play the score with these chords, from the selected chord (or from the start)"
   },
   "clear": {
     "title": "Delete all chords?",

@@ -1,8 +1,7 @@
 /**
  * Hook nạp module cho test Editor trên Node:
  * - import tương đối không đuôi ('../core/commands') → thử thêm .ts rồi /index.ts như Vite;
- * - src/i18n/core.ts dùng import.meta.glob của Vite → thay bằng bảng chuỗi do setup.mjs nạp sẵn;
- * - import.meta.env của Vite (services/client.ts...) → đối tượng rỗng.
+ * - src/i18n/core.ts dùng import.meta.glob của Vite → thay bằng bảng chuỗi do setup.mjs nạp sẵn.
  */
 import { existsSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -33,9 +32,6 @@ export async function load(url, context, nextLoad) {
   if (url.endsWith('/src/i18n/core.ts')) {
     const source = String(result.source).replace(/import\.meta\.glob<[^(]*\([^)]*\)/, 'globalThis.__I18N_MODULES__');
     return { ...result, source };
-  }
-  if (url.includes('/src/') && url.endsWith('.ts') && String(result.source).includes('import.meta.env')) {
-    return { ...result, source: String(result.source).replaceAll('import.meta.env', '({})') };
   }
   return result;
 }

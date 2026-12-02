@@ -151,16 +151,6 @@ export interface ScoreEditor {
   applyEdit: (result: EditResult) => boolean;
   save: (force?: boolean) => Promise<void>;
   /**
-   * Đồng chỉnh sửa: giữ (true) / nhả việc server tự lưu phiên khi yên 30 giây. Bản nháp hợp âm AI giữ để chỉ thành
-   * phiên bản mới khi người dùng bấm Lưu. Không có phiên thì không làm gì (khi đó vốn đã chỉ lưu khi bấm Lưu).
-   */
-  holdAutosave: (hold: boolean) => void;
-  /**
-   * Đồng chỉnh sửa: giữ khóa các ô chứa các nốt `ids` bất kể vùng chọn (rỗng = thôi giữ). Bản nháp hợp âm AI giữ các ô
-   * của mình để lúc bỏ / bị gỡ không bị người khác chặn.
-   */
-  pinNotes: (ids: readonly string[]) => void;
-  /**
    * Coi bản hiện tại như đã lưu và xóa nháp: đề xuất đã gửi xong (chế độ `suggest`), hoặc bỏ gợi ý hợp âm AI làm bản
    * nhạc trở lại đúng bản đã lưu.
    */

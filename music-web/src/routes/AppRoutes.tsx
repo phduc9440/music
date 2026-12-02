@@ -15,7 +15,6 @@ import ShowPerform from '../pages/scores/perform/ShowPerform';
 import EditorSpike from '../pages/scores/editor/EditorSpike';
 import ScoreImport from '../pages/scores/upload/ScoreImport';
 import ScoreBlank from '../pages/scores/create/ScoreBlank';
-import ScoreRecord from '../pages/scores/create/ScoreRecord';
 import SharedScores from '../pages/scores/library/SharedScores';
 import PlaylistDetail from '../pages/scores/playlists/PlaylistDetail';
 import Playlists from '../pages/scores/playlists/Playlists';
@@ -96,7 +95,6 @@ const router = createBrowserRouter(
         <Route path="/scores/upload" element={<ScoreUpload />} />
         <Route path="/scores/import" element={<ScoreImport />} />
         <Route path="/scores/blank" element={<ScoreBlank />} />
-        <Route path="/scores/record" element={<ScoreRecord />} />
         <Route path="/explore" element={<ExploreScores />} />
         <Route path="/pricing" element={<Pricing />} />
         <Route path="/billing" element={<MyPlan />} />

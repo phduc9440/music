@@ -18,7 +18,7 @@ import lombok.RequiredArgsConstructor;
  *
  * <ul>
  *   <li>SUBSCRIBE {@code /topic/scores/{id}/...}: cần xem được bản nhạc.
- *   <li>SEND {@code /app/scores/{id}/presence|leave}: cần xem được; {@code join|lock|ops|hold|save}: cần sửa được.
+ *   <li>SEND {@code /app/scores/{id}/presence|leave}: cần xem được; {@code join|lock|ops|save}: cần sửa được.
  *   <li>SUBSCRIBE {@code /user/queue/live-*}: hàng đợi riêng của người dùng, chỉ cần đã đăng nhập.
  * </ul>
  *
@@ -29,8 +29,7 @@ import lombok.RequiredArgsConstructor;
 public class LiveScoreStompRule implements StompAccessRule {
 
     private static final Pattern TOPIC = Pattern.compile("^/topic/scores/([^/]+)/(presence|locks|ops|version)$");
-    private static final Pattern APP =
-            Pattern.compile("^/app/scores/([^/]+)/(join|presence|leave|lock|ops|hold|save)$");
+    private static final Pattern APP = Pattern.compile("^/app/scores/([^/]+)/(join|presence|leave|lock|ops|save)$");
     private static final Pattern USER_QUEUE = Pattern.compile("^/user/queue/live-(join|locks|rejected|errors)$");
 
     private final LiveAccess access;

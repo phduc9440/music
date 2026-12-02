@@ -358,7 +358,7 @@ export default function ScoreImport() {
                 </ul>
               </>
             )}
-            <CreateAlternatives options={['omr', 'record', 'blank']} disabled={busy} />
+            <CreateAlternatives options={['omr', 'blank']} disabled={busy} />
           </section>
 
           <aside className="sc-upload__side">

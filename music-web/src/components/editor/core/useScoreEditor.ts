@@ -12,7 +12,6 @@ import { loadPreviewTonePref, playPreviewGroups, savePreviewTonePref } from '../
 import { t } from '../../../i18n/core';
 import type { EditorCore, Notice, ScoreEditor, UseScoreEditorOptions } from './scoreEditorTypes';
 import { useDraftGuard } from './useDraftGuard';
-import { measureRefsOf } from '../live/LiveSession';
 import { useEditorSelection } from './useEditorSelection';
 import { useEditorShortcuts } from './useEditorShortcuts';
 import { useInputModes } from './useInputModes';
@@ -59,8 +58,6 @@ export function useScoreEditor(options: UseScoreEditorOptions): ScoreEditor {
   const [notice, setNotice] = useState<Notice | null>(null);
   const [inputDuration, setInputDuration] = useState<DurationChoice>({ type: 'quarter', dots: 0 });
   const [previewTone, setPreviewToneState] = useState(loadPreviewTonePref);
-  const [autosaveHeld, holdAutosave] = useState(false);
-  const [pinnedIds, pinNotes] = useState<readonly string[]>([]);
   const selector = useEditorSelection(doc);
   const { selection, setSelection, select, clearSelection } = selector;
 
@@ -102,18 +99,6 @@ export function useScoreEditor(options: UseScoreEditorOptions): ScoreEditor {
     setVersion,
     flash,
   });
-
-  // Gửi cờ giữ tự lưu cho phiên hiện tại (cả khi phiên được tạo lại sau lúc bắt đầu giữ)
-  const liveSession = live?.session ?? null;
-  useEffect(() => {
-    liveSession?.holdAutosave(autosaveHeld);
-  }, [liveSession, autosaveHeld]);
-  // Ô của các nốt được giữ khóa; tính lại sau mỗi lần sửa (thêm / xóa ô làm đổi chỉ số ô)
-  useEffect(() => {
-    if (!liveSession) return;
-    void revision;
-    liveSession.pin(measureRefsOf(doc, pinnedIds));
-  }, [liveSession, pinnedIds, doc, revision]);
 
   const setPreviewTone = useCallback((enabled: boolean) => {
     setPreviewToneState(enabled);
@@ -221,7 +206,6 @@ export function useScoreEditor(options: UseScoreEditorOptions): ScoreEditor {
     live,
     liveRef,
     dirty: flags.dirty,
-    autosaveHeld,
     historyRef,
     allowLeaveRef,
     setSelection,
@@ -265,7 +249,5 @@ export function useScoreEditor(options: UseScoreEditorOptions): ScoreEditor {
     undo,
     redo,
     applyEdit,
-    holdAutosave,
-    pinNotes,
   };
 }

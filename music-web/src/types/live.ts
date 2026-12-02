@@ -14,8 +14,6 @@ export interface LiveParticipant {
   colorIndex: number;
   editing: boolean;
   selection: LiveSelection | null;
-  /** Đang mở bản nháp hợp âm AI; mỗi phiên chỉ một người được mở cùng lúc. */
-  reviewingDraft?: boolean;
   /** Ảnh đại diện (máy chủ chưa gửi thì giao diện dùng chữ cái đầu trên nền màu của người đó). */
   avatarUrl?: string | null;
 }

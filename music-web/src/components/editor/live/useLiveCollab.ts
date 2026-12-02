@@ -3,7 +3,7 @@ import { toast } from 'react-toastify';
 import { errorCodeMessage, t } from '../../../i18n/core';
 import type { LiveSelection, LiveStatus } from '../../../types';
 import type { ScoreDocument } from '../core/ScoreDocument';
-import { LiveSession, revokesAiDraft, type LiveState } from './LiveSession';
+import { LiveSession, type LiveState } from './LiveSession';
 
 /** Cầu nối từ phiên đồng bộ sang editor; editor gắn vào khi mount. */
 export interface LiveBindings {
@@ -24,11 +24,6 @@ export interface LiveCollab {
   resume: () => void;
   /** Editor gắn (hoặc gỡ bằng null) nơi nhận thay đổi từ người khác. */
   bind: (bindings: LiveBindings | null) => void;
-  /**
-   * Tăng mỗi lần server không cho giữ bản nháp hợp âm AI nữa: người khác vừa mở trước, hoặc đã chặn người khác quá 15
-   * phút (0 = chưa lần nào). Editor gỡ bản nháp, gợi ý vẫn mở.
-   */
-  draftRevoked: number;
 }
 
 const IDLE: LiveState = {
@@ -56,7 +51,6 @@ export function useLiveCollab({ scoreId, doc, enabled, getSelection }: Options):
   const [state, setState] = useState<LiveState>(IDLE);
   const [session, setSession] = useState<LiveSession | null>(null);
   const [suspended, setSuspended] = useState(false);
-  const [draftRevoked, setDraftRevoked] = useState(0);
   const bindings = useRef<LiveBindings | null>(null);
   const bind = useCallback((next: LiveBindings | null) => {
     bindings.current = next;
@@ -77,7 +71,6 @@ export function useLiveCollab({ scoreId, doc, enabled, getSelection }: Options):
         toast.error(errorCodeMessage(error.code, error.message) ?? error.message, { toastId: `live-${error.code}` });
         // Chủ vừa đổi quyền của mình (C-05): tải lại để nhận quyền mới (thành chỉ xem, hoặc vào lại phiên)
         if (error.code === LIVE_ACCESS_CHANGED) window.setTimeout(() => window.location.reload(), 1500);
-        if (revokesAiDraft(error.code)) setDraftRevoked((n) => n + 1);
       },
       getSelection: () => selectionRef.current(),
     });
@@ -98,7 +91,7 @@ export function useLiveCollab({ scoreId, doc, enabled, getSelection }: Options):
   const othersEditing = state.participants.some((p) => p.editing && p.sessionId !== state.selfSessionId);
 
   return useMemo(
-    () => ({ active: session !== null, state, session, othersEditing, suspend, resume, bind, draftRevoked }),
-    [session, state, othersEditing, suspend, resume, bind, draftRevoked],
+    () => ({ active: session !== null, state, session, othersEditing, suspend, resume, bind }),
+    [session, state, othersEditing, suspend, resume, bind],
   );
 }

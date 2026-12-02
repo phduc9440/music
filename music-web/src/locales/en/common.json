@@ -52,8 +52,7 @@
     "planTitle": "{plan} plan: see limits and renew",
     "clickSound": "Click sounds",
     "soundStateOn": "On",
-    "soundStateOff": "Off",
-    "soundFabHint": "drag up or down to move it"
+    "soundStateOff": "Off"
   },
   "theme": {
     "label": "Theme: {name}",
