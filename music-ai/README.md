@@ -148,7 +148,7 @@ Mọi biến đều có giá trị mặc định. [`.env.example`](.env.example)
 | POST | `/convert/normalize` | `{inPath, outPath, tempoBpm?}`: chuẩn hóa MusicXML nhập từ file hoặc do MuseScore sinh từ MIDI. Trả metadata như trên |
 | POST | `/convert/prepare` | `{inPath, outPath, transpose, tempoPercent, hands, title, composer, showTitle, stripHarmony}`: chuẩn bị MusicXML trước khi MuseScore xuất file |
 | POST | `/analysis/diff` | `{basePath, targetPath}`: so sánh hai MusicXML theo ô nhịp. Trả `{measures: [{base, target, status, errors}], summary}` |
-| POST | `/chords/generate` | `{inPath, outPath, style, creativity, density, options, seed, replaceExisting}`: ghi tới `options` (1–3) phương án, A ra `outPath`, B, C ra `<outPath>-2/-3.musicxml`. Trả `{key, steps, filled, skipped, keptExisting, seed, options: [{outPath, filled, score}]}` |
+| POST | `/chords/generate` | `{inPath, outPath, style, creativity, density, options, seed, replaceExisting}`: ghi tới `options` (1–3) phương án, A ra `outPath`, B, C ra `<outPath>-2/-3.musicxml`. Trả `{key, steps, filled, skipped, keptExisting, seed, options: [{outPath, filled, score, fit}]}` |
 
 Quy tắc chung:
 
@@ -334,7 +334,10 @@ so với xác suất do model Keras gốc tính (sai khác < 1e-5).
    giọng (số dấu thăng), đúng như đầu vào lúc tác giả train.
 2. Chạy model tự hồi quy: mỗi bước nhìn 32 bước giai điệu hai bên và 32 hợp âm vừa chọn, ra xác suất 1450 hợp âm.
 3. **Lấy mẫu** thay vì luôn chọn hợp âm xác suất cao nhất như mã gốc, nên mỗi lần chạy ra cách đệm khác (truyền `seed` để
-   tái hiện). Chạy song song 3 dãy, bỏ trùng, xếp theo log xác suất trung bình của model: phương án A hợp tai nhất.
+   tái hiện). Rút song song 8 dãy, bỏ trùng, xếp theo log xác suất trung bình của model cộng tỉ lệ nốt giai điệu nằm trong
+   hợp âm (trọng số theo độ mạnh phách, `melody_fit`, `FIT_WEIGHT` = 1) rồi lấy 3 phương án đầu. Chỉ xếp theo model thì
+   phương án A trùng hợp âm in trên bản gốc kém cả baseline theo luật (mục Đánh giá); cộng độ khớp giai điệu thì phương án
+   A đúng nốt gốc 53,5% (từ 49,1%), nốt giai điệu thuộc hợp âm 75,4% (từ 71,8%, bản in 75,2%).
 4. Chèn `<harmony>` thẳng vào XML gốc ở mỗi chỗ đổi hợp âm, giữ nguyên mọi phần khác.
 
 Điều khiển (đều là cách chỉnh xác suất của model, kiểu `gamma_sampling` của tác giả: tổng xác suất x của một nhóm hợp âm →
