@@ -190,7 +190,7 @@ class PaymentServiceImplTest {
                 .plan(pro)
                 .status(PaymentStatus.PAID)
                 .build();
-        when(orders.findOtherPaidOfMemberBetween(eq("m"), any(), any(), any())).thenReturn(List.of(earlier));
+        when(orders.findOtherPaidOfMember(eq("m"), any(), any(), any())).thenReturn(List.of(earlier));
 
         assertEquals(IpnResult.OK, service.handleIpn(PaymentProviderType.VNPAY, Map.of(), "9.9.9.9"));
 
@@ -484,7 +484,7 @@ class PaymentServiceImplTest {
     }
 
     @Test
-    void buyingDifferentPlanSupersedesOldPendingOrder() {
+    void buyingDifferentPlanLeavesOldPendingOrderForReconcileJob() {
         loginAsBuyer();
         Plan team = Plan.builder()
                 .id("t")
@@ -501,7 +501,7 @@ class PaymentServiceImplTest {
 
         var result = service.createOrder(new CreatePaymentOrderRequest("TEAM", BillingPeriod.MONTH, null), "1.1.1.1");
 
-        assertEquals(PaymentStatus.EXPIRED, order.getStatus());
+        assertEquals(PaymentStatus.PENDING, order.getStatus());
         assertEquals("TEAM", result.getPlanCode());
     }
 

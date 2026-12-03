@@ -170,8 +170,8 @@ public class AdminPaymentServiceImpl implements AdminPaymentService {
     }
 
     /**
-     * Các đơn trong trang cần xem lại (P-04): đã trả, và cùng người có đơn khác đã trả cách không quá 30 phút. Một câu
-     * truy vấn cho cả trang: lấy đơn đã trả của các người mua trong khoảng bao quanh các đơn của trang rồi so trong bộ nhớ.
+     * Các đơn trong trang cần xem lại (P-04): xem {@link PaymentOrder#paidCloseTo}. Một câu truy vấn cho cả trang: lấy đơn
+     * đã trả của các người mua trong khoảng bao quanh các đơn của trang rồi so trong bộ nhớ.
      */
     private java.util.Set<String> needsReviewIds(List<PaymentOrder> page) {
         List<PaymentOrder> paid = page.stream()
@@ -181,31 +181,24 @@ public class AdminPaymentServiceImpl implements AdminPaymentService {
         if (paid.isEmpty()) {
             return java.util.Set.of();
         }
-        java.time.Duration window = PaymentServiceImpl.REVIEW_WINDOW;
-        LocalDateTime from = paid.stream()
-                .map(PaymentOrder::getPaidAt)
+        LocalDateTime paidFrom = paid.stream()
+                .map(PaymentOrder::reviewPaidFrom)
                 .min(LocalDateTime::compareTo)
-                .orElseThrow()
-                .minus(window);
-        LocalDateTime to = paid.stream()
-                .map(PaymentOrder::getPaidAt)
+                .orElseThrow();
+        LocalDateTime expiresTo = paid.stream()
+                .map(PaymentOrder::reviewExpiresTo)
                 .max(LocalDateTime::compareTo)
-                .orElseThrow()
-                .plus(window);
+                .orElseThrow();
         java.util.Set<String> memberIds =
                 paid.stream().map(o -> o.getMember().getId()).collect(java.util.stream.Collectors.toSet());
         java.util.Map<String, List<PaymentOrder>> byMember =
-                orderRepository.findPaidOfMembersBetween(memberIds, from, to).stream()
+                orderRepository.findPaidOfMembers(memberIds, paidFrom, expiresTo).stream()
                         .collect(java.util.stream.Collectors.groupingBy(
                                 o -> o.getMember().getId()));
         java.util.Set<String> flagged = new java.util.HashSet<>();
         for (PaymentOrder o : paid) {
             for (PaymentOrder other : byMember.getOrDefault(o.getMember().getId(), List.of())) {
-                if (!other.getId().equals(o.getId())
-                        && java.time.Duration.between(other.getPaidAt(), o.getPaidAt())
-                                        .abs()
-                                        .compareTo(window)
-                                <= 0) {
+                if (!other.getId().equals(o.getId()) && o.paidCloseTo(other)) {
                     flagged.add(o.getId());
                     break;
                 }

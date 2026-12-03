@@ -30,7 +30,7 @@ public class PaymentOrderResponse {
     /** Chỉ có ở admin. */
     String memberEmail;
     /**
-     * Chỉ có ở admin (P-04): đơn đã trả mà cùng người còn đơn khác đã trả cách không quá 30 phút, có thể trả nhầm hai
+     * Chỉ có ở admin (P-04): đơn đã trả mà cùng người còn đơn khác đã trả sát đó, có thể trả nhầm hai
      * lần. Tính lúc đọc, không lưu.
      */
     Boolean needsReview;

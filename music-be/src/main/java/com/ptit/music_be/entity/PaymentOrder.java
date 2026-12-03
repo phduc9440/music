@@ -28,6 +28,9 @@ public class PaymentOrder {
     /** Mỗi lần lấy link thanh toán (tạo đơn, mua lại, thanh toán tiếp) đơn có hạn mới chừng này phút. */
     public static final int LINK_TTL_MINUTES = 15;
 
+    /** Hai đơn đã trả của cùng người cách nhau không quá chừng này phút thì cần xem lại (P-04). */
+    public static final int REVIEW_MINUTES = 30;
+
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     String id;
@@ -89,5 +92,23 @@ public class PaymentOrder {
      */
     public LocalDateTime linkCreatedAt() {
         return expiresAt.minusMinutes(LINK_TTL_MINUTES);
+    }
+
+    /** Đơn khác phải được trả từ lúc này trở đi mới bị coi là sát đơn này. */
+    public LocalDateTime reviewPaidFrom() {
+        return linkCreatedAt().minusMinutes(REVIEW_MINUTES);
+    }
+
+    /** Đơn khác phải có hạn tới lúc này mới bị coi là sát đơn này (link của nó lấy không muộn hơn 30 phút sau khi đơn này trả). */
+    public LocalDateTime reviewExpiresTo() {
+        return paidAt.plusMinutes(REVIEW_MINUTES + LINK_TTL_MINUTES);
+    }
+
+    /**
+     * Hai đơn đã trả có thể là trả nhầm hai lần (P-04): link của đơn này được lấy khi đơn kia chưa xác nhận, hoặc trong 30
+     * phút sau đó, và ngược lại. Không chỉ so giờ trả, vì một đơn có thể được xác nhận muộn nhiều giờ.
+     */
+    public boolean paidCloseTo(PaymentOrder other) {
+        return !other.paidAt.isBefore(reviewPaidFrom()) && !other.expiresAt.isAfter(reviewExpiresTo());
     }
 }

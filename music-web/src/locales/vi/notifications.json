@@ -25,7 +25,7 @@
   "PLAN_EXPIRING": "Gói {plan} của bạn sẽ hết hạn sau {days} ngày (ngày {date}). Hãy mua lại để không bị gián đoạn",
   "PLAN_REVOKED": "Gói {plan} của bạn đã bị thu hồi",
   "PLAN_BANNED": "Bạn bị cấm dùng gói {plan} đến ngày {date} (vẫn dùng được Free hoặc mua gói khác)",
-  "PAYMENT_NEEDS_REVIEW": "Đơn {orderCode} của {email} được trả trong vòng 30 phút sau một đơn khác, cần xem có phải trả nhầm không",
+  "PAYMENT_NEEDS_REVIEW": "Đơn {orderCode} của {email} được trả sát một đơn khác, cần xem có phải trả nhầm không",
   "PLAN_BAN_LIFTED": "Bạn đã được gỡ lệnh cấm gói",
   "TEAM_INVITED": "{name} mời bạn vào nhóm {team} với vai trò {role}",
   "TEAM_MEMBER_JOINED": "{name} đã tham gia nhóm {team}",

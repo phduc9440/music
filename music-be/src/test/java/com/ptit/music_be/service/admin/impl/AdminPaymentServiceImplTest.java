@@ -51,6 +51,7 @@ class AdminPaymentServiceImplTest {
                 .provider(PaymentProviderType.VNPAY)
                 .status(status)
                 .paidAt(paidAt)
+                .expiresAt((paidAt == null ? LocalDateTime.now() : paidAt).plusMinutes(10))
                 .build();
     }
 
@@ -111,13 +112,35 @@ class AdminPaymentServiceImplTest {
         later.setId("o3");
         when(orders.search(any(), any(), org.mockito.ArgumentMatchers.anyBoolean(), any()))
                 .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(later, second, first)));
-        when(orders.findPaidOfMembersBetween(any(), any(), any())).thenReturn(List.of(first, second, later));
+        when(orders.findPaidOfMembers(any(), any(), any())).thenReturn(List.of(first, second, later));
 
         var page = service.orders(null, null, false, 0, 20).getContent();
 
         assertEquals(
                 List.of(false, true, true),
                 page.stream().map(r -> r.getNeedsReview()).toList());
+    }
+
+    /** Đơn xác nhận muộn 3 giờ vẫn bị gắn cờ nếu đơn kia được mua trong lúc nó còn chờ. */
+    @Test
+    void ordersFlagsOrderConfirmedHoursAfterANewerOne() {
+        LocalDateTime now = LocalDateTime.now();
+        PaymentOrder late = order(PaymentStatus.PAID, 99000, now);
+        late.setId("late");
+        late.setExpiresAt(now.minusHours(3));
+        PaymentOrder newer = order(PaymentStatus.PAID, 99000, now.minusHours(1));
+        newer.setId("newer");
+        PaymentOrder after = order(PaymentStatus.PAID, 99000, now.plusHours(2));
+        after.setId("after");
+        when(orders.search(any(), any(), org.mockito.ArgumentMatchers.anyBoolean(), any()))
+                .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(after, newer, late)));
+        when(orders.findPaidOfMembers(any(), any(), any())).thenReturn(List.of(late, newer, after));
+
+        assertEquals(
+                List.of(false, true, true),
+                service.orders(null, null, false, 0, 20).getContent().stream()
+                        .map(r -> r.getNeedsReview())
+                        .toList());
     }
 
     @Test
