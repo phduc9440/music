@@ -85,6 +85,7 @@
     "EARLY": "Early",
     "LATE": "Late",
     "WRONG_PITCH": "Wrong pitch",
+    "WRONG_OCTAVE": "Wrong octave",
     "MISSED": "Missed"
   },
   "score": {

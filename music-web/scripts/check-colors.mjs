@@ -19,7 +19,8 @@ const update = process.argv.includes('--update');
 const EXTENSIONS = ['.css', '.ts', '.tsx'];
 const TOKENS_FILE = ['src', 'styles', 'tokens.css'].join('/');
 // #rgb, #rrggbb, #rrggbbaa (có ký tự không phải chữ/số phía sau để tránh khớp nhầm id, màu trong chuỗi URL...)
-const COLOR = /#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![0-9a-zA-Z_-])|\b(?:rgba?|hsla?)\(/g;
+// rgba(${...}): màu ghép từ giá trị token đọc lúc chạy (canvas), không phải mã màu viết cứng
+const COLOR = /#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![0-9a-zA-Z_-])|\b(?:rgba?|hsla?)\((?!\$\{)/g;
 
 function walk(dir, out = []) {
   for (const name of readdirSync(dir)) {

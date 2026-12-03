@@ -6,6 +6,7 @@ import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -91,7 +92,10 @@ public class ChordSuggestionServiceImpl implements ChordSuggestionService {
     }
 
     @Override
-    @Transactional
+    // READ_COMMITTED: các câu đọc trước khi khóa thành viên không được chốt snapshot, nếu không yêu cầu vừa chờ khóa
+    // xong
+    // vẫn đếm số lượt cũ và cùng vượt hạn mức tháng (BUG-021)
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public AiTaskResponse request(String scoreId, ChordSuggestionRequest request) {
         Score score = scoreRepository
                 .findById(scoreId == null ? "" : scoreId)
@@ -180,7 +184,7 @@ public class ChordSuggestionServiceImpl implements ChordSuggestionService {
             return score.getMeasureCount();
         }
         try {
-            int count = MusicXmlInspector.inspect(scoreEditService
+            int count = MusicXmlInspector.inspectStored(scoreEditService
                             .getVersionContentForSystem(score.getId(), baseVersion)
                             .bytes())
                     .measureCount();

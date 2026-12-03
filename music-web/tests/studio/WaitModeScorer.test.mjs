@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { isWrongOctave } from '../../src/components/player/engine/octave.ts';
 import { WaitModeScorer } from '../../src/components/player/engine/WaitModeScorer.ts';
 
 const expected = (noteId, midi, measure = 1, hand = 'RIGHT') => ({
@@ -70,4 +71,29 @@ test('manual finish adds no missed notes and prevents further input', () => {
 
   assert.deepEqual(scorer.finish(9000), []);
   assert.throws(() => scorer.play({ midi: 60, playedMs: 9001 }), /already finished/);
+});
+
+test('pressing an already matched key of the step again is ignored, other wrong keys still count', () => {
+  const scorer = new WaitModeScorer(
+    [step(0, [expected('c', 60), expected('e', 64)]), step(1, [expected('d', 62)])],
+    1000,
+  );
+
+  assert.equal(scorer.play({ midi: 60, playedMs: 0 })[0].result, 'PERFECT');
+  assert.deepEqual(scorer.play({ midi: 60, playedMs: 50 }), []);
+  assert.equal(scorer.play({ midi: 61, playedMs: 80 })[0].result, 'WRONG_PITCH');
+  const last = scorer.play({ midi: 64, playedMs: 100 })[0];
+  assert.deepEqual([last.result, last.seq], ['PERFECT', 2]);
+  // sang bước sau, phím của bước trước lại là nốt sai
+  assert.equal(scorer.play({ midi: 60, playedMs: 200 })[0].result, 'WRONG_PITCH');
+});
+
+test('right note name in the wrong octave is told apart from other wrong pitches', () => {
+  const scorer = new WaitModeScorer([step(0, [expected('c4', 60)])], 1000);
+
+  const octave = scorer.play({ midi: 72, playedMs: 0 })[0];
+  assert.deepEqual([octave.result, octave.expectedMidi, octave.playedMidi], ['WRONG_PITCH', 60, 72]);
+  assert.equal(isWrongOctave(octave), true);
+  assert.equal(isWrongOctave(scorer.play({ midi: 61, playedMs: 10 })[0]), false);
+  assert.equal(isWrongOctave(scorer.play({ midi: 60, playedMs: 20 })[0]), false);
 });

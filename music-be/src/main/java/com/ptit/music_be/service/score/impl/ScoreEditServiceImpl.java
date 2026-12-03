@@ -22,6 +22,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.w3c.dom.Document;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -167,10 +168,14 @@ public class ScoreEditServiceImpl implements ScoreEditService {
                 scoreFileRepository.findByScoreIdAndFileTypeOrderByPageNumberAsc(scoreId, FileType.MUSICXML));
         int currentVersion = currentVersionOf(score, xmlFiles);
 
-        MusicXmlSummary summary = MusicXmlInspector.inspect(body);
+        // Khôi phục lấy lại file trong kho: bản nhập từ ngoài và bản OMR có DOCTYPE công khai (BUG-002). Nội dung
+        // client
+        // gửi lên vẫn cấm DOCTYPE
+        Document document =
+                restoredFrom != null ? MusicXmlInspector.parseStored(body) : MusicXmlInspector.parseSecure(body);
+        MusicXmlSummary summary = MusicXmlInspector.summarize(document);
         // Nội dung nhạc sai (bậc H, quãng 99, trường độ âm, loại nốt lạ) không được lưu thành phiên bản (T48)
-        if (!MeasureContentValidator.isValidScore(
-                MusicXmlInspector.parseSecure(body).getDocumentElement())) {
+        if (!MeasureContentValidator.isValidScore(document.getDocumentElement())) {
             throw new AppException(ScoreErrorCode.MUSICXML_INVALID);
         }
 

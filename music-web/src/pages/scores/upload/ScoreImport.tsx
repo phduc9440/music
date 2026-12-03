@@ -8,8 +8,10 @@ import { importApi, playlistApi, showApi, tagApi, teamApi } from '../../../servi
 import type { Playlist, Show, Tag, Team } from '../../../types';
 import {
   formatSize,
+  getErrorCode,
   getExtension,
   getUploadErrorMessage,
+  IMPORT_MAX_XML_BYTES,
   MAX_COMPOSER,
   MAX_TITLE,
   titleFromFileName,
@@ -28,10 +30,18 @@ const IMPORT_EXTENSIONS = ['musicxml', 'xml', 'mxl', 'mid', 'midi'];
 const validateImportFile = (file: File): string => {
   if (!IMPORT_EXTENSIONS.includes(getExtension(file.name))) return t('upload.import.unsupported');
   if (file.size === 0) return t('upload.import.empty');
-  if (file.size > UPLOAD_MAX_FILE_BYTES)
-    return t('upload.import.tooLarge', { max: UPLOAD_MAX_FILE_BYTES / 1024 / 1024 });
+  // .mxl là file nén, .mid không phải XML: chỉ chặn theo trần tải lên, BE kiểm dung lượng sau khi giải nén
+  const isXml = ['musicxml', 'xml'].includes(getExtension(file.name));
+  const max = isXml ? IMPORT_MAX_XML_BYTES : UPLOAD_MAX_FILE_BYTES;
+  if (file.size > max) return t('upload.import.tooLarge', { max: max / 1024 / 1024 });
   return '';
 };
+
+/** Lỗi 2005 ở trang này là MusicXML quá lớn (thường gặp với .mxl, chỉ biết sau khi BE giải nén), trừ file MIDI. */
+const importErrorMessage = (err: unknown, file: File): string =>
+  getErrorCode(err) === 2005 && !['mid', 'midi'].includes(getExtension(file.name))
+    ? t('upload.import.xmlTooLarge', { max: IMPORT_MAX_XML_BYTES / 1024 / 1024 })
+    : getUploadErrorMessage(err);
 
 const MAX_TAGS = 10; // khớp BE (mã lỗi 2302)
 const MAX_FILES = 20;
@@ -182,7 +192,7 @@ export default function ScoreImport() {
         patchItem(it.id, { status: 'done', progress: 100, scoreId: res.data.result.scoreId });
       } catch (err) {
         reportPlanLimit(err); // vượt dung lượng gói thì mở hộp "Nâng cấp"; dòng vẫn ghi lỗi để thử lại sau
-        patchItem(it.id, { status: 'failed', error: getUploadErrorMessage(err) });
+        patchItem(it.id, { status: 'failed', error: importErrorMessage(err, it.file) });
       }
     });
 

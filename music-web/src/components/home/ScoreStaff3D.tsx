@@ -168,8 +168,8 @@ function makeGlyph(kind: Glyph) {
   const g = canvas.getContext('2d')!;
   const cx = GLYPH_W / 2;
   const cy = GLYPH_H / 2;
-  g.fillStyle = '#fff';
-  g.strokeStyle = '#fff';
+  g.fillStyle = 'white';
+  g.strokeStyle = 'white';
 
   // đầu nốt: hình bầu dục nghiêng; nốt trắng/tròn rỗng ruột
   const hollow = kind >= 2;

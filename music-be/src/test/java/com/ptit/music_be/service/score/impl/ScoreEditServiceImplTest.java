@@ -568,6 +568,23 @@ class ScoreEditServiceImplTest {
     }
 
     @Test
+    void restoreAcceptsStoredFileWithPublicDoctypeButClientSaveDoesNot() throws Exception {
+        byte[] xml = new String(VALID_XML, StandardCharsets.UTF_8)
+                .replace(
+                        "<score-partwise>",
+                        "<!DOCTYPE score-partwise PUBLIC \"-//Recordare//DTD MusicXML 4.0 Partwise//EN\""
+                                + " \"http://www.musicxml.org/dtds/partwise.dtd\"><score-partwise>")
+                .getBytes(StandardCharsets.UTF_8);
+        score.setCurrentVersion(5);
+        givenXmlVersions(5);
+        writeVersionFile(1, xml);
+
+        AppException error = catchError(() -> service.saveMusicXml(SCORE_ID, xml, XML_TYPE, "\"v5\"", false));
+        assertThat(error.getErrorCode()).isEqualTo(ScoreErrorCode.MUSICXML_INVALID);
+        assertThat(service.restoreVersion(SCORE_ID, 1, "\"v5\"").getVersion()).isEqualTo(6);
+    }
+
+    @Test
     void restoreWithStaleIfMatchIsConflict() throws Exception {
         score.setCurrentVersion(5);
         givenXmlVersions(5);

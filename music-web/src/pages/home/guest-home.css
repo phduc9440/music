@@ -308,12 +308,12 @@
   height: 100%;
   touch-action: pan-y; /* vuốt dọc trên điện thoại vẫn cuộn trang */
   -webkit-mask-image:
-    linear-gradient(to right, transparent, #000 7%, #000 93%, transparent),
-    linear-gradient(to bottom, transparent, #000 14%, #000 86%, transparent);
+    linear-gradient(to right, transparent, black 7%, black 93%, transparent),
+    linear-gradient(to bottom, transparent, black 14%, black 86%, transparent);
   -webkit-mask-composite: source-in;
   mask-image:
-    linear-gradient(to right, transparent, #000 7%, #000 93%, transparent),
-    linear-gradient(to bottom, transparent, #000 14%, #000 86%, transparent);
+    linear-gradient(to right, transparent, black 7%, black 93%, transparent),
+    linear-gradient(to bottom, transparent, black 14%, black 86%, transparent);
   mask-composite: intersect;
 }
 .gh-constellation canvas {

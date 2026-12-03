@@ -135,6 +135,8 @@ export const getScorePath = (id: string, status: ProcessingStatus): string => {
 
 // ---- Validate upload (khớp server: mục 2.1 trong doc, mã lỗi 2003–2011, 2202) ----
 export const UPLOAD_MAX_FILE_BYTES = 50 * 1024 * 1024;
+/** MusicXML nhập vào (với .mxl là sau khi giải nén): khớp giới hạn lưu của Editor ở BE (app.editor.max-musicxml-bytes). */
+export const IMPORT_MAX_XML_BYTES = 5 * 1024 * 1024;
 export const UPLOAD_MAX_TOTAL_BYTES = 200 * 1024 * 1024;
 export const UPLOAD_MAX_IMAGES = 20;
 export const UPLOAD_MAX_PDF_PAGES = 20;

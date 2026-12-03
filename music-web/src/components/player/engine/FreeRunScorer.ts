@@ -1,3 +1,5 @@
+import { isOctaveApart } from './octave.ts';
+
 /**
  * Cửa sổ chấm mặc định: lệch ≤ 60 ms là hoàn hảo, ≤ 150 ms là sớm / trễ, quá nữa mà chưa chơi thì bỏ lỡ. Rộng hơn mức
  * 40 / 100 cũ vì nốt rơi chỉ vẽ lại mỗi 40 ms và đàn chạm có độ trễ: bấm đúng phím hơi sớm trước đây bị ghi "sai nốt"
@@ -127,7 +129,10 @@ export class FreeRunScorer {
 
     // playedMs là lúc nhấn thật; callback chạy trễ thì bộ đếm giờ có thể đã đi qua mốc đó, không lùi giờ lại
     const events = this.advanceTo(Math.max(playedMs, this.currentTimeMs ?? playedMs));
-    const matchIndex = this.closestExpectedNote(playedMidi, note.hand ?? null, playedMs, true);
+    const matchIndex = this.closestExpectedNote(playedMs, (expected) => {
+      const hand = note.hand ?? null;
+      return expected.midi === playedMidi && (hand === null || expected.hand === null || expected.hand === hand);
+    });
     if (matchIndex >= 0) {
       const expected = this.pending[matchIndex];
       this.consumed.add(expected.order);
@@ -152,14 +157,16 @@ export class FreeRunScorer {
     }
 
     // Gắn nốt sai vào nốt chuẩn gần nhất để báo cáo theo ô nhịp đếm được (ST-01); nốt đó vẫn chờ người chơi đánh đúng
-    const nearbyIndex = this.closestExpectedNote(playedMidi, null, playedMs, false);
+    // Ưu tiên nốt cùng tên khác quãng tám: ghi vào expectedMidi để báo "sai quãng tám" (BUG-007)
+    const octaveIndex = this.closestExpectedNote(playedMs, (expected) => isOctaveApart(expected.midi, playedMidi));
+    const nearbyIndex = octaveIndex >= 0 ? octaveIndex : this.closestExpectedNote(playedMs, () => true);
     const nearby = nearbyIndex < 0 ? null : this.pending[nearbyIndex];
     events.push(
       this.createEvent({
         noteId: nearby?.noteId ?? null,
         measure: nearby?.measure ?? null,
         hand: nearby?.hand ?? note.hand ?? null,
-        expectedMidi: null,
+        expectedMidi: octaveIndex >= 0 ? this.pending[octaveIndex].midi : null,
         playedMidi,
         expectedMs: null,
         playedMs,
@@ -241,12 +248,8 @@ export class FreeRunScorer {
     };
   }
 
-  private closestExpectedNote(
-    midi: number,
-    hand: StudioHand | null,
-    playedMs: number,
-    requireMatchingPitch: boolean,
-  ): number {
+  /** Nốt chưa đánh gần `playedMs` nhất còn trong khoảng cho phép và thỏa `accepts`; -1 nếu không có. */
+  private closestExpectedNote(playedMs: number, accepts: (expected: ScheduledNote) => boolean): number {
     const earliest = playedMs - this.maxLateWindowMs;
     const latest = playedMs + this.toleranceWindowMs;
     let low = this.pendingStart;
@@ -264,8 +267,7 @@ export class FreeRunScorer {
       if (
         this.consumed.has(expected.order) ||
         playedMs > expected.expectedMs + expected.lateWindowMs ||
-        (requireMatchingPitch &&
-          (expected.midi !== midi || (hand !== null && expected.hand !== null && expected.hand !== hand)))
+        !accepts(expected)
       ) {
         continue;
       }

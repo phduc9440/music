@@ -14,6 +14,7 @@ import java.util.zip.ZipOutputStream;
 
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -96,7 +97,10 @@ public class ExportServiceImpl implements ExportService {
     EntitlementService entitlementService;
 
     @Override
-    @Transactional
+    // READ_COMMITTED: các câu đọc trước khi khóa thành viên không được chốt snapshot, nếu không yêu cầu vừa chờ khóa
+    // xong
+    // vẫn đếm số lượt cũ và cùng vượt hạn mức tháng (BUG-022)
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ExportResponse requestExport(String scoreId, ExportRequest request) {
         Score score =
                 scoreRepository.findById(scoreId).orElseThrow(() -> new AppException(ScoreErrorCode.SCORE_NOT_EXISTED));
@@ -193,7 +197,7 @@ public class ExportServiceImpl implements ExportService {
     }
 
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ExportResponse requestMidiConversion(String scoreId) {
         Score score =
                 scoreRepository.findById(scoreId).orElseThrow(() -> new AppException(ScoreErrorCode.SCORE_NOT_EXISTED));

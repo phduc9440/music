@@ -135,7 +135,7 @@ export default function AmbientNotes({ density = 1, ambient = true }: { density?
     let colors: string[] = [];
     const readColors = () => {
       const cs = getComputedStyle(host);
-      colors = [1, 2, 3, 4].map((i) => cs.getPropertyValue(`--ui-fx-${i}`).trim() || '#888');
+      colors = [1, 2, 3, 4].map((i) => cs.getPropertyValue(`--ui-fx-${i}`).trim() || 'gray');
     };
     readColors();
 

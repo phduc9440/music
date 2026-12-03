@@ -1,4 +1,5 @@
 import type { PracticeNoteEvent, PlayedPracticeNote } from './FreeRunScorer';
+import { isOctaveApart } from './octave.ts';
 import type { StudioWaitStep } from './studioSchedule';
 
 export class WaitModeScorer {
@@ -61,13 +62,19 @@ export class WaitModeScorer {
       (candidate) => candidate.midi === note.midi && !this.matchedNoteIds.has(candidate.noteId),
     );
     if (!expected) {
+      // Bấm lại phím đã khớp của bước này (đánh rải hợp âm, phím dội) không phải nốt sai (BUG-006)
+      if (currentStep.notes.some((candidate) => candidate.midi === note.midi)) return [];
+      // Đúng tên nốt nhưng sai quãng tám: ghi nốt cần đánh vào expectedMidi để báo riêng (BUG-007)
+      const octave = currentStep.notes.find(
+        (candidate) => !this.matchedNoteIds.has(candidate.noteId) && isOctaveApart(candidate.midi, note.midi),
+      );
       return [
         this.createEvent({
           noteId: null,
           // ô nhịp của bước đang chờ, để báo cáo theo ô đếm được nốt sai (ST-01)
           measure: currentStep.notes[0].measure,
           hand: null,
-          expectedMidi: null,
+          expectedMidi: octave?.midi ?? null,
           playedMidi: note.midi,
           expectedMs: null,
           playedMs: null,
