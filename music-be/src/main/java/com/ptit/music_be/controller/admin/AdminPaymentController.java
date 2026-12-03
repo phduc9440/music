@@ -46,7 +46,7 @@ public class AdminPaymentController {
     @GetMapping("/orders")
     @Operation(
             summary = "Danh sách đơn, mới nhất trước, lọc theo trạng thái, loại đơn (NEW/RENEW) và cần xem lại"
-                    + " (needsReview: trả hai đơn cách nhau ≤ 30 phút)",
+                    + " (needsReview: trả hai đơn sát nhau, có thể trả nhầm)",
             security = @SecurityRequirement(name = "bearerAuth"))
     public ApiResponse<PageResponse<PaymentOrderResponse>> orders(
             @RequestParam(required = false) PaymentStatus status,

@@ -298,6 +298,55 @@ class PaymentConcurrencyFlowTest {
     }
 
     /**
+     * Khách trả đơn A nhưng kết quả chưa về, rồi mua và trả gói khác (B). A không bị đóng; job hỏi cổng, thấy đã trả thì
+     * PAID. Xác nhận cách nhau hơn 30 phút vẫn phải gắn cờ cần xem lại cho cả hai.
+     */
+    @Test
+    void paidOrderIsStillReconciledAfterBuyingAnotherPlan() throws Exception {
+        PaymentOrder a = pendingOrder(LocalDateTime.now().plusMinutes(10));
+        String codeB = asBuyer(() -> payments.createOrder(
+                        new CreatePaymentOrderRequest("STUDENT", BillingPeriod.MONTH, null), "1.1.1.1"))
+                .getOrderCode();
+        assertEquals(2, ordersWith(PaymentStatus.PENDING).size(), "mua gói khác không được đóng đơn A");
+        PaymentOrder b = orderRepository.findByOrderCode(codeB).orElseThrow();
+        assertEquals(IpnResult.OK, payments.handleIpn(PaymentProviderType.VNPAY, paid(b, "TXN-E-B"), "203.0.113.1"));
+
+        // Lùi giờ: A hết hạn 3 giờ trước, B đã trả 2 giờ trước
+        LocalDateTime now = LocalDateTime.now();
+        a.setExpiresAt(now.minusHours(3));
+        orderRepository.save(a);
+        PaymentOrder paidB = orderRepository.findByOrderCode(codeB).orElseThrow();
+        paidB.setPaidAt(now.minusHours(2));
+        paidB.setExpiresAt(now.minusHours(2).plusMinutes(10));
+        orderRepository.save(paidB);
+        doAnswer(i -> {
+                    PaymentOrder asked = i.getArgument(0);
+                    return asked.getOrderCode().equals(a.getOrderCode())
+                            ? Optional.of(new PaymentCallback(true, a.getOrderCode(), PRO_MONTH, "TXN-E-A", true))
+                            : Optional.empty();
+                })
+                .when(vnpay)
+                .queryTransaction(any());
+        payments.expirePending();
+
+        assertOnePaidPeriod(a, 1);
+        SecurityContextHolder.getContext()
+                .setAuthentication(new TestingAuthenticationToken("admin@music.com", "x", "ROLE_SUPER_ADMIN"));
+        var flagged = adminPayments.orders(null, null, true, 0, 100).getContent().stream()
+                .filter(o -> buyer.getEmail().equals(o.getMemberEmail()))
+                .toList();
+        assertEquals(2, flagged.size());
+        assertTrue(flagged.stream().allMatch(o -> Boolean.TRUE.equals(o.getNeedsReview())));
+        assertEquals(
+                1,
+                jdbc.queryForObject(
+                        "SELECT COUNT(DISTINCT params) FROM notifications WHERE type = 'PAYMENT_NEEDS_REVIEW'"
+                                + " AND params LIKE ?",
+                        Integer.class,
+                        "%" + a.getOrderCode() + "%"));
+    }
+
+    /**
      * Ca 6: 100 IPN sai chữ ký hoặc sai số tiền đến cùng lúc → đơn vẫn PENDING, không bật gói, và đủ 100 dòng nhật ký
      * (P-05) kèm IP gửi.
      */

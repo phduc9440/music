@@ -52,9 +52,6 @@ import lombok.extern.slf4j.Slf4j;
 @Service
 public class PaymentServiceImpl implements PaymentService {
 
-    /** Hai đơn đã trả của cùng người cách nhau không quá khoảng này thì cần xem lại (P-04). */
-    public static final java.time.Duration REVIEW_WINDOW = java.time.Duration.ofMinutes(30);
-
     /** Cổng không trả lời thì hỏi lại ở các lần chạy sau, tới khi đơn quá hạn chừng này mới đóng EXPIRED. */
     static final java.time.Duration QUERY_RETRY_WINDOW = java.time.Duration.ofHours(24);
 
@@ -134,7 +131,7 @@ public class PaymentServiceImpl implements PaymentService {
         }
         requirePurchaseNeeded(plan, member.getId());
 
-        PaymentOrder order = reuseOrSupersedePending(member, plan, request.getPeriod(), type);
+        PaymentOrder order = reusePending(member, plan, amount, request.getPeriod(), type);
         if (order == null) {
             order = orderRepository.save(PaymentOrder.builder()
                     .orderCode("MU"
@@ -185,30 +182,22 @@ public class PaymentServiceImpl implements PaymentService {
     }
 
     /**
-     * Người dùng bấm mua lại khi còn đơn PENDING còn hạn: dùng lại đơn cùng gói/chu kỳ/cổng (không tạo dòng thứ hai,
-     * gia hạn thêm 15 phút); các đơn PENDING khác của họ coi như bỏ dở và chuyển EXPIRED (nếu cổng báo đã trả thì IPN
-     * muộn vẫn bật gói). Trả null nếu không có đơn để dùng lại.
+     * Người dùng bấm mua lại khi còn đơn PENDING còn hạn: dùng lại đơn cùng gói/chu kỳ/giá/cổng (không tạo dòng thứ hai,
+     * gia hạn thêm 15 phút). Trả null nếu không có. Các đơn PENDING khác để nguyên cho job đối soát đóng: khách có thể đã
+     * trả mà kết quả chưa về, đóng ở đây thì không ai hỏi cổng về đơn đó nữa.
      */
-    private PaymentOrder reuseOrSupersedePending(
-            Member member, Plan plan, BillingPeriod period, PaymentProviderType type) {
+    private PaymentOrder reusePending(
+            Member member, Plan plan, long amount, BillingPeriod period, PaymentProviderType type) {
         LocalDateTime now = LocalDateTime.now();
-        PaymentOrder reuse = null;
-        for (PaymentOrder o : orderRepository.findByMemberEmailOrderByCreatedAtDesc(member.getEmail())) {
-            // Đơn quá hạn để job đối soát đóng: có thể khách đã trả mà chưa hỏi được cổng
-            if (o.getStatus() != PaymentStatus.PENDING || !o.getExpiresAt().isAfter(now)) {
-                continue;
-            }
-            boolean same = o.getPlan().getId().equals(plan.getId())
-                    && o.getAmount() == (period == BillingPeriod.MONTH ? plan.getPriceMonth() : plan.getPriceYear())
-                    && o.getPeriod() == period
-                    && o.getProvider() == type;
-            if (same && reuse == null) {
-                reuse = o;
-            } else {
-                o.setStatus(PaymentStatus.EXPIRED);
-                orderRepository.save(o);
-            }
-        }
+        PaymentOrder reuse = orderRepository.findByMemberEmailOrderByCreatedAtDesc(member.getEmail()).stream()
+                .filter(o -> o.getStatus() == PaymentStatus.PENDING
+                        && o.getExpiresAt().isAfter(now)
+                        && o.getPlan().getId().equals(plan.getId())
+                        && o.getAmount() == amount
+                        && o.getPeriod() == period
+                        && o.getProvider() == type)
+                .findFirst()
+                .orElse(null);
         if (reuse != null) {
             reuse.setExpiresAt(now.plusMinutes(PaymentOrder.LINK_TTL_MINUTES));
             orderRepository.save(reuse);
@@ -374,15 +363,10 @@ public class PaymentServiceImpl implements PaymentService {
             // Thông báo gửi sau commit (P-06): lỗi thông báo không rollback việc PAID
             eventPublisher.publishEvent(new PlanActivatedByPaymentEvent(
                     order.getMember().getId(), order.getPlan().getName(), order.getOrderCode()));
-            // P-04: vẫn PAID và bật gói (tiền đã về), nhưng nếu người này vừa trả một đơn khác sát giờ thì báo admin
-            // xem
-            LocalDateTime paidAt = order.getPaidAt();
+            // P-04: vẫn PAID và bật gói (tiền đã về), nhưng nếu người này còn trả một đơn khác sát đó thì báo admin
             if (!orderRepository
-                    .findOtherPaidOfMemberBetween(
-                            order.getMember().getId(),
-                            order.getId(),
-                            paidAt.minus(REVIEW_WINDOW),
-                            paidAt.plus(REVIEW_WINDOW))
+                    .findOtherPaidOfMember(
+                            order.getMember().getId(), order.getId(), order.reviewPaidFrom(), order.reviewExpiresTo())
                     .isEmpty()) {
                 log.warn("Đơn {} được trả sát một đơn khác của cùng người, cần xem lại", order.getOrderCode());
                 eventPublisher.publishEvent(new PaymentNeedsReviewEvent(
