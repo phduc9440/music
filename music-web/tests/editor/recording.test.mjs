@@ -73,12 +73,21 @@ test('splitDuration: nốt nghịch phách tách theo phách; dấu lặng 4/4 k
   );
 });
 
-test('stepTracks: chia tay theo Đô giữa, bước có cả hai tay ra hai khuông cùng lúc', () => {
+/** Bước có nốt: chia khuông theo Đô giữa như bộ xử lý phím. */
+const step = (pitches, length) => ({
+  length,
+  staves: [pitches.filter((p) => p >= 60), pitches.filter((p) => p < 60)].map((p) =>
+    p.length ? { pitches: p } : 'rest',
+  ),
+});
+
+test('stepTracks: bước có cả hai tay ra hai khuông cùng lúc; hold kéo dài nốt trước', () => {
   const tracks = stepTracks(
     [
-      { pitches: [60, 64, 48], length: Q },
-      { pitches: [], length: Q },
-      { pitches: [67], length: Q * 2 },
+      step([60, 64, 48], Q),
+      { length: Q, staves: ['rest', 'hold'] },
+      { length: Q * 2, staves: [{ pitches: [67] }, 'rest'] },
+      { length: Q, staves: ['rest', 'hold'] }, // sau dấu lặng thì không có gì để kéo dài
     ],
     PIANO,
   );
@@ -86,19 +95,11 @@ test('stepTracks: chia tay theo Đô giữa, bước có cả hai tay ra hai khu
     { start: 0, length: Q, pitches: [60, 64] },
     { start: Q * 2, length: Q * 2, pitches: [67] },
   ]);
-  assert.deepEqual(tracks[1], [{ start: 0, length: Q, pitches: [48] }]);
+  assert.deepEqual(tracks[1], [{ start: 0, length: Q * 2, pitches: [48] }]);
 });
 
 test('buildMusicXml: editor đọc được, ô nào cũng đủ phách, dấu lặng lấp chỗ trống', () => {
-  const tracks = stepTracks(
-    [
-      { pitches: [60, 64, 67], length: Q },
-      { pitches: [], length: Q },
-      { pitches: [62], length: Q * 2 },
-      { pitches: [43], length: Q * 4 },
-    ],
-    PIANO,
-  );
+  const tracks = stepTracks([step([60, 64, 67], Q), step([], Q), step([62], Q * 2), step([43], Q * 4)], PIANO);
   const doc = parse(tracks);
   assert.deepEqual(summary(doc, 0, 1), ['C4:quarter', 'rest:quarter', 'D4:half']);
   assert.deepEqual(summary(doc, 0, 2), ['rest:measure']);
@@ -202,52 +203,80 @@ test('quantize: hợp âm rải nhẹ vắt qua ranh giới ô lưới vẫn là
   assert.deepEqual(tracks[0], [{ start: 0, length: 24, pitches: [60, 64, 67] }]);
 });
 
-test('quantize: giai điệu tay phải đi xuống dưới Đô giữa vẫn ở khuông trên (chia tay theo nốt trước)', () => {
+test('quantize: chia tay cố định ở Đô giữa: Si3 luôn khuông Fa, Đô4 luôn khuông Sol, hợp âm vắt qua thì tách', () => {
   const beat = 500; // ♩ = 120
-  const notes = [
-    { midi: 48, on: 0, off: 4 * beat - 10 }, // tay trái giữ Đô thấp
-    { midi: 64, on: 0, off: beat - 10 },
-    { midi: 62, on: beat, off: 2 * beat - 10 },
-    { midi: 60, on: 2 * beat, off: 3 * beat - 10 },
-    { midi: 59, on: 3 * beat, off: 4 * beat - 10 }, // Si dưới Đô giữa: điểm chia cố định sẽ đưa xuống tay trái
-  ];
-  const tracks = quantize(notes, PIANO, 'sixteenth', 2000);
+  const notes = [64, 62, 60, 59].map((midi, i) => ({ midi, on: i * beat, off: (i + 1) * beat - 10 }));
+  for (const midi of [55, 59, 62]) notes.push({ midi, on: 4 * beat, off: 5 * beat - 10 });
+  const tracks = quantize(notes, PIANO, 'sixteenth', 2500);
   assert.deepEqual(
-    tracks[0].map((c) => c.pitches[0]),
-    [64, 62, 60, 59],
+    tracks.map((t) => t.map((c) => [c.start, c.pitches])),
+    [
+      [
+        [0, [64]],
+        [24, [62]],
+        [48, [60]],
+        [96, [62]],
+      ],
+      [
+        [72, [59]],
+        [96, [55, 59]],
+      ],
+    ],
   );
-  assert.deepEqual(tracks[1], [{ start: 0, length: 96, pitches: [48] }]);
 });
 
-test('quantize: nốt xa Đô giữa luôn theo điểm chia; hợp âm rộng hơn quãng 10 chia hai tay ở khoảng trống lớn nhất', () => {
-  const tracks = quantize(
-    [43, 47, 50, 67, 72, 76].map((midi) => ({ midi, on: 0, off: 490 })),
-    PIANO,
-    'sixteenth',
-    500,
-  );
-  assert.deepEqual(tracks[0], [{ start: 0, length: 24, pitches: [67, 72, 76] }]);
-  assert.deepEqual(tracks[1], [{ start: 0, length: 24, pitches: [43, 47, 50] }]);
-});
-
-test('quantize: hợp âm gọn trong một tay (≤ quãng 10) quanh Đô giữa không bị xé đôi', () => {
-  // C4-E4-G4 có Đô giữa và nốt dưới điểm chia nếu xét từng nốt; cả hợp âm thuộc tay phải vì vừa chơi tay phải ở trên
+test('quantize: nhả phím sớm không sinh dấu lặng vụn, nhưng khoảng nghỉ từ một phách vẫn là dấu lặng', () => {
+  const beat = 500;
   const tracks = quantize(
     [
-      { midi: 67, on: 0, off: 490 },
-      { midi: 57, on: 500, off: 990 },
-      { midi: 60, on: 500, off: 990 },
-      { midi: 64, on: 500, off: 990 },
+      { midi: 72, on: 0, off: 0.7 * beat }, // giữ 70%: nối tới nốt kế
+      { midi: 74, on: beat, off: 1.75 * beat }, // kế tiếp là dấu lặng đen: chỉ kéo tới hết phách của nó
+      { midi: 76, on: 3 * beat, off: 3.45 * beat }, // ngắt: móc đơn thật
+      { midi: 77, on: 4 * beat, off: 4.8 * beat }, // nốt cuối
     ],
-    PIANO,
+    TREBLE,
     'sixteenth',
-    1000,
+    5 * beat,
   );
-  assert.deepEqual(tracks[0], [
-    { start: 0, length: 24, pitches: [67] },
-    { start: 24, length: 24, pitches: [57, 60, 64] },
-  ]);
-  assert.deepEqual(tracks[1], []);
+  assert.deepEqual(
+    tracks[0].map((c) => [c.start, c.length]),
+    [
+      [0, 24],
+      [24, 24],
+      [72, 12],
+      [96, 24],
+    ],
+  );
+});
+
+test('buildMusicXml: ô lấy đà viết implicit từ phách có nốt đầu; không có nốt lấy đà thì bỏ ô đếm vào', () => {
+  const settings = { ...PIANO, pickup: true };
+  const main = [
+    { start: 72, length: 24, pitches: [67] },
+    { start: 96, length: 96, pitches: [72] },
+  ];
+  const xml = buildMusicXml([main, []], settings, META);
+  assert.match(xml, /<measure number="0" implicit="yes"><attributes>/);
+  const doc = ScoreDocument.parse(xml);
+  assert.deepEqual(summary(doc, 0), ['G4:quarter']);
+  assert.deepEqual(summary(doc, 1), ['C5:whole']);
+  assert.deepEqual(checkMeasures(doc), []);
+  const without = buildMusicXml([main.slice(1), []], settings, META);
+  assert.doesNotMatch(without, /implicit/);
+  assert.equal((without.match(/<measure /g) ?? []).length, 1);
+  // Bè 2 trong ô lấy đà cũng lùi đúng độ dài ô ngắn
+  const two = buildMusicXml([[...main, { start: 72, length: 24, pitches: [60], voice: 2 }], []], settings, META);
+  assert.deepEqual(checkMeasures(ScoreDocument.parse(two)), []);
+});
+
+test('buildMusicXml: chỉ dựng mấy ô cuối khi đang ghi, nội dung như bản đầy đủ', () => {
+  const track = Array.from({ length: 10 }, (_, i) => ({ start: i * 96, length: 96, pitches: [60 + i] }));
+  const tail = buildMusicXml([track, []], PIANO, META, 1, 3);
+  assert.deepEqual(
+    [...tail.matchAll(/<measure number="(\d+)"/g)].map((m) => m[1]),
+    ['8', '9', '10'],
+  );
+  assert.deepEqual(summary(ScoreDocument.parse(tail), 2), ['A4:whole']);
 });
 
 test('applySustain: nhả phím lúc giữ pedal thì ngân tới lúc nhả pedal, đánh lại cùng phím thì dừng ở đó', () => {

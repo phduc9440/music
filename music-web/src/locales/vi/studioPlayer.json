@@ -39,7 +39,9 @@
       "ready": "Đã nhận đàn: {devices}. Bấm thử vài phím để nghe.",
       "none": "Chưa thấy đàn MIDI. Cắm đàn qua cáp USB (hoặc bộ chuyển MIDI) rồi bấm thử một phím.",
       "unsupported": "Trình duyệt này chưa hỗ trợ đàn MIDI (Web MIDI). Dùng Chrome hoặc Edge, hoặc chọn cách nhập khác.",
-      "denied": "Trình duyệt đã chặn quyền dùng thiết bị MIDI. Cho phép trong phần cài đặt trang rồi tải lại."
+      "denied": "Trình duyệt đã chặn quyền dùng thiết bị MIDI. Cho phép trong phần cài đặt trang rồi tải lại.",
+      "device": "Nghe đàn",
+      "allDevices": "Mọi đàn đang cắm"
     }
   },
   "session": {

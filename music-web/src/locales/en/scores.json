@@ -305,7 +305,8 @@
     "createdAt": "Created",
     "cancelled": "You cancelled this digitizing. You can run it again on the uploaded files.",
     "aiMenu": "AI",
-    "moreMenu": "More actions"
+    "moreMenu": "More actions",
+    "requantize": "Re-round the keyboard recording"
   },
   "edit": {
     "tagsFailed": "Couldn't load the genres",

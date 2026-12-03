@@ -560,10 +560,6 @@
       "PIANO": "Piano (2 staves)",
       "TREBLE": "One treble staff"
     },
-    "layoutHints": {
-      "PIANO": "Middle C and above go to the treble staff, lower notes to the bass staff.",
-      "TREBLE": "Every note is written on one staff, good for melodies."
-    },
     "timingLocked": "You already recorded in time: clear it to change the tempo or time signature.",
     "input": "Keyboard and recording mode",
     "midi": {
@@ -581,7 +577,7 @@
       },
       "step": {
         "name": "Note by note",
-        "hint": "Pick a duration, then press keys; keys pressed together become a chord."
+        "hint": "Pick a duration, then press keys with one or both hands; a key you keep holding is extended while the other hand plays on."
       }
     },
     "modeLocked": "Clear the recording to switch mode.",
@@ -613,7 +609,9 @@
       "limit": "Reached {max} bars, cannot record more.",
       "measures": "Recorded {count} bars.",
       "stepHint": "Pick a duration, then press a key to enter a note.",
-      "realtimeHint": "Press Start recording, listen to the one-bar count-in, then play."
+      "realtimeHint": "Press Start recording, listen to the one-bar count-in, then play.",
+      "waitTap": "Tap the first beat to begin.",
+      "tapHint": "Press Start recording, then play while tapping each beat."
     },
     "preview": "Score preview",
     "clear": "Clear all",
@@ -627,6 +625,64 @@
       "confirm": "Discard and leave",
       "stay": "Stay"
     },
-    "shortcutHint": "Shortcuts as in MuseScore: 2–7 pick the duration, period toggles the dot, 0 adds a rest, Backspace removes the last step. Hold Shift while pressing a key to add it to the chord you just entered."
+    "shortcutHint": "Shortcuts as in MuseScore: 2–7 pick the duration, period toggles the dot, Ctrl+3 eighth triplet (from the start of a beat), + ties, 0 adds a rest, Backspace removes the last step. Hold Shift while pressing a key to add it to the chord you just entered.",
+    "computerKeys": {
+      "label": "Play with the computer keyboard",
+      "hintRealtime": "A–K is C{octave} up to the next C, W E T Y U are the black keys; C–M and 1–5 are one octave lower. Z / X shift the octave.",
+      "hintStep": "A–K is C{octave} up to the next C, W E T Y U are the black keys. Z / X shift the octave; number keys still pick the duration."
+    },
+    "pulse": {
+      "label": "Pulse",
+      "click": "Follow the click",
+      "tap": "Tap the beat",
+      "tapButton": "Tap beat",
+      "tapHint": "No click to follow: tap each beat with Space, the left pedal or the Tap beat button. Your first tap is beat 1; the tempo is taken from your taps."
+    },
+    "pickup": "Start with a pickup bar",
+    "ignored": "{count} notes played during the count-in were not recorded. Turn on \"Start with a pickup bar\" to include them.",
+    "ignoredContinue": "{count} notes played before the recorded bars were not included.",
+    "latency": {
+      "current": "Speaker delay compensation: {ms} ms.",
+      "calibrate": "Calibrate",
+      "reset": "Reset to 0",
+      "running": "Press any key exactly on each click ({click}/{total})…",
+      "done": "Measured and saved: {ms} ms.",
+      "failed": "Too few taps, or not steady with the click. Try again."
+    },
+    "triplet": "Triplet",
+    "tie": "Tie",
+    "listen": {
+      "play": "Listen",
+      "stop": "Stop",
+      "loading": "Loading piano sound…"
+    },
+    "raw": {
+      "open": "Open raw recording",
+      "download": "Download raw recording",
+      "replay": "Replay into the recorder (dev)",
+      "invalid": "This file is not a raw recording (.json) or a readable MIDI file.",
+      "openFailed": "Could not open what was played for this score.",
+      "replaceTitle": "Replace the recording?",
+      "replaceMessage": "The unsaved recording will be replaced by the file's content.",
+      "replaceConfirm": "Choose a file"
+    },
+    "trebleHint": "Every note is written on one staff, good for melodies.",
+    "split": {
+      "label": "Split hands at",
+      "middle": "{note} (middle C)",
+      "hint": "{note} and above go to the treble staff, lower notes to the bass staff."
+    },
+    "separate": {
+      "label": "Enter into",
+      "both": "Both hands together",
+      "upper": "Upper staff",
+      "lower": "Lower staff",
+      "cursor": "bar {measure}, beat {beat}",
+      "hint": "Each staff has its own cursor: every key goes to the selected staff, even from the other side of the split. Good for passages where the hands have different rhythms."
+    },
+    "keyGuess": {
+      "text": "This recording sounds like {key} ({accidentals}).",
+      "apply": "Change key signature"
+    }
   }
 }

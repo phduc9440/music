@@ -148,7 +148,23 @@ export default function ScoreHero({ score, onVisibilityChanged }: Props) {
         ]
       : []),
   ];
+  // Bản nhạc ghi từ đàn có lưu kèm phần đã đánh: mở lại trang ghi để làm tròn theo lưới khác (lưu thành bản nhạc mới)
+  const canRequantize =
+    !inAdmin &&
+    score.canEdit &&
+    score.sourceType === 'MANUAL' &&
+    score.files.some((f) => f.fileType === 'ORIGINAL_MIDI');
   const moreItems: HeroMenuItem[] = [
+    ...(canRequantize
+      ? [
+          {
+            key: 'requantize',
+            label: t('scores.hero.requantize'),
+            icon: <Icon name="music" size={16} />,
+            onClick: () => navigate(`/scores/record?from=${score.id}`),
+          },
+        ]
+      : []),
     ...(!inAdmin
       ? [
           {

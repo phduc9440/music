@@ -51,11 +51,81 @@
   accent-color: var(--sc-accent);
 }
 
+.sc-record .midi-device-picker {
+  max-width: 22rem;
+  margin-top: 0.75rem;
+}
+.sc-record__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 1.25rem;
+  margin-bottom: 1rem;
+}
+.sc-record__tools .sc-record__hint {
+  margin: 0;
+}
+.sc-record__latency {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  flex-basis: 100%;
+  font-size: 0.9rem;
+  color: var(--sc-muted);
+  font-variant-numeric: tabular-nums;
+}
+.sc-record__tap {
+  min-height: 44px;
+  touch-action: manipulation;
+}
+.sc-record__listen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem 1rem;
+}
+/* Gợi ý khóa nhạc: bên trái hàng Nghe lại */
+.sc-record__key-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-right: auto;
+  font-size: 0.9rem;
+}
+.sc-record__split {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+.sc-record__split .sc-input {
+  width: auto;
+  min-width: 8rem;
+}
+.sc-record__listen .sc-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.sc-record__raw {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-right: auto;
+}
+
 /* Dải phím: phím trắng chia đều độ rộng, phím đen nằm giữa hai phím trắng */
 .sc-record-keys {
   display: flex;
-  height: 64px;
-  margin: 1rem 0;
+  height: 88px;
+  margin: 1rem 0 0.5rem;
+  touch-action: none; /* vuốt trên phím là đánh đàn, không cuộn trang */
+  user-select: none;
+  cursor: pointer;
   border: 1px solid var(--sc-line);
   border-radius: 6px;
   overflow: hidden;
@@ -70,7 +140,7 @@
 .sc-record-key:last-child {
   border-right: 0;
 }
-.sc-record-key.is-c4 {
+.sc-record-key.is-mark {
   box-shadow: inset 0 -4px 0 var(--sc-accent-soft);
 }
 .sc-record-key--black {
@@ -217,7 +287,7 @@
     margin-left: 0;
   }
   .sc-record-keys {
-    height: 48px;
+    height: 72px;
   }
 }
 

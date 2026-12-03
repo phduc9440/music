@@ -39,7 +39,9 @@
       "ready": "Keyboard found: {devices}. Press a few keys to test.",
       "none": "No MIDI keyboard yet. Plug it in over USB (or a MIDI adapter) and press a key.",
       "unsupported": "This browser does not support MIDI keyboards (Web MIDI). Use Chrome or Edge, or choose another input.",
-      "denied": "The browser blocked access to MIDI devices. Allow it in the site settings and reload."
+      "denied": "The browser blocked access to MIDI devices. Allow it in the site settings and reload.",
+      "device": "Listen to",
+      "allDevices": "Every connected keyboard"
     }
   },
   "session": {

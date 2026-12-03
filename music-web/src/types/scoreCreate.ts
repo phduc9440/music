@@ -22,6 +22,8 @@ export interface RecordedScoreRequest {
   title: string;
   composer?: string;
   musicXml: string;
+  /** File .mid (base64) của phần đã đánh chưa làm tròn, lưu kèm thành ORIGINAL_MIDI; chỉ có khi ghi theo nhịp. */
+  rawMidi?: string;
 }
 
 export interface BlankScoreResult {
