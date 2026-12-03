@@ -222,8 +222,8 @@ public class AuthServiceImpl implements AuthService {
                     .setAudience(Arrays.asList(googleClientId, googleIosClientId, googleAndroidClientId))
                     .build();
 
-            GoogleIdToken idTokenObj = verifier.verify(request.getIdToken());
-            if (idTokenObj == null) {
+            GoogleIdToken idTokenObj = parseGoogleToken(request.getIdToken());
+            if (!verifier.verify(idTokenObj)) {
                 throw new AppException(AccountErrorCode.UNAUTHENTICATED);
             }
 
@@ -279,6 +279,20 @@ public class AuthServiceImpl implements AuthService {
             log.error("Google token verification failed", e);
             throw new AppException(AccountErrorCode.UNAUTHENTICATED);
         }
+    }
+
+    /** Chuỗi không phải JWT, hoặc thiếu hạn dùng (thư viện Google sẽ ném NullPointerException), là token sai: 401. */
+    private static GoogleIdToken parseGoogleToken(String idToken) {
+        try {
+            GoogleIdToken parsed = GoogleIdToken.parse(new GsonFactory(), idToken);
+            if (parsed.getPayload().getExpirationTimeSeconds() != null
+                    && parsed.getPayload().getIssuedAtTimeSeconds() != null) {
+                return parsed;
+            }
+        } catch (IllegalArgumentException | IOException e) {
+            log.warn("Token Google sai định dạng: {}", e.getMessage());
+        }
+        throw new AppException(AccountErrorCode.UNAUTHENTICATED);
     }
 
     private String generateToken(Member user, long durationHours, String type) {

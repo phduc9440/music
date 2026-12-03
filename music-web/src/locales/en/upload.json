@@ -603,6 +603,7 @@
     "dotted": "Dotted",
     "rest": "Add a rest",
     "undoStep": "Remove last step",
+    "moveStaff": "Move to other staff",
     "status": {
       "countIn": "Count-in: beat {beat}",
       "recording": "Recording bar {measure}",

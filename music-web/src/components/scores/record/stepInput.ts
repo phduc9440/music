@@ -113,6 +113,46 @@ export function joinLanes(lanes: readonly StepEntry[][]): StepEntry[] {
   }));
 }
 
+/** Chỉ số bước chứa hợp âm cuối của khuông; -1 nếu khuông chưa có nốt. */
+const lastChordIndex = (entries: readonly StepEntry[], staff: number): number =>
+  entries.reduce((last, e, i) => (typeof e.staves[staff] === 'object' ? i : last), -1);
+
+/**
+ * Chuyển hợp âm cuối của khuông `from` sang khuông `to`, giữ nguyên phách và độ dài. Khuông kia có nốt ở cùng phách thì
+ * thành một hợp âm; đang ngân nốt cũ thì nốt cũ dừng ở đó; có nốt mới trước khi hợp âm này hết thì hợp âm này dừng ở nốt mới.
+ */
+function moveLastChord(entries: readonly StepEntry[], from: number, to: number): StepEntry[] {
+  const first = lastChordIndex(entries, from);
+  let holding = true;
+  return entries.map((e, i) => {
+    const moved = e.staves[from];
+    if (i < first || moved === 'rest') return e;
+    const there = e.staves[to];
+    if (i > first && typeof there === 'object') holding = false;
+    let next: StepStaff = there;
+    if (typeof moved === 'object') {
+      next = { pitches: [...new Set([...(typeof there === 'object' ? there.pitches : []), ...moved.pitches])] };
+    } else if (holding) next = 'hold';
+    return { ...e, staves: e.staves.map((s, staff) => (staff === from ? 'rest' : staff === to ? next : s)) };
+  });
+}
+
+/** Chuyển được nốt vừa ghi sang khuông `to`: nốt đó đang ở khuông kia. */
+export function canMoveToStaff(book: StepBook, to: number): boolean {
+  const from = 1 - to;
+  const lane = currentLane(book);
+  if (book.separate) return book.active === from && lastChordIndex(lane, 0) >= 0;
+  const last = lane[lane.length - 1];
+  return last?.staves[from] !== undefined && last.staves[from] !== 'rest' && last.staves[to] !== undefined;
+}
+
+/** Chuyển nốt vừa ghi sang khuông `to` (0 = trên), như Ctrl+Shift+↑ / ↓ của MuseScore; không chuyển được thì giữ nguyên. */
+export function moveToStaff(book: StepBook, to: number): StepBook {
+  if (!canMoveToStaff(book, to)) return book;
+  if (!book.separate) return { ...book, lanes: [moveLastChord(book.lanes[0], 1 - to, to)] };
+  return { ...book, lanes: splitLanes(moveLastChord(joinLanes(book.lanes), 1 - to, to), 2) };
+}
+
 export class StepInput {
   /** Phím đang giữ → bên của nó. */
   private readonly held = new Map<number, number>();

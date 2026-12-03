@@ -38,6 +38,7 @@ export const PAGE_META_ROUTES: PageMetaRoute[] = [
   { pattern: '/scores/:id/edit', key: 'scoreEdit', glyph: 'edit' },
   { pattern: '/scores/:id/play', key: 'scorePlay', glyph: 'play' },
   { pattern: '/s/:scoreId', key: 'publicScore', glyph: 'note' },
+  { pattern: '/s/:id/play', key: 'scorePlay', glyph: 'play' },
   { pattern: '/explore', key: 'explore', glyph: 'explore' },
   { pattern: '/composers', key: 'composers', glyph: 'explore' },
   { pattern: '/composers/:slug', key: 'composer', glyph: 'explore' },

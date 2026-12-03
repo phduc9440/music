@@ -191,6 +191,33 @@ class PrepareRequest(BaseModel):
         return self
 
 
+class MidiToMusicXmlRequest(BaseModel):
+    """Body của ``POST /convert/midi-to-musicxml``: chuyển MIDI người dùng nhập thành MusicXML."""
+
+    midiPath: str
+    outPath: str
+    tempoBpm: Optional[int] = Field(default=None, ge=20, le=400)
+    """Tempo ghi vào ô nhịp 1; bỏ trống thì giữ tempo trong MIDI, không có thì 100."""
+
+    @field_validator("midiPath")
+    @classmethod
+    def _midi_must_exist(cls, value: str) -> str:
+        resolve_existing_file(value)
+        _score_dir(value)
+        return value.strip().replace("\\", "/")
+
+    @field_validator("outPath")
+    @classmethod
+    def _out_must_be_musicxml(cls, value: str) -> str:
+        return _safe_output_path(value, ".musicxml")
+
+    @model_validator(mode="after")
+    def _same_score(self) -> "MidiToMusicXmlRequest":
+        if _score_dir(self.midiPath) != _score_dir(self.outPath):
+            raise ValueError("midiPath và outPath phải thuộc cùng một bản nhạc")
+        return self
+
+
 class NormalizeRequest(BaseModel):
     """Body của ``POST /convert/normalize``: chuẩn hóa MusicXML có sẵn trong storage."""
 

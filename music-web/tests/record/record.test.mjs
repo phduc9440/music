@@ -16,10 +16,13 @@ import {
 } from '../../src/components/scores/record/rawRecording.ts';
 import { buildMusicXml, quantize, stepTracks } from '../../src/components/scores/record/recording.ts';
 import {
+  bookTracks,
+  canMoveToStaff,
   canStartTriplet,
   hasTriplets,
   insideTriplet,
   joinLanes,
+  moveToStaff,
   splitLanes,
   StepInput,
 } from '../../src/components/scores/record/stepInput.ts';
@@ -465,6 +468,45 @@ test('nhập riêng: khuông chưa nhập thì con trỏ ở đầu bản; dấu
   const [upper, lower] = splitLanes(right, 2);
   assert.equal(upper.length, 2);
   assert.deepEqual(lower, []);
+});
+
+test('Ctrl+Shift+↑ / ↓: nốt vừa ghi sang khuông kia, giữ phách và độ dài', () => {
+  const both = (...entries) => ({
+    separate: false,
+    active: 0,
+    lanes: [entries.map(([length, ...staves]) => ({ length, staves }))],
+  });
+  const p = (...pitches) => ({ pitches });
+  const chord = (start, length, ...pitches) => ({ start, length, pitches });
+
+  // BUG-015, ca 7: Đô 3 rơi vào khuông dưới được chuyển lên
+  const c3 = both([Q, 'rest', p(48)]);
+  assert.equal(canMoveToStaff(c3, 0), true);
+  assert.equal(canMoveToStaff(c3, 1), false);
+  assert.equal(moveToStaff(c3, 1), c3);
+  const up = moveToStaff(c3, 0);
+  assert.deepEqual(bookTracks(up, PIANO), [[chord(0, Q, 48)], []]);
+  assert.deepEqual(bookTracks(moveToStaff(up, 1), PIANO), [[], [chord(0, Q, 48)]]);
+
+  // Cùng phách thì thành hợp âm; nốt đã nối đi cả phần ngân; nốt trước đó ở khuông dưới không bị động tới
+  const tied = both([Q, p(72), p(48)], [Q, p(76), p(55)], [Q, 'rest', 'hold']);
+  assert.deepEqual(bookTracks(moveToStaff(tied, 0), PIANO), [
+    [chord(0, Q, 72), chord(Q, 2 * Q, 55, 76)],
+    [chord(0, Q, 48)],
+  ]);
+  // Khuông trên đã đánh nốt mới thì nốt chuyển lên dừng ở đó
+  const under = both([Q, 'rest', p(48)], [Q, p(72), 'hold']);
+  assert.deepEqual(bookTracks(moveToStaff(under, 0), PIANO), [[chord(0, Q, 48), chord(Q, Q, 72)], []]);
+
+  // Nhập riêng: chỉ chuyển nốt của khuông đang nhập, con trỏ khuông đó lùi về trước nốt
+  const separate = { separate: true, active: 1, lanes: [lane([Q, 72]), lane([Q, 48], [Q, 59])] };
+  assert.equal(canMoveToStaff(separate, 1), false);
+  const moved = moveToStaff(separate, 0);
+  assert.deepEqual(bookTracks(moved, PIANO), [[chord(0, Q, 72), chord(Q, Q, 59)], [chord(0, Q, 48)]]);
+  assert.deepEqual([moved.active, moved.lanes[1].length], [1, 1]);
+
+  assert.equal(canMoveToStaff(both(), 0), false);
+  assert.equal(canMoveToStaff(both([Q, p(72)]), 1), false); // bản một khuông
 });
 
 // ------------------------------------------------------------------------------------------------ khóa nhạc, tên nốt

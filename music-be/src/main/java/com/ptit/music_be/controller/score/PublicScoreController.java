@@ -9,9 +9,11 @@ import org.springframework.web.bind.annotation.*;
 import com.ptit.music_be.dto.response.common.ApiResponse;
 import com.ptit.music_be.dto.response.common.PageResponse;
 import com.ptit.music_be.dto.response.library.TagResponse;
+import com.ptit.music_be.dto.response.score.ScoreContent;
 import com.ptit.music_be.dto.response.score.ScoreSummaryResponse;
 import com.ptit.music_be.service.library.TagService;
 import com.ptit.music_be.service.score.PublicScoreFilter;
+import com.ptit.music_be.service.score.ScoreContentService;
 import com.ptit.music_be.service.score.ScoreService;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -30,6 +32,7 @@ public class PublicScoreController {
 
     ScoreService scoreService;
     TagService tagService;
+    ScoreContentService scoreContentService;
 
     @GetMapping
     @Operation(
@@ -71,5 +74,19 @@ public class PublicScoreController {
                 .body(ApiResponse.<ScoreSummaryResponse>builder()
                         .result(scoreService.getPublicScore(scoreId))
                         .build());
+    }
+
+    @GetMapping("/{scoreId}/musicxml")
+    @Operation(
+            summary = "Current MusicXML of one PUBLIC score, for the guest player on /s/:id",
+            description = "Read-only playback: original files and exports still need an account and allowDownload."
+                    + " Errors: 2001 private, pending or deleted; 2012 no MusicXML yet; 2002 file missing")
+    public ResponseEntity<byte[]> getMusicXml(@PathVariable String scoreId) {
+        ScoreContent content = scoreContentService.getPublicMusicXml(scoreId);
+        // Không lưu đệm: chủ đổi bản nhạc về riêng tư thì khách phải mất quyền nghe ngay
+        return ResponseEntity.ok()
+                .contentType(ScoreContentController.MUSICXML_MEDIA_TYPE)
+                .cacheControl(CacheControl.noStore())
+                .body(content.bytes());
     }
 }

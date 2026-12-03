@@ -21,6 +21,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ptit.music_be.client.AiServiceClient;
 import com.ptit.music_be.dto.enums.score.FileType;
+import com.ptit.music_be.dto.enums.score.Visibility;
 import com.ptit.music_be.dto.response.score.ScoreContent;
 import com.ptit.music_be.entity.Score;
 import com.ptit.music_be.entity.ScoreFile;
@@ -87,7 +88,20 @@ public class ScoreContentServiceImpl implements ScoreContentService {
         Score score =
                 scoreRepository.findById(scoreId).orElseThrow(() -> new AppException(ScoreErrorCode.SCORE_NOT_EXISTED));
         scoreFileService.checkCanView(score);
+        return currentMusicXml(scoreId);
+    }
 
+    @Override
+    @Transactional(readOnly = true)
+    public ScoreContent getPublicMusicXml(String scoreId) {
+        scoreRepository
+                .findById(scoreId)
+                .filter(s -> Visibility.PUBLIC.name().equals(s.getVisibility()))
+                .orElseThrow(() -> new AppException(ScoreErrorCode.SCORE_NOT_EXISTED));
+        return currentMusicXml(scoreId);
+    }
+
+    private ScoreContent currentMusicXml(String scoreId) {
         ScoreFile xml = currentFile(scoreId, FileType.MUSICXML)
                 .orElseThrow(() -> new AppException(ScoreErrorCode.MUSICXML_NOT_READY));
         return new ScoreContent(readBytes(xml.getStoragePath()), versionOf(xml));

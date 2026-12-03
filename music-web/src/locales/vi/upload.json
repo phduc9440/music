@@ -599,6 +599,7 @@
     "dotted": "Chấm dôi",
     "rest": "Thêm dấu lặng",
     "undoStep": "Xóa bước cuối",
+    "moveStaff": "Chuyển khuông",
     "status": {
       "countIn": "Đếm vào: phách {beat}",
       "recording": "Đang ghi ô {measure}",

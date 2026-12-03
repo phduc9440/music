@@ -22,6 +22,7 @@ from app.config import get_settings
 from app.convert.errors import ConversionError
 from app.convert.kern import kern_file_to_musicxml_file
 from app.convert.midi import musicxml_file_to_midi_file
+from app.convert.midi_import import midi_file_to_musicxml_file
 from app.convert.normalize import normalize_musicxml_file
 from app.convert.prepare import prepare_musicxml
 from app.jobs import JobManager, QueueFullError
@@ -32,6 +33,7 @@ from app.schemas import (
     DiffRequest,
     JobRequest,
     KernToMusicXmlRequest,
+    MidiToMusicXmlRequest,
     MusicXmlToMidiRequest,
     NormalizeRequest,
     PrepareRequest,
@@ -153,6 +155,29 @@ def convert_musicxml_to_midi(body: MusicXmlToMidiRequest) -> dict:
     except ConversionError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return {"outPath": body.outPath, "notes": stats.notes, "tracks": stats.tracks, "seconds": stats.seconds}
+
+
+@app.post("/convert/midi-to-musicxml", dependencies=[Depends(require_internal_key)])
+def convert_midi_to_musicxml(body: MidiToMusicXmlRequest) -> dict:
+    """MIDI người dùng nhập -> MusicXML đã chuẩn hóa, đồng bộ. Java gọi khi máy chủ không có MuseScore.
+
+    Trả metadata như ``/convert/kern-to-musicxml``. MIDI hỏng, không có nốt hoặc thiếu music21: 422 kèm lý do.
+    """
+    try:
+        result = midi_file_to_musicxml_file(
+            storage.resolve(body.midiPath), storage.resolve(body.outPath), body.tempoBpm
+        )
+    except ConversionError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {
+        "outPath": body.outPath,
+        "measureCount": result.measure_count,
+        "staffCount": result.staff_count,
+        "keySignature": result.key_signature,
+        "timeSignature": result.time_signature,
+        "tempoBpm": result.tempo_bpm,
+        "warnings": result.warnings,
+    }
 
 
 @app.post("/convert/prepare", dependencies=[Depends(require_internal_key)])

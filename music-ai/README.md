@@ -145,6 +145,7 @@ Mọi biến đều có giá trị mặc định. [`.env.example`](.env.example)
 | DELETE | `/omr/jobs/{taskId}` | Hủy job đang chờ hoặc đang chạy (dừng ngay cả giữa một trang). Trả `{cancelled}` |
 | POST | `/convert/kern-to-musicxml` | `{kernPath, outPath, tempoBpm?}` → MusicXML đã chuẩn hóa, kèm metadata (số ô, số khuông, giọng, nhịp, tempo) |
 | POST | `/convert/musicxml-to-midi` | `{musicXmlPath, outPath, tempoBpm}` → MIDI. Trả `{notes, tracks, seconds}` |
+| POST | `/convert/midi-to-musicxml` | `{midiPath, outPath, tempoBpm?}`: chuyển MIDI nhập từ file thành MusicXML bằng music21, dùng khi máy chủ không có MuseScore. Trả metadata như trên |
 | POST | `/convert/normalize` | `{inPath, outPath, tempoBpm?}`: chuẩn hóa MusicXML nhập từ file hoặc do MuseScore sinh từ MIDI. Trả metadata như trên |
 | POST | `/convert/prepare` | `{inPath, outPath, transpose, tempoPercent, hands, title, composer, showTitle, stripHarmony}`: chuẩn bị MusicXML trước khi MuseScore xuất file |
 | POST | `/analysis/diff` | `{basePath, targetPath}`: so sánh hai MusicXML theo ô nhịp. Trả `{measures: [{base, target, status, errors}], summary}` |
