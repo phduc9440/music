@@ -2,8 +2,10 @@ package com.ptit.music_be.service.payment.impl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.net.InetSocketAddress;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
@@ -11,6 +13,7 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.atomic.AtomicReference;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
@@ -20,9 +23,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ptit.music_be.dto.enums.billing.BillingPeriod;
 import com.ptit.music_be.entity.PaymentOrder;
 import com.ptit.music_be.entity.Plan;
+import com.ptit.music_be.service.payment.PaymentProvider.NoAnswerException;
 import com.ptit.music_be.service.payment.PaymentProvider.PaymentCallback;
 import com.ptit.music_be.service.payment.PaymentProvider.PaymentContext;
 import com.ptit.music_be.service.payment.VnPayProperties;
+import com.sun.net.httpserver.HttpServer;
 
 class VnPayProviderTest {
 
@@ -106,6 +111,53 @@ class VnPayProviderTest {
         assertFalse(unconfigured.parseCallback(signed("00", "00", 99000)).validSignature());
     }
 
+    /** Khách lấy lại link lúc đơn đã tạo từ trước: querydr phải hỏi theo giờ của link, không phải giờ tạo đơn. */
+    @Test
+    void queryUsesTheCreateDateOfTheLatestPaymentLink() throws Exception {
+        AtomicReference<String> body = new AtomicReference<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/query", exchange -> {
+            body.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            byte[] answer = "{\"vnp_ResponseCode\":\"99\",\"vnp_Message\":\"Unexpected error\"}".getBytes();
+            exchange.sendResponseHeaders(200, answer.length);
+            exchange.getResponseBody().write(answer);
+            exchange.close();
+        });
+        server.start();
+        try {
+            VnPayProvider live = new VnPayProvider(
+                    new VnPayProperties(
+                            "TMN001",
+                            SECRET,
+                            "https://pay.test/vpcpay",
+                            "http://web/return",
+                            "http://127.0.0.1:" + server.getAddress().getPort() + "/query"),
+                    new ObjectMapper());
+            PaymentOrder order = PaymentOrder.builder()
+                    .orderCode("MU123")
+                    .plan(Plan.builder().code("PRO").build())
+                    .period(BillingPeriod.MONTH)
+                    .amount(99000)
+                    .createdAt(LocalDateTime.now().minusMinutes(9))
+                    .expiresAt(LocalDateTime.now().plusMinutes(15))
+                    .build();
+
+            String url = live.createPayment(order, new PaymentContext("127.0.0.1", "vn"))
+                    .payUrl();
+            assertThrows(NoAnswerException.class, () -> live.queryTransaction(order));
+
+            String createDate = url.replaceAll(".*vnp_CreateDate=(\\d{14}).*", "$1");
+            assertEquals(
+                    createDate,
+                    new ObjectMapper()
+                            .readTree(body.get())
+                            .path("vnp_TransactionDate")
+                            .asText());
+        } finally {
+            server.stop(0);
+        }
+    }
+
     @Test
     void createdPaymentUrlCarriesVerifiableSignatureAndScaledAmount() throws Exception {
         PaymentOrder order = PaymentOrder.builder()
@@ -167,13 +219,25 @@ class VnPayProviderTest {
         String data = String.join("|", r.values());
         r.put("vnp_SecureHash", HexFormat.of().formatHex(mac.doFinal(data.getBytes(StandardCharsets.UTF_8))));
 
-        PaymentCallback ok =
-                provider.parseQueryResponse(om.valueToTree(r), "MU123").orElseThrow();
+        PaymentCallback ok = provider.parseQueryResponse(om.valueToTree(r)).orElseThrow();
         assertTrue(ok.success());
         assertEquals(99000, ok.amount());
 
         r.put("vnp_Amount", "100");
-        assertTrue(provider.parseQueryResponse(om.valueToTree(r), "MU123").isEmpty());
+        assertThrows(NoAnswerException.class, () -> provider.parseQueryResponse(om.valueToTree(r)));
+    }
+
+    /** Mã 91 là chắc chắn không có giao dịch; mã lỗi khác hoặc "00" thiếu chữ ký thì chưa biết, phải hỏi lại. */
+    @Test
+    void onlyCode91MeansNoTransaction() {
+        ObjectMapper om = new ObjectMapper();
+        assertTrue(provider.parseQueryResponse(om.valueToTree(Map.of("vnp_ResponseCode", "91")))
+                .isEmpty());
+        for (String code : new String[] {"00", "94", "97", "99"}) {
+            assertThrows(
+                    NoAnswerException.class,
+                    () -> provider.parseQueryResponse(om.valueToTree(Map.of("vnp_ResponseCode", code))));
+        }
     }
 
     @org.junit.jupiter.api.Test

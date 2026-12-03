@@ -670,6 +670,7 @@
       "FAILED": "Cổng báo thất bại",
       "EXPIRED": "Hết hạn, không có giao dịch",
       "ALREADY_HANDLED": "Đã được IPN xử lý",
+      "NO_ANSWER": "Cổng không trả lời, sẽ hỏi lại",
       "RESUMED": "Người mua vừa lấy lại link"
     }
   },

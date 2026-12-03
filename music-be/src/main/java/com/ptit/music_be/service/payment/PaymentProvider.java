@@ -21,11 +21,21 @@ public interface PaymentProvider {
     PaymentCallback parseCallback(Map<String, String> params);
 
     /**
-     * Hỏi lại cổng trạng thái giao dịch của đơn (đối soát khi IPN không tới). Trả rỗng nếu cổng không có giao dịch
-     * hoặc không hỏi được (lỗi mạng, chữ ký phản hồi sai); khi đó không được coi là "chưa trả tiền".
+     * Hỏi lại cổng trạng thái giao dịch của đơn (đối soát khi IPN không tới). Trả rỗng nếu cổng trả lời là không có
+     * giao dịch.
+     *
+     * @throws NoAnswerException không hỏi được (lỗi mạng, cổng báo lỗi, chữ ký phản hồi sai): chưa biết khách đã trả hay
+     *     chưa, phải hỏi lại sau
      */
     default Optional<PaymentCallback> queryTransaction(PaymentOrder order) {
         return Optional.empty();
+    }
+
+    /** Cổng không cho câu trả lời dùng được về một giao dịch. */
+    class NoAnswerException extends RuntimeException {
+        public NoAnswerException(String message) {
+            super(message);
+        }
     }
 
     /** Ngữ cảnh người mua: địa chỉ IP và ngôn ngữ ("vn" hoặc "en"). */

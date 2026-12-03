@@ -14,6 +14,7 @@ const RESULT_TONE: Record<string, Tone> = {
   PAID: 'success',
   ALREADY_CONFIRMED: 'neutral',
   ALREADY_HANDLED: 'neutral',
+  NO_ANSWER: 'warning',
   RESUMED: 'neutral',
   EXPIRED: 'warning',
   FAILED: 'warning',
