@@ -297,7 +297,8 @@
     "createdAt": "Ngày tạo",
     "cancelled": "Bạn đã hủy lần số hóa này. Có thể chạy lại trên các file đã tải.",
     "aiMenu": "AI",
-    "moreMenu": "Thao tác khác"
+    "moreMenu": "Thao tác khác",
+    "requantize": "Làm tròn lại bản ghi từ đàn"
   },
   "edit": {
     "tagsFailed": "Không tải được danh sách thể loại",

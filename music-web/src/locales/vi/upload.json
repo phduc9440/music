@@ -556,10 +556,6 @@
       "PIANO": "Piano (2 khuông)",
       "TREBLE": "Một khuông khóa Sol"
     },
-    "layoutHints": {
-      "PIANO": "Từ nốt Đô giữa trở lên vào khuông khóa Sol, thấp hơn vào khuông khóa Fa.",
-      "TREBLE": "Mọi nốt ghi trên một khuông, hợp cho giai điệu."
-    },
     "timingLocked": "Đã có phần ghi theo nhịp: xóa hết để đổi tempo hoặc số chỉ nhịp.",
     "input": "Đàn và cách ghi",
     "midi": {
@@ -577,7 +573,7 @@
       },
       "step": {
         "name": "Từng nốt",
-        "hint": "Chọn trường độ rồi bấm phím; các phím bấm cùng lúc thành hợp âm."
+        "hint": "Chọn trường độ rồi bấm phím, được cả hai tay; giữ phím một tay thì nốt đó kéo dài trong khi tay kia đánh tiếp."
       }
     },
     "modeLocked": "Muốn đổi cách ghi thì xóa phần đã ghi trước.",
@@ -609,7 +605,9 @@
       "limit": "Đã đủ {max} ô, không ghi thêm được.",
       "measures": "Đã ghi {count} ô nhịp.",
       "stepHint": "Chọn trường độ rồi bấm phím trên đàn để ghi nốt.",
-      "realtimeHint": "Bấm Bắt đầu ghi, nghe đếm vào một ô rồi đánh."
+      "realtimeHint": "Bấm Bắt đầu ghi, nghe đếm vào một ô rồi đánh.",
+      "waitTap": "Gõ phách đầu tiên để bắt đầu.",
+      "tapHint": "Bấm Bắt đầu ghi rồi vừa đánh vừa gõ từng phách."
     },
     "preview": "Xem trước bản nhạc",
     "clear": "Xóa hết",
@@ -623,6 +621,64 @@
       "confirm": "Bỏ và rời trang",
       "stay": "Ở lại"
     },
-    "shortcutHint": "Phím tắt như MuseScore: 2–7 chọn trường độ, dấu chấm bật chấm dôi, 0 thêm dấu lặng, Backspace xóa bước cuối. Giữ Shift khi bấm phím đàn để thêm nốt vào hợp âm vừa ghi."
+    "shortcutHint": "Phím tắt như MuseScore: 2–7 chọn trường độ, dấu chấm bật chấm dôi, Ctrl+3 chùm ba móc đơn (bắt đầu ở đầu phách), + nối nốt, 0 thêm dấu lặng, Backspace xóa bước cuối. Giữ Shift khi bấm phím đàn để thêm nốt vào hợp âm vừa ghi.",
+    "computerKeys": {
+      "label": "Đánh bằng bàn phím máy tính",
+      "hintRealtime": "Hàng A–K là Đô{octave} tới Đô kế trên, W E T Y U là phím đen; hàng C–M và phím 1–5 thấp hơn một quãng tám. Z / X dời quãng tám.",
+      "hintStep": "Hàng A–K là Đô{octave} tới Đô kế trên, W E T Y U là phím đen. Z / X dời quãng tám; phím số vẫn chọn trường độ."
+    },
+    "pulse": {
+      "label": "Nhịp",
+      "click": "Theo tiếng gõ",
+      "tap": "Tự gõ phách",
+      "tapButton": "Gõ phách",
+      "tapHint": "Không cần bám tiếng gõ: gõ từng phách bằng phím Space, pedal trái hoặc nút Gõ phách. Phách đầu tiên bạn gõ là phách 1; tempo lấy theo các phách đã gõ."
+    },
+    "pickup": "Bắt đầu bằng ô lấy đà",
+    "ignored": "{count} nốt đánh trong lúc đếm vào không được ghi. Bật \"Bắt đầu bằng ô lấy đà\" để đưa chúng vào bản nhạc.",
+    "ignoredContinue": "{count} nốt đánh trước khi vào ô ghi không được ghi.",
+    "latency": {
+      "current": "Bù độ trễ loa: {ms} ms.",
+      "calibrate": "Hiệu chỉnh",
+      "reset": "Về 0",
+      "running": "Gõ một phím bất kỳ đúng lúc mỗi tiếng click ({click}/{total})…",
+      "done": "Đã đo và lưu: bù {ms} ms.",
+      "failed": "Gõ chưa đủ hoặc chưa đều theo tiếng click. Thử lại."
+    },
+    "triplet": "Chùm ba",
+    "tie": "Nối nốt",
+    "listen": {
+      "play": "Nghe lại",
+      "stop": "Dừng nghe",
+      "loading": "Đang tải tiếng đàn…"
+    },
+    "raw": {
+      "open": "Mở bản ghi thô",
+      "download": "Tải bản ghi thô",
+      "replay": "Phát lại vào bộ ghi (dev)",
+      "invalid": "File này không phải bản ghi thô (.json) hay file MIDI đọc được.",
+      "openFailed": "Không mở được phần đã đánh của bản nhạc này.",
+      "replaceTitle": "Thay phần đã ghi?",
+      "replaceMessage": "Phần đang ghi chưa lưu sẽ bị thay bằng nội dung của file.",
+      "replaceConfirm": "Chọn file"
+    },
+    "trebleHint": "Mọi nốt ghi trên một khuông, hợp cho giai điệu.",
+    "split": {
+      "label": "Chia hai tay từ",
+      "middle": "{note} (Đô giữa)",
+      "hint": "Từ nốt {note} trở lên vào khuông khóa Sol, thấp hơn vào khuông khóa Fa."
+    },
+    "separate": {
+      "label": "Nhập vào",
+      "both": "Hai tay cùng lúc",
+      "upper": "Khuông trên",
+      "lower": "Khuông dưới",
+      "cursor": "ô {measure}, phách {beat}",
+      "hint": "Mỗi khuông một con trỏ: mọi phím vào khuông đang chọn, kể cả phím ở phía bên kia điểm chia. Hợp cho đoạn hai tay khác nhịp."
+    },
+    "keyGuess": {
+      "text": "Phần đã ghi giống giọng {key} ({accidentals}).",
+      "apply": "Đổi khóa nhạc"
+    }
   }
 }

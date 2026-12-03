@@ -124,7 +124,16 @@ test('rejects invalid scoring windows and non-monotonic input time', () => {
 
   const scorer = new FreeRunScorer();
   scorer.advanceTo(100);
-  assert.throws(() => scorer.play({ midi: 60, playedMs: 99 }), /monotonic/);
+  assert.throws(() => scorer.advanceTo(99), /monotonic/);
+});
+
+test('a note whose callback runs late is scored at the time it was really pressed', () => {
+  const scorer = new FreeRunScorer();
+  scorer.scheduleExpectedNotes([expected('n1', 60, 1000)]);
+  scorer.advanceTo(1100); // the clock already moved on while the main thread was busy
+  const [event] = scorer.play({ midi: 60, playedMs: 1010 });
+  assert.deepEqual([event.result, event.deltaMs], ['PERFECT', 10]);
+  assert.deepEqual(scorer.advanceTo(1101), []);
 });
 
 test('default windows: within 60 ms is perfect, up to 150 ms is early / late', () => {

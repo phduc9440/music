@@ -1,23 +1,36 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'react-toastify';
+import { useSearchParams } from 'react-router-dom';
 import { useNavigate } from '../../../routes/useTransitionNavigate';
 import ComposerDatalist from '../../../components/composers/ComposerDatalist';
 import MusicXmlViewer from '../../../components/scores/viewer/MusicXmlViewer';
 import { accidentalsLabel, KEY_FIFTHS, keyName } from '../../../components/scores/create/keySignatures';
+import { CALIBRATION_CLICKS } from '../../../components/player/engine/latencyCalibration';
+import { MidiDevicePicker } from '../../../components/player/studio/MidiDevicePicker';
+import PianoKeys from '../../../components/scores/record/PianoKeys';
+import { readRawRecording, toJson, toMidiFile } from '../../../components/scores/record/rawRecording';
+import type { RawRecording } from '../../../components/scores/record/rawRecording';
+import { suggestKey } from '../../../components/scores/record/keyDetect';
+import { useComputerKeys } from '../../../components/scores/record/useComputerKeys';
+import { usePreviewPlayback } from '../../../components/scores/record/usePreviewPlayback';
 import { STEP_SHORTCUTS, useMidiRecorder } from '../../../components/scores/record/useMidiRecorder';
 import { useLeaveGuard } from '../../../components/scores/record/useLeaveGuard';
 import {
+  beatUnits,
   buildMusicXml,
   DEFAULT_SPLIT_MIDI,
   DURATION_TYPES,
   MAX_MEASURES,
   measureUnits,
-  unitMs,
+  SPLIT_CHOICES,
+  tripletsAllowed,
 } from '../../../components/scores/record/recording';
 import type { DurationType, KeyMode, RecordLayout, RecordSettings } from '../../../components/scores/record/recording';
 import type { MidiStatus } from '../../../components/player/engine/webMidiInput';
-import { scoreCreateApi } from '../../../services';
-import { getErrorMessage, MAX_COMPOSER, MAX_TITLE } from '../../../utils/score';
+import { Icon } from '../../../components/ui';
+import { useDialog } from '../../../components/ui/dialog-context';
+import { fetchFileBlob, saveBlob, scoreApi, scoreCreateApi } from '../../../services';
+import { getErrorMessage, MAX_COMPOSER, MAX_TITLE, toSafeFileName } from '../../../utils/score';
 import { reportPlanLimit } from '../../../utils/planLimit';
 import { t } from '../../../i18n/core';
 import '../../../components/scores/scores.css';
@@ -34,18 +47,16 @@ const TIMES: [number, number][] = [
 ];
 /** Đang ghi thì chỉ vẽ mấy ô cuối cho nhẹ. */
 const PREVIEW_TAIL_MEASURES = 6;
-/** Vẽ lại khung xem trước không dày hơn mức này khi đang ghi (ms). */
-const PREVIEW_THROTTLE_MS = 500;
-/** Dải phím hiển thị: C2–C7. */
-const KEYS_FROM = 36;
-const KEYS_TO = 96;
-const BLACK = new Set([1, 3, 6, 8, 10]);
-
 /** Phím tắt của từng trường độ (giống MuseScore), để hiện trên nút. */
 const SHORTCUT_OF = Object.fromEntries(Object.entries(STEP_SHORTCUTS).map(([key, type]) => [type, key])) as Record<
   DurationType,
   string
 >;
+
+const NOTE_LETTERS = ['C', '', 'D', '', 'E', 'F', '', 'G', '', 'A', '', 'B'];
+/** Tên phím trắng theo ngôn ngữ, ví dụ "Đô4". */
+const keyLabel = (midi: number): string =>
+  `${t(`upload.create.notes.${NOTE_LETTERS[midi % 12]}`)}${Math.floor(midi / 12) - 1}`;
 
 const midiStatusText = (status: MidiStatus | null): string => {
   if (!status) return t('upload.record.midi.searching');
@@ -55,28 +66,18 @@ const midiStatusText = (status: MidiStatus | null): string => {
   return t('upload.record.midi.ready', { devices: status.devices.join(', ') });
 };
 
-/** Dải phím piano C2–C7, phím đang giữ sáng lên (chỉ để nhìn, không bấm). */
-function KeyStrip({ held }: { held: readonly number[] }) {
-  const lit = new Set(held);
-  const whites: number[] = [];
-  for (let m = KEYS_FROM; m <= KEYS_TO; m++) if (!BLACK.has(m % 12)) whites.push(m);
-  return (
-    <div className="sc-record-keys" aria-hidden>
-      {whites.map((m) => (
-        <span key={m} className={`sc-record-key${lit.has(m) ? ' is-lit' : ''}${m === 60 ? ' is-c4' : ''}`}>
-          {BLACK.has((m + 1) % 12) && m + 1 <= KEYS_TO && (
-            <span className={`sc-record-key sc-record-key--black${lit.has(m + 1) ? ' is-lit' : ''}`} />
-          )}
-        </span>
-      ))}
-    </div>
-  );
-}
+/** Mã hóa base64 theo từng đoạn (String.fromCharCode có giới hạn số tham số). */
+const toBase64 = (bytes: Uint8Array): string => {
+  let text = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(text);
+};
 
 /**
  * Trang /scores/record: tạo bản nhạc bằng cách đánh đàn piano thật nối qua cáp MIDI. Hai cách ghi:
  * theo nhịp (đếm vào, gõ nhịp, tự làm tròn trường độ) và từng nốt (chọn trường độ rồi bấm phím). Nốt hiện ngay trên khung
- * xem trước; Lưu thì tạo bản nhạc mới (POST /scores/recorded) và mở trình chỉnh sửa để sửa tiếp.
+ * xem trước; Lưu thì tạo bản nhạc mới (POST /scores/recorded) và mở trình chỉnh sửa để sửa tiếp. Phần đánh theo nhịp được
+ * lưu kèm nguyên bản (.mid): mở lại bằng /scores/record?from=<id> để làm tròn theo lưới khác.
  */
 export default function ScoreRecord() {
   const navigate = useNavigate();
@@ -88,6 +89,7 @@ export default function ScoreRecord() {
   const [beatType, setBeatType] = useState(4);
   const [tempo, setTempo] = useState('90');
   const [layout, setLayout] = useState<RecordLayout>('PIANO');
+  const [splitMidi, setSplitMidi] = useState(DEFAULT_SPLIT_MIDI);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
 
@@ -101,58 +103,150 @@ export default function ScoreRecord() {
       beatType,
       tempoBpm: tempoOk ? tempoValue : 90,
       layout,
-      splitMidi: DEFAULT_SPLIT_MIDI,
+      splitMidi,
     }),
-    [keyFifths, mode, beats, beatType, tempoOk, tempoValue, layout],
+    [keyFifths, mode, beats, beatType, tempoOk, tempoValue, layout, splitMidi],
   );
 
-  const recorder = useMidiRecorder(settings);
-  const { phase, hasContent, tracks, measureCount } = recorder;
+  const recorder = useMidiRecorder(settings, (bpm) => setTempo(String(bpm)));
+  const { phase, hasContent, tracks, measureCount, settings: scoreSettings } = recorder;
+  const { confirm } = useDialog();
   const recording = phase !== 'idle';
   // Theo nhịp: nốt đã ghi tính bằng ms nên đổi tempo / nhịp sẽ làm lệch trường độ; từng nốt thì đổi thoải mái
   const timingLocked = recording || (recorder.mode === 'realtime' && hasContent);
 
-  // Khung xem trước: vẽ lại ngay khi dừng, còn lúc đang ghi thì thưa lại để không giật
-  const xml = useMemo(
-    // Không chèn thêm ô trống: OSMD gộp các ô trống liền nhau thành dấu nghỉ nhiều ô, nhìn rối
-    () => buildMusicXml(tracks, settings, { title: title || t('upload.record.untitled') }),
-    [tracks, settings, title],
-  );
-  // Đang ghi: cứ PREVIEW_THROTTLE_MS vẽ lại một lần theo bản mới nhất (dữ liệu đổi mỗi 100 ms nên không chờ nó ngừng đổi)
-  const latestXmlRef = useRef(xml);
-  useEffect(() => {
-    latestXmlRef.current = xml;
+  const [computerKeys, setComputerKeys] = useState(false);
+  const octaveShift = useComputerKeys({
+    enabled: computerKeys,
+    lettersOnly: recorder.mode === 'step',
+    onNoteOn: recorder.noteOn,
+    onNoteOff: recorder.noteOff,
   });
-  const [throttledXml, setThrottledXml] = useState(xml);
-  useEffect(() => {
-    if (!recording) return;
-    const timer = window.setInterval(() => setThrottledXml(latestXmlRef.current), PREVIEW_THROTTLE_MS);
-    return () => window.clearInterval(timer);
-  }, [recording]);
-  const previewXml = recording ? throttledXml : xml;
+
+  // Không chèn thêm ô trống: OSMD gộp các ô trống liền nhau thành dấu nghỉ nhiều ô, nhìn rối. Đang ghi thì chỉ dựng mấy ô
+  // cuối (bộ ghi cập nhật tracks mỗi 500 ms), để bản dài không làm nghẽn trang
+  const previewXml = useMemo(
+    () =>
+      buildMusicXml(
+        tracks,
+        scoreSettings,
+        { title: t('upload.record.untitled') },
+        1,
+        recording ? PREVIEW_TAIL_MEASURES : undefined,
+      ),
+    [tracks, scoreSettings, recording],
+  );
+  const playback = usePreviewPlayback(previewXml);
+
+  const keyGuess = useMemo(
+    () => (recording ? null : suggestKey(tracks, { fifths: keyFifths, mode })),
+    [recording, tracks, keyFifths, mode],
+  );
+  /** Con trỏ của một khuông khi nhập riêng: "ô 2, phách 3". */
+  const cursorText = (units: number) => {
+    const perMeasure = measureUnits(beats, beatType);
+    return t('upload.record.separate.cursor', {
+      measure: Math.floor(units / perMeasure) + 1,
+      beat: Math.floor((units % perMeasure) / beatUnits(beats, beatType)) + 1,
+    });
+  };
 
   // Còn phần ghi chưa lưu: hỏi lại khi đóng tab, bấm Back của trình duyệt hoặc nút Quay lại
   const { confirmLeave, allowLeave } = useLeaveGuard(hasContent && !saved);
 
-  const currentMeasure =
-    phase === 'recording'
-      ? Math.floor(recorder.nowMs / (measureUnits(beats, beatType) * unitMs(settings.tempoBpm))) + 1
-      : null;
   const statusText =
     phase === 'countin'
       ? t('upload.record.status.countIn', { beat: recorder.countIn })
-      : phase === 'recording'
-        ? t('upload.record.status.recording', { measure: currentMeasure ?? 1 })
-        : recorder.limitReached
-          ? t('upload.record.status.limit', { max: MAX_MEASURES })
-          : hasContent
-            ? t('upload.record.status.measures', { count: measureCount })
-            : recorder.mode === 'step'
-              ? t('upload.record.status.stepHint')
-              : t('upload.record.status.realtimeHint');
+      : phase === 'recording' && recorder.pulse === 'tap' && recorder.tapCount === 0
+        ? t('upload.record.status.waitTap')
+        : phase === 'recording'
+          ? t('upload.record.status.recording', { measure: recorder.currentMeasure })
+          : recorder.limitReached
+            ? t('upload.record.status.limit', { max: MAX_MEASURES })
+            : hasContent
+              ? t('upload.record.status.measures', { count: measureCount })
+              : recorder.mode === 'step'
+                ? t('upload.record.status.stepHint')
+                : t(recorder.pulse === 'tap' ? 'upload.record.status.tapHint' : 'upload.record.status.realtimeHint');
 
   const titleOk = title.trim().length > 0 && title.length <= MAX_TITLE;
   const canSave = titleOk && tempoOk && composer.length <= MAX_COMPOSER && hasContent && !recording && !busy;
+
+  // ------------------------------------------------------------------------------------------ bản ghi thô
+  const hasRaw = recorder.mode === 'realtime' && hasContent;
+  const rawRecording = (): RawRecording => ({
+    settings: { ...scoreSettings },
+    grid: recorder.grid,
+    takes: recorder.takes,
+  });
+  const applyRaw = (raw: RawRecording) => {
+    setKeyFifths(raw.settings.keyFifths);
+    setMode(raw.settings.mode);
+    setBeats(raw.settings.beats);
+    setBeatType(raw.settings.beatType);
+    setTempo(String(raw.settings.tempoBpm));
+    setLayout(raw.settings.layout);
+    setSplitMidi(raw.settings.splitMidi);
+    recorder.load(raw);
+  };
+  const fileRef = useRef<HTMLInputElement>(null);
+  const openRawFile = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      applyRaw(readRawRecording(new Uint8Array(await file.arrayBuffer())));
+    } catch {
+      toast.error(t('upload.record.raw.invalid'));
+    }
+  };
+  const pickRawFile = async () => {
+    const replace =
+      !hasContent ||
+      (await confirm({
+        title: t('upload.record.raw.replaceTitle'),
+        message: t('upload.record.raw.replaceMessage'),
+        confirmLabel: t('upload.record.raw.replaceConfirm'),
+        tone: 'danger',
+      }));
+    if (replace) fileRef.current?.click();
+  };
+  const downloadRaw = () =>
+    saveBlob(
+      new Blob([toJson(rawRecording())], { type: 'application/json' }),
+      `${toSafeFileName(title, 'ban-ghi')}.json`,
+    );
+
+  // /scores/record?from=<id>: mở lại phần đã đánh của một bản nhạc ghi từ đàn
+  const [params] = useSearchParams();
+  const fromScoreId = params.get('from');
+  const applyRawRef = useRef(applyRaw);
+  useEffect(() => {
+    applyRawRef.current = applyRaw;
+  });
+  useEffect(() => {
+    if (!fromScoreId) return;
+    let alive = true;
+    (async () => {
+      try {
+        const [score, files] = await Promise.all([
+          scoreApi.detail(fromScoreId),
+          scoreApi.files(fromScoreId, 'ORIGINAL_MIDI'),
+        ]);
+        const file = files.data.result[0];
+        if (!file) throw new Error('no raw recording');
+        const blob = await fetchFileBlob(file.downloadUrl);
+        const raw = readRawRecording(new Uint8Array(await blob.arrayBuffer()));
+        if (!alive) return;
+        setTitle(score.data.result.title.slice(0, MAX_TITLE));
+        setComposer(score.data.result.composer ?? '');
+        applyRawRef.current(raw);
+      } catch (err) {
+        if (alive) toast.error(getErrorMessage(err, t('upload.record.raw.openFailed')));
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [fromScoreId]);
 
   const save = async () => {
     if (!canSave) return;
@@ -161,7 +255,9 @@ export default function ScoreRecord() {
       const res = await scoreCreateApi.recorded({
         title: title.trim(),
         composer: composer.trim() || undefined,
-        musicXml: buildMusicXml(tracks, settings, { title: title.trim(), composer: composer.trim() }),
+        musicXml: buildMusicXml(tracks, scoreSettings, { title: title.trim(), composer: composer.trim() }),
+        // Phần đã đánh, chưa làm tròn: lưu kèm để sau này làm tròn lại theo lưới khác
+        rawMidi: hasRaw ? toBase64(toMidiFile(rawRecording())) : undefined,
       });
       setSaved(true);
       allowLeave();
@@ -172,10 +268,8 @@ export default function ScoreRecord() {
     }
   };
 
-  const viewRange =
-    recording && measureCount > PREVIEW_TAIL_MEASURES
-      ? { first: measureCount - PREVIEW_TAIL_MEASURES + 1, last: measureCount }
-      : null;
+  const calibrating = recorder.calibration.phase === 'running';
+  const signed = (ms: number) => (ms > 0 ? `+${ms}` : String(ms));
 
   return (
     <div className="sc-page">
@@ -268,7 +362,7 @@ export default function ScoreRecord() {
                     type="button"
                     className={`sc-btn sc-btn--sm ${beats === n && beatType === d ? 'sc-btn--primary' : ''}`}
                     aria-pressed={beats === n && beatType === d}
-                    disabled={busy || timingLocked}
+                    disabled={busy || timingLocked || (recorder.hasTriplets && !tripletsAllowed(n, d))}
                     onClick={() => {
                       setBeats(n);
                       setBeatType(d);
@@ -320,14 +414,43 @@ export default function ScoreRecord() {
                     type="button"
                     className={`sc-btn sc-btn--sm ${layout === l ? 'sc-btn--primary' : ''}`}
                     aria-pressed={layout === l}
-                    disabled={busy || recording}
-                    onClick={() => setLayout(l)}
+                    disabled={busy || recording || (recorder.mode === 'step' && hasContent)}
+                    onClick={() => {
+                      if (l === 'TREBLE') recorder.setSeparate(false);
+                      setLayout(l);
+                    }}
                   >
                     {t(`upload.record.layouts.${l}`)}
                   </button>
                 ))}
               </div>
-              <p className="sc-record__hint">{t(`upload.record.layoutHints.${layout}`)}</p>
+              {layout === 'PIANO' ? (
+                <>
+                  <div className="sc-record__split">
+                    <label className="sc-record__inline-label" htmlFor="rec-split">
+                      {t('upload.record.split.label')}
+                    </label>
+                    <select
+                      id="rec-split"
+                      className="sc-input"
+                      value={splitMidi}
+                      disabled={busy || recording || (recorder.mode === 'step' && hasContent)}
+                      onChange={(e) => setSplitMidi(Number(e.target.value))}
+                    >
+                      {SPLIT_CHOICES.map((midi) => (
+                        <option key={midi} value={midi}>
+                          {midi === DEFAULT_SPLIT_MIDI
+                            ? t('upload.record.split.middle', { note: keyLabel(midi) })
+                            : keyLabel(midi)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <p className="sc-record__hint">{t('upload.record.split.hint', { note: keyLabel(splitMidi) })}</p>
+                </>
+              ) : (
+                <p className="sc-record__hint">{t('upload.record.trebleHint')}</p>
+              )}
             </div>
           </div>
         </section>
@@ -342,7 +465,35 @@ export default function ScoreRecord() {
             </p>
           </div>
 
-          <KeyStrip held={recorder.held} />
+          <MidiDevicePicker
+            status={recorder.midiStatus}
+            value={recorder.deviceId}
+            disabled={recording || busy}
+            onChange={recorder.setDeviceId}
+          />
+
+          <PianoKeys
+            held={recorder.held}
+            markMidi={layout === 'PIANO' ? splitMidi : DEFAULT_SPLIT_MIDI}
+            onNoteOn={recorder.noteOn}
+            onNoteOff={recorder.noteOff}
+          />
+          <div className="sc-record__tools">
+            <label className="sc-record__check">
+              <input type="checkbox" checked={computerKeys} onChange={(e) => setComputerKeys(e.target.checked)} />
+              {t('upload.record.computerKeys.label')}
+            </label>
+            {computerKeys && (
+              <span className="sc-record__hint">
+                {t(
+                  recorder.mode === 'step'
+                    ? 'upload.record.computerKeys.hintStep'
+                    : 'upload.record.computerKeys.hintRealtime',
+                  { octave: 4 + octaveShift },
+                )}
+              </span>
+            )}
+          </div>
 
           <div className="sc-record__modes" role="group" aria-label={t('upload.record.modeLabel')}>
             {(['realtime', 'step'] as const).map((m) => (
@@ -385,14 +536,50 @@ export default function ScoreRecord() {
                   </button>
                 ))}
               </div>
+              <div className="sc-create-blank__segment" role="group" aria-label={t('upload.record.pulse.label')}>
+                <span className="sc-record__inline-label">{t('upload.record.pulse.label')}</span>
+                {(['click', 'tap'] as const).map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    className={`sc-btn sc-btn--sm ${recorder.pulse === p ? 'sc-btn--primary' : ''}`}
+                    aria-pressed={recorder.pulse === p}
+                    disabled={busy || recording || calibrating}
+                    onClick={() => recorder.setPulse(p)}
+                  >
+                    {t(`upload.record.pulse.${p}`)}
+                  </button>
+                ))}
+              </div>
+              {recorder.pulse === 'click' && (
+                <label className="sc-record__check">
+                  <input
+                    type="checkbox"
+                    checked={recorder.metronome}
+                    onChange={(e) => recorder.setMetronome(e.target.checked)}
+                  />
+                  {t('upload.record.metronome')}
+                </label>
+              )}
               <label className="sc-record__check">
                 <input
                   type="checkbox"
-                  checked={recorder.metronome}
-                  onChange={(e) => recorder.setMetronome(e.target.checked)}
+                  checked={recorder.pickup}
+                  disabled={recording || busy}
+                  onChange={(e) => recorder.setPickup(e.target.checked)}
                 />
-                {t('upload.record.metronome')}
+                {t('upload.record.pickup')}
               </label>
+              {recording && recorder.pulse === 'tap' && (
+                <button
+                  type="button"
+                  className="sc-btn sc-record__tap"
+                  onPointerDown={(e) => recorder.tapBeat(e.timeStamp)}
+                >
+                  {t('upload.record.pulse.tapButton')}
+                  <kbd className="sc-record__kbd">Space</kbd>
+                </button>
+              )}
               {recording ? (
                 <button type="button" className="sc-btn sc-btn--primary sc-record__rec is-on" onClick={recorder.stop}>
                   <span className="sc-record__dot" aria-hidden />
@@ -402,16 +589,91 @@ export default function ScoreRecord() {
                 <button
                   type="button"
                   className="sc-btn sc-btn--primary sc-record__rec"
-                  disabled={busy || !tempoOk}
+                  disabled={busy || !tempoOk || calibrating}
                   onClick={() => void recorder.start()}
                 >
                   <span className="sc-record__dot" aria-hidden />
                   {hasContent ? t('upload.record.continue') : t('upload.record.start')}
                 </button>
               )}
+              {recorder.pulse === 'click' ? (
+                <div className="sc-record__latency">
+                  <span role="status">
+                    {recorder.calibration.phase === 'running'
+                      ? t('upload.record.latency.running', {
+                          click: recorder.calibration.click,
+                          total: CALIBRATION_CLICKS,
+                        })
+                      : recorder.calibration.phase === 'failed'
+                        ? t('upload.record.latency.failed')
+                        : recorder.calibration.phase === 'done'
+                          ? t('upload.record.latency.done', { ms: signed(recorder.offsetMs) })
+                          : t('upload.record.latency.current', { ms: signed(recorder.offsetMs) })}
+                  </span>
+                  <button
+                    type="button"
+                    className="sc-btn sc-btn--sm"
+                    disabled={recording || busy || calibrating}
+                    onClick={() => void recorder.calibrate()}
+                  >
+                    {t('upload.record.latency.calibrate')}
+                  </button>
+                  {recorder.offsetMs !== 0 && !calibrating && (
+                    <button
+                      type="button"
+                      className="sc-btn sc-btn--sm"
+                      disabled={recording || busy}
+                      onClick={recorder.resetOffset}
+                    >
+                      {t('upload.record.latency.reset')}
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <p className="sc-record__hint sc-record__hint--full">{t('upload.record.pulse.tapHint')}</p>
+              )}
+              {recorder.ignoredNotes > 0 && (
+                <p className="sc-record__hint sc-record__hint--full" role="status">
+                  {t(recorder.pickup ? 'upload.record.ignoredContinue' : 'upload.record.ignored', {
+                    count: recorder.ignoredNotes,
+                  })}
+                </p>
+              )}
             </div>
           ) : (
             <div className="sc-record__controls">
+              {layout === 'PIANO' && (
+                <div className="sc-create-blank__segment" role="group" aria-label={t('upload.record.separate.label')}>
+                  <span className="sc-record__inline-label">{t('upload.record.separate.label')}</span>
+                  <button
+                    type="button"
+                    className={`sc-btn sc-btn--sm ${recorder.separate ? '' : 'sc-btn--primary'}`}
+                    aria-pressed={!recorder.separate}
+                    disabled={busy}
+                    onClick={() => recorder.setSeparate(false)}
+                  >
+                    {t('upload.record.separate.both')}
+                  </button>
+                  {[0, 1].map((staff) => (
+                    <button
+                      key={staff}
+                      type="button"
+                      className={`sc-btn sc-btn--sm ${recorder.separate && recorder.activeStaff === staff ? 'sc-btn--primary' : ''}`}
+                      aria-pressed={recorder.separate && recorder.activeStaff === staff}
+                      aria-keyshortcuts={staff === 0 ? 'Control+ArrowUp' : 'Control+ArrowDown'}
+                      disabled={busy}
+                      onClick={() => recorder.selectStaff(staff)}
+                    >
+                      {t(staff === 0 ? 'upload.record.separate.upper' : 'upload.record.separate.lower')}
+                      {recorder.separate && ` (${cursorText(recorder.cursors[staff])})`}
+                      <kbd className="sc-record__kbd">Ctrl+{staff === 0 ? '↑' : '↓'}</kbd>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {recorder.separate && (
+                <p className="sc-record__hint sc-record__hint--full">{t('upload.record.separate.hint')}</p>
+              )}
               <div className="sc-create-blank__segment" role="group" aria-label={t('upload.record.duration')}>
                 <span className="sc-record__inline-label">{t('upload.record.duration')}</span>
                 {DURATION_TYPES.map((type) => (
@@ -441,8 +703,29 @@ export default function ScoreRecord() {
                   {t('upload.record.dotted')}
                   <kbd className="sc-record__kbd">.</kbd>
                 </button>
+                <button
+                  type="button"
+                  className={`sc-btn sc-btn--sm ${recorder.triplet ? 'sc-btn--primary' : ''}`}
+                  aria-pressed={recorder.triplet}
+                  disabled={busy || !recorder.canTriplet}
+                  aria-keyshortcuts="Control+3"
+                  onClick={recorder.toggleTriplet}
+                >
+                  {t('upload.record.triplet')}
+                  <kbd className="sc-record__kbd">Ctrl+3</kbd>
+                </button>
               </div>
               <div className="sc-create-blank__segment">
+                <button
+                  type="button"
+                  className="sc-btn sc-btn--sm"
+                  disabled={busy || !recorder.canUndo}
+                  aria-keyshortcuts="+"
+                  onClick={recorder.addTie}
+                >
+                  {t('upload.record.tie')}
+                  <kbd className="sc-record__kbd">+</kbd>
+                </button>
                 <button
                   type="button"
                   className="sc-btn sc-btn--sm"
@@ -456,7 +739,7 @@ export default function ScoreRecord() {
                 <button
                   type="button"
                   className="sc-btn sc-btn--sm"
-                  disabled={busy || !hasContent}
+                  disabled={busy || !recorder.canUndo}
                   aria-keyshortcuts="Backspace"
                   onClick={recorder.undoStep}
                 >
@@ -474,14 +757,76 @@ export default function ScoreRecord() {
         </section>
 
         <section className="sc-create-blank sc-record__preview" aria-label={t('upload.record.preview')}>
-          <MusicXmlViewer
-            xml={previewXml}
-            firstMeasure={viewRange?.first ?? null}
-            lastMeasure={viewRange?.last ?? null}
-          />
+          <div className="sc-record__listen">
+            {keyGuess && (
+              <div className="sc-record__key-hint" role="status">
+                <span>
+                  {t('upload.record.keyGuess.text', {
+                    key: keyName(keyGuess.fifths, keyGuess.mode),
+                    accidentals: accidentalsLabel(keyGuess.fifths),
+                  })}
+                </span>
+                <button
+                  type="button"
+                  className="sc-btn sc-btn--sm"
+                  disabled={busy}
+                  onClick={() => {
+                    setKeyFifths(keyGuess.fifths);
+                    setMode(keyGuess.mode);
+                  }}
+                >
+                  {t('upload.record.keyGuess.apply')}
+                </button>
+              </div>
+            )}
+            <button
+              type="button"
+              className="sc-btn sc-btn--sm"
+              disabled={recording || busy || !hasContent || calibrating || playback.state === 'loading'}
+              onClick={() => (playback.state === 'playing' ? playback.stop() : void playback.play())}
+            >
+              <Icon name={playback.state === 'playing' ? 'pause' : 'play'} size={15} />
+              {t(
+                playback.state === 'playing'
+                  ? 'upload.record.listen.stop'
+                  : playback.state === 'loading'
+                    ? 'upload.record.listen.loading'
+                    : 'upload.record.listen.play',
+              )}
+            </button>
+          </div>
+          <MusicXmlViewer xml={previewXml} playhead={playback.playhead} />
         </section>
 
         <div className="sc-record__actions">
+          <div className="sc-record__raw">
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".json,.mid,.midi"
+              hidden
+              onChange={(e) => {
+                void openRawFile(e.target.files?.[0]);
+                e.target.value = ''; // chọn lại đúng file đó vẫn nhận
+              }}
+            />
+            <button
+              type="button"
+              className="sc-btn"
+              disabled={busy || recording || calibrating}
+              onClick={() => void pickRawFile()}
+            >
+              {t('upload.record.raw.open')}
+            </button>
+            <button type="button" className="sc-btn" disabled={recording || !hasRaw} onClick={downloadRaw}>
+              {t('upload.record.raw.download')}
+            </button>
+            {import.meta.env.DEV && hasRaw && !recording && (
+              <button type="button" className="sc-btn" disabled={busy} onClick={() => void recorder.replay()}>
+                {t('upload.record.raw.replay')}
+              </button>
+            )}
+          </div>
           <button
             type="button"
             className="sc-btn"

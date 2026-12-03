@@ -38,8 +38,8 @@ public class ScoreCreateController {
     @PostMapping("/recorded")
     @Operation(
             summary = "Create a score from notes played on a MIDI keyboard (MusicXML built by the web)",
-            description = "Errors: 2017/2018 title or composer invalid, 2013 invalid MusicXML, 2005 over 2 MB,"
-                    + " 3303 over 200 measures",
+            description = "Errors: 2017/2018 title or composer invalid, 2013 invalid MusicXML, 2005 over 2 MB"
+                    + " (raw MIDI over 1 MB), 2016 invalid raw MIDI, 3303 over 200 measures",
             security = @SecurityRequirement(name = "bearerAuth"))
     public ApiResponse<BlankScoreResponse> createRecorded(@RequestBody RecordedScoreRequest request) {
         return ApiResponse.<BlankScoreResponse>builder()

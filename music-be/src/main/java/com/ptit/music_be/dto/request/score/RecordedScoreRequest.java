@@ -19,4 +19,9 @@ public class RecordedScoreRequest {
     String composer;
     /** Nội dung MusicXML {@code score-partwise}, tối đa 2 MB và 200 ô nhịp. */
     String musicXml;
+    /**
+     * File .mid (base64) của phần đã đánh, chưa làm tròn trường độ; tùy chọn, tối đa 1 MB. Lưu thành ORIGINAL_MIDI để mở lại
+     * trang ghi và làm tròn theo lưới khác.
+     */
+    String rawMidi;
 }

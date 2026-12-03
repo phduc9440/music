@@ -301,6 +301,38 @@ class ScoreCreateServiceImplTest {
     }
 
     @Test
+    void recordedScoreKeepsTheRawMidiNextToTheMusicXml() throws Exception {
+        byte[] midi = {'M', 'T', 'h', 'd', 0, 0, 0, 6, 0, 0, 0, 1, 3, (byte) 0xC0, 'M', 'T', 'r', 'k'};
+        String xml = recordedXml(1);
+        RecordedScoreRequest request = recorded(xml);
+        request.setRawMidi(java.util.Base64.getEncoder().encodeToString(midi));
+        service.createRecorded(request);
+
+        ArgumentCaptor<InputStream> stored = ArgumentCaptor.forClass(InputStream.class);
+        verify(fileStorageService).store(stored.capture(), eq("scores/score-1/original/recording.mid"));
+        assertThat(stored.getValue().readAllBytes()).isEqualTo(midi);
+        ArgumentCaptor<ScoreFile> files = ArgumentCaptor.forClass(ScoreFile.class);
+        verify(scoreFileRepository, org.mockito.Mockito.times(2)).save(files.capture());
+        assertThat(files.getAllValues().get(1).getFileType()).isEqualTo(FileType.ORIGINAL_MIDI);
+        long xmlBytes = xml.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+        verify(entitlementService).checkStorage("m-1", xmlBytes + midi.length);
+    }
+
+    @Test
+    void recordedScoreRejectsARawFileThatIsNotMidi() {
+        for (String raw :
+                new String[] {"not base64!", java.util.Base64.getEncoder().encodeToString(new byte[40])}) {
+            RecordedScoreRequest request = recorded(recordedXml(1));
+            request.setRawMidi(raw);
+            assertThat(recordedErrorOf(request)).isEqualTo(ScoreErrorCode.MIDI_INVALID);
+        }
+        RecordedScoreRequest huge = recorded(recordedXml(1));
+        huge.setRawMidi("A".repeat(2 * 1024 * 1024));
+        assertThat(recordedErrorOf(huge)).isEqualTo(ScoreErrorCode.FILE_TOO_LARGE);
+        verify(scoreRepository, never()).save(any());
+    }
+
+    @Test
     void recordedScoreRejectsBrokenOrUnsafeMusicXmlWithoutSaving() {
         assertThat(recordedErrorOf(recorded(null))).isEqualTo(ScoreErrorCode.MUSICXML_INVALID);
         assertThat(recordedErrorOf(recorded("  "))).isEqualTo(ScoreErrorCode.MUSICXML_INVALID);

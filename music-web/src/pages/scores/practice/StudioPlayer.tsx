@@ -33,6 +33,7 @@ import {
   StudioWaterfall,
 } from '../../../components/player/studio/StudioPracticeVisuals';
 import type { StudioVisualFeedback } from '../../../components/player/studio/StudioPracticeVisuals';
+import { MidiDevicePicker } from '../../../components/player/studio/MidiDevicePicker';
 import { StudioMicTester } from '../../../components/player/studio/StudioMicTester';
 import { Icon } from '../../../components/ui';
 import Modal from '../../../components/scores/common/Modal';
@@ -120,6 +121,7 @@ export default function StudioPlayer() {
   const [micModel, setMicModel] = useState<{ status: 'ready' | 'error'; backend?: string } | null>(null);
   // ST-07: đàn MIDI nối qua Web MIDI API (BE đã nhận nguồn MIDI)
   const [midiStatus, setMidiStatus] = useState<MidiStatus | null>(null);
+  const [midiDeviceId, setMidiDeviceId] = useState(savedSettings.midiDeviceId);
   const [isPlayingPreview, setIsPlayingPreview] = useState(false);
   const previewTimeoutRef = useRef<number[]>([]);
   useEffect(() => {
@@ -445,12 +447,13 @@ export default function StudioPlayer() {
 
   const onPlayNote = useCallback(
     // velocity: lực đánh 0–1 (phím ảo tính theo chỗ bấm trên phím, như bàn phím ở trang đăng nhập)
-    (midi: number, velocity = 0.8) => {
+    // at: lúc nhấn thật (timestamp của đàn MIDI), để main thread bận không làm nốt bị chấm trễ
+    (midi: number, velocity = 0.8, at = performance.now()) => {
       const currentSession = sessionRef.current;
       const scorer = currentSession?.mode === 'WAIT' ? waitScorerRef.current : scorerRef.current;
       // chỉ khóa khi phiên đang lưu / đang hủy; hết phiên rồi vẫn đàn thử được
       if (currentSession && inputLockedRef.current) return;
-      const playedMs = sessionRef.current ? Math.round(performance.now() - startedAtRef.current) : 0;
+      const playedMs = sessionRef.current ? Math.round(at - startedAtRef.current) : 0;
       try {
         // chưa có phiên, hoặc đang đếm ngược trước nốt đầu: chỉ phát tiếng, không chấm
         if (!currentSession || !scorer || playedMs < -DEFAULT_TOLERANCE_WINDOW_MS) {
@@ -462,7 +465,7 @@ export default function StudioPlayer() {
         const waitScorer = currentSession.mode === 'WAIT' ? waitScorerRef.current : null;
         const currentStep = waitScorer?.getCurrentStep() ?? null;
         const stepTransitionCount = waitScorer?.getStepTransitionCount() ?? 0;
-        elapsedMsRef.current = playedMs;
+        elapsedMsRef.current = Math.max(elapsedMsRef.current, playedMs);
         const playedHand =
           handModeRef.current === 'LEFT_ONLY'
             ? ('LEFT' as const)
@@ -488,7 +491,7 @@ export default function StudioPlayer() {
             void finishRef.current(true, playedMs);
           }
         } else {
-          lastScoredAtRef.current = playedMs;
+          lastScoredAtRef.current = Math.max(lastScoredAtRef.current, playedMs);
         }
       } catch (error) {
         toast.error(translateError(error, t('studioPlayer.errors.input')));
@@ -503,8 +506,11 @@ export default function StudioPlayer() {
     let disconnect: (() => void) | null = null;
     let alive = true;
     void connectMidi(
-      (midi, velocity) => onPlayNote(midi, velocity),
+      (midi, velocity, at) => onPlayNote(midi, velocity, at),
       (status) => alive && setMidiStatus(status),
+      undefined,
+      undefined,
+      { deviceId: midiDeviceId },
     ).then((stop) => {
       if (alive) disconnect = stop;
       else stop();
@@ -513,7 +519,7 @@ export default function StudioPlayer() {
       alive = false;
       disconnect?.();
     };
-  }, [inputSource, onPlayNote]);
+  }, [inputSource, onPlayNote, midiDeviceId]);
 
   // Bàn phím máy tính: chưa bắt đầu luyện cũng đàn được (chỉ phát tiếng), phím đang giữ thì sáng trên đàn
   useEffect(() => {
@@ -547,7 +553,7 @@ export default function StudioPlayer() {
       const midi = computerKeyboardBaseRef.current + semitone;
       held.set(event.code, midi);
       publish();
-      onPlayNote(midi);
+      onPlayNote(midi, undefined, event.timeStamp);
     };
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
@@ -1058,6 +1064,16 @@ export default function StudioPlayer() {
                               ? t('studioPlayer.setup.midi.none')
                               : t('studioPlayer.setup.midi.ready', { devices: midiStatus.devices.join(', ') })}
                     </p>
+                  )}
+                  {inputSource === 'MIDI' && (
+                    <MidiDevicePicker
+                      status={midiStatus}
+                      value={midiDeviceId}
+                      onChange={(id) => {
+                        saveStudioSettings({ midiDeviceId: id });
+                        setMidiDeviceId(id);
+                      }}
+                    />
                   )}
                   {inputSource === 'MIC' && (
                     <p className="studio-player__field-hint" role="status">

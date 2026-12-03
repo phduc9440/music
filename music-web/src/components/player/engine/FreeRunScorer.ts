@@ -125,7 +125,8 @@ export class FreeRunScorer {
       throw new RangeError('Hand must be LEFT or RIGHT');
     }
 
-    const events = this.advanceTo(playedMs);
+    // playedMs là lúc nhấn thật; callback chạy trễ thì bộ đếm giờ có thể đã đi qua mốc đó, không lùi giờ lại
+    const events = this.advanceTo(Math.max(playedMs, this.currentTimeMs ?? playedMs));
     const matchIndex = this.closestExpectedNote(playedMidi, note.hand ?? null, playedMs, true);
     if (matchIndex >= 0) {
       const expected = this.pending[matchIndex];
