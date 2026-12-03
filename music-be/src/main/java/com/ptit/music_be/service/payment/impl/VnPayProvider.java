@@ -1,5 +1,6 @@
 package com.ptit.music_be.service.payment.impl;
 
+import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -46,6 +47,7 @@ public class VnPayProvider implements PaymentProvider {
     static final ZoneId VN_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
     private static final String SUCCESS_CODE = "00";
+    private static final String NOT_FOUND_CODE = "91";
 
     private final VnPayProperties props;
     private final ObjectMapper objectMapper;
@@ -64,11 +66,6 @@ public class VnPayProvider implements PaymentProvider {
 
     @Override
     public PaymentInit createPayment(PaymentOrder order, PaymentContext context) {
-        ZonedDateTime now = ZonedDateTime.now(VN_ZONE);
-        // Hết hạn tính theo thời gian còn lại của đơn để không phụ thuộc múi giờ máy chủ
-        ZonedDateTime expire = now.plus(
-                Duration.between(LocalDateTime.now(), order.getExpiresAt()).abs());
-
         Map<String, String> p = new TreeMap<>();
         p.put("vnp_Version", "2.1.0");
         p.put("vnp_Command", "pay");
@@ -84,8 +81,8 @@ public class VnPayProvider implements PaymentProvider {
         p.put("vnp_Locale", "en".equals(context.locale()) ? "en" : "vn");
         p.put("vnp_ReturnUrl", props.getReturnUrl());
         p.put("vnp_IpAddr", vnpIp(context.clientIp()));
-        p.put("vnp_CreateDate", STAMP.format(now));
-        p.put("vnp_ExpireDate", STAMP.format(expire));
+        p.put("vnp_CreateDate", vnTime(order.linkCreatedAt()));
+        p.put("vnp_ExpireDate", vnTime(order.getExpiresAt()));
 
         String query = canonical(p);
         return new PaymentInit(props.getPayUrl() + "?" + query + "&vnp_SecureHash=" + sign(query));
@@ -124,12 +121,10 @@ public class VnPayProvider implements PaymentProvider {
         if (!props.isConfigured()) {
             return Optional.empty();
         }
-        ZonedDateTime created = order.getCreatedAt() == null
-                ? ZonedDateTime.now(VN_ZONE)
-                : order.getCreatedAt().atZone(ZoneId.systemDefault()).withZoneSameInstant(VN_ZONE);
         String requestId = UUID.randomUUID().toString().replace("-", "");
         String createDate = STAMP.format(ZonedDateTime.now(VN_ZONE));
-        String txnDate = STAMP.format(created);
+        // Phải bằng vnp_CreateDate của link thanh toán, nếu không VNPay báo không có giao dịch
+        String txnDate = vnTime(order.linkCreatedAt());
         String orderInfo = "Kiem tra ket qua giao dich " + order.getOrderCode();
         String ip = "127.0.0.1";
         // Thứ tự trường ký theo tài liệu VNPay querydr
@@ -163,21 +158,22 @@ public class VnPayProvider implements PaymentProvider {
                     .build();
             HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() != 200) {
-                log.warn("VNPay querydr đơn {} trả HTTP {}", order.getOrderCode(), response.statusCode());
-                return Optional.empty();
+                throw new NoAnswerException("HTTP " + response.statusCode());
             }
-            return parseQueryResponse(objectMapper.readTree(response.body()), order.getOrderCode());
+            return parseQueryResponse(objectMapper.readTree(response.body()));
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return Optional.empty();
-        } catch (Exception e) {
-            log.warn("VNPay querydr đơn {} lỗi: {}", order.getOrderCode(), e.getMessage());
-            return Optional.empty();
+            throw new NoAnswerException("bị ngắt khi đang chờ cổng");
+        } catch (IOException e) {
+            throw new NoAnswerException("lỗi kết nối: " + e);
         }
     }
 
-    /** Đọc phản hồi querydr và kiểm chữ ký; chữ ký sai hoặc cổng không có giao dịch thì trả rỗng. */
-    Optional<PaymentCallback> parseQueryResponse(JsonNode json, String orderCode) {
+    /**
+     * Đọc phản hồi querydr và kiểm chữ ký. Cổng không có giao dịch (mã 91) thì trả rỗng; chữ ký sai hoặc mã lỗi khác thì
+     * ném {@link NoAnswerException}.
+     */
+    Optional<PaymentCallback> parseQueryResponse(JsonNode json) {
         String[] fields = {
             "vnp_ResponseId",
             "vnp_Command",
@@ -203,17 +199,20 @@ public class VnPayProvider implements PaymentProvider {
             data.append(json.path(fields[i]).asText(""));
         }
         String received = json.path("vnp_SecureHash").asText("");
+        String code = json.path("vnp_ResponseCode").asText();
+        if (received.isEmpty() && !SUCCESS_CODE.equals(code)) {
+            // VNPay báo lỗi thì không kèm chữ ký; mã 91 chỉ đóng đơn, không bật gói, nên không cần chữ ký
+            return noTransaction(json, code);
+        }
         boolean valid = props.isConfigured()
                 && MessageDigest.isEqual(
                         sign(data.toString()).getBytes(StandardCharsets.US_ASCII),
                         received.toLowerCase().getBytes(StandardCharsets.US_ASCII));
         if (!valid) {
-            log.warn("VNPay querydr đơn {} sai chữ ký phản hồi, bỏ qua", orderCode);
-            return Optional.empty();
+            throw new NoAnswerException("sai chữ ký phản hồi");
         }
-        if (!SUCCESS_CODE.equals(json.path("vnp_ResponseCode").asText())) {
-            // 91 = không tìm thấy giao dịch: khách chưa từng trả
-            return Optional.empty();
+        if (!SUCCESS_CODE.equals(code)) {
+            return noTransaction(json, code);
         }
         long amount;
         try {
@@ -228,6 +227,20 @@ public class VnPayProvider implements PaymentProvider {
                 amount,
                 json.path("vnp_TransactionNo").asText(null),
                 success));
+    }
+
+    /** Mã 91 là không tìm thấy giao dịch (khách chưa trả); mã khác là cổng không trả lời được. */
+    private static Optional<PaymentCallback> noTransaction(JsonNode json, String code) {
+        if (NOT_FOUND_CODE.equals(code)) {
+            return Optional.empty();
+        }
+        throw new NoAnswerException(
+                "mã " + code + ", " + json.path("vnp_Message").asText());
+    }
+
+    /** Giờ máy chủ → chuỗi giờ Việt Nam của VNPay. */
+    private static String vnTime(LocalDateTime time) {
+        return STAMP.format(time.atZone(ZoneId.systemDefault()).withZoneSameInstant(VN_ZONE));
     }
 
     private static String canonical(Map<String, String> sorted) {

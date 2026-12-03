@@ -10,7 +10,7 @@ import lombok.extern.slf4j.Slf4j;
 
 /**
  * Mỗi 5 phút đối soát các đơn PENDING quá hạn: hỏi lại cổng (querydr) từng đơn; cổng báo đã trả thì PAID và bật gói,
- * báo thất bại thì FAILED, còn lại EXPIRED. IPN đến muộn cho đơn đã EXPIRED vẫn bật gói (xem
+ * báo thất bại thì FAILED, không có giao dịch thì EXPIRED; không hỏi được thì để PENDING và hỏi lại lần sau. IPN đến muộn cho đơn đã EXPIRED vẫn bật gói (xem
  * PaymentServiceImpl.handleIpn).
  */
 @Slf4j

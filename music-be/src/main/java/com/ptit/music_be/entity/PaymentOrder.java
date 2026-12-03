@@ -25,6 +25,9 @@ import lombok.experimental.FieldDefaults;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class PaymentOrder {
 
+    /** Mỗi lần lấy link thanh toán (tạo đơn, mua lại, thanh toán tiếp) đơn có hạn mới chừng này phút. */
+    public static final int LINK_TTL_MINUTES = 15;
+
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     String id;
@@ -79,4 +82,12 @@ public class PaymentOrder {
 
     @Column(name = "paid_at")
     LocalDateTime paidAt;
+
+    /**
+     * Lúc lấy link thanh toán gần nhất, suy từ hạn đơn. VNPay tra cứu giao dịch theo đúng giờ tạo của link, không phải giờ
+     * tạo đơn: hai giờ này khác nhau khi khách lấy lại link.
+     */
+    public LocalDateTime linkCreatedAt() {
+        return expiresAt.minusMinutes(LINK_TTL_MINUTES);
+    }
 }

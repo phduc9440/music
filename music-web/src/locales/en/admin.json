@@ -702,6 +702,7 @@
       "FAILED": "Gateway reports failed",
       "EXPIRED": "Expired, no transaction",
       "ALREADY_HANDLED": "Already handled by IPN",
+      "NO_ANSWER": "No answer from gateway, will retry",
       "RESUMED": "Buyer just reopened the link"
     }
   },

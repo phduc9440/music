@@ -52,9 +52,11 @@ import lombok.extern.slf4j.Slf4j;
 @Service
 public class PaymentServiceImpl implements PaymentService {
 
-    static final int ORDER_TTL_MINUTES = 15;
     /** Hai đơn đã trả của cùng người cách nhau không quá khoảng này thì cần xem lại (P-04). */
     public static final java.time.Duration REVIEW_WINDOW = java.time.Duration.ofMinutes(30);
+
+    /** Cổng không trả lời thì hỏi lại ở các lần chạy sau, tới khi đơn quá hạn chừng này mới đóng EXPIRED. */
+    static final java.time.Duration QUERY_RETRY_WINDOW = java.time.Duration.ofHours(24);
 
     private final PaymentOrderRepository orderRepository;
     private final PlanRepository planRepository;
@@ -148,7 +150,7 @@ public class PaymentServiceImpl implements PaymentService {
                     .amount(amount)
                     .provider(type)
                     .status(PaymentStatus.PENDING)
-                    .expiresAt(LocalDateTime.now().plusMinutes(ORDER_TTL_MINUTES))
+                    .expiresAt(LocalDateTime.now().plusMinutes(PaymentOrder.LINK_TTL_MINUTES))
                     .build());
         }
 
@@ -192,11 +194,11 @@ public class PaymentServiceImpl implements PaymentService {
         LocalDateTime now = LocalDateTime.now();
         PaymentOrder reuse = null;
         for (PaymentOrder o : orderRepository.findByMemberEmailOrderByCreatedAtDesc(member.getEmail())) {
-            if (o.getStatus() != PaymentStatus.PENDING) {
+            // Đơn quá hạn để job đối soát đóng: có thể khách đã trả mà chưa hỏi được cổng
+            if (o.getStatus() != PaymentStatus.PENDING || !o.getExpiresAt().isAfter(now)) {
                 continue;
             }
-            boolean same = o.getExpiresAt().isAfter(now)
-                    && o.getPlan().getId().equals(plan.getId())
+            boolean same = o.getPlan().getId().equals(plan.getId())
                     && o.getAmount() == (period == BillingPeriod.MONTH ? plan.getPriceMonth() : plan.getPriceYear())
                     && o.getPeriod() == period
                     && o.getProvider() == type;
@@ -208,7 +210,7 @@ public class PaymentServiceImpl implements PaymentService {
             }
         }
         if (reuse != null) {
-            reuse.setExpiresAt(now.plusMinutes(ORDER_TTL_MINUTES));
+            reuse.setExpiresAt(now.plusMinutes(PaymentOrder.LINK_TTL_MINUTES));
             orderRepository.save(reuse);
         }
         return reuse;
@@ -233,7 +235,7 @@ public class PaymentServiceImpl implements PaymentService {
             throw new AppException(BillingErrorCode.PAYMENT_ORDER_NOT_PAYABLE);
         }
         requirePurchaseNeeded(order.getPlan(), order.getMember().getId());
-        order.setExpiresAt(LocalDateTime.now().plusMinutes(ORDER_TTL_MINUTES));
+        order.setExpiresAt(LocalDateTime.now().plusMinutes(PaymentOrder.LINK_TTL_MINUTES));
         orderRepository.save(order);
         String locale = order.getMember().getLocale() == AppLocale.EN ? "en" : "vn";
         PaymentOrderResponse response = toResponse(order, false);
@@ -402,7 +404,8 @@ public class PaymentServiceImpl implements PaymentService {
      *       nào, để IPN / trang return của đơn đó không phải chờ;
      *   <li>mở giao dịch riêng, khóa member → đơn như IPN ({@link #lockOwnerThenOrder}) và xét lại trạng thái mới nhất:
      *       đơn đã được IPN xử lý hoặc vừa được resume (hạn mới) thì bỏ qua, không bật gói lần hai, không ghi đè PAID;
-     *   <li>cổng báo đã trả → PAID và bật gói; báo thất bại → FAILED; không có câu trả lời hợp lệ → EXPIRED.
+     *   <li>cổng báo đã trả → PAID và bật gói; báo thất bại → FAILED; cổng không có giao dịch → EXPIRED;
+     *       không hỏi được cổng → để PENDING cho lần chạy sau, quá {@link #QUERY_RETRY_WINDOW} mới EXPIRED.
      * </ol>
      *
      * Không cần {@code entityManager.refresh}: mỗi đơn chạy trong giao dịch mới nên persistence context mới, và đơn
@@ -430,8 +433,9 @@ public class PaymentServiceImpl implements PaymentService {
 
     /**
      * Đối soát một đơn; trả kết quả PAID / FAILED / EXPIRED (đã đóng), ALREADY_HANDLED (IPN đã xử lý trong lúc hỏi cổng),
-     * RESUMED (người dùng vừa lấy lại link), hoặc null nếu đơn không còn chờ nên không hỏi cổng. Mỗi lần đã hỏi cổng
-     * đều ghi nhật ký QUERYDR, sau khi giao dịch của đơn kết thúc (lúc không còn giữ khóa).
+     * RESUMED (người dùng vừa lấy lại link), NO_ANSWER (không hỏi được cổng, để lần chạy sau), hoặc null nếu đơn không
+     * còn chờ nên không hỏi cổng. Mỗi lần đã hỏi cổng đều ghi nhật ký QUERYDR, sau khi giao dịch của đơn kết thúc (lúc
+     * không còn giữ khóa).
      */
     private String reconcile(String orderCode) {
         PaymentOrder snapshot = readTx.execute(status -> orderRepository
@@ -442,7 +446,17 @@ public class PaymentServiceImpl implements PaymentService {
             return null;
         }
         PaymentProvider provider = providers.get(snapshot.getProvider());
-        Optional<PaymentCallback> answer = provider == null ? Optional.empty() : provider.queryTransaction(snapshot);
+        Optional<PaymentCallback> answer = Optional.empty();
+        String error = null;
+        try {
+            if (provider != null) {
+                answer = provider.queryTransaction(snapshot);
+            }
+        } catch (PaymentProvider.NoAnswerException e) {
+            error = e.getMessage();
+            log.warn("Không hỏi được cổng về đơn {}: {}", orderCode, error);
+        }
+        boolean noAnswer = error != null;
         Optional<PaymentCallback> trusted = answer.filter(
                 a -> a.validSignature() && orderCode.equals(a.orderCode()) && snapshot.getAmount() == a.amount());
 
@@ -464,19 +478,23 @@ public class PaymentServiceImpl implements PaymentService {
                     log.info("Đối soát đơn {}: cổng báo {}", orderCode, paid ? "đã trả tiền" : "thất bại");
                     return paid ? "PAID" : "FAILED";
                 }
+                if (noAnswer && order.getExpiresAt().plus(QUERY_RETRY_WINDOW).isAfter(LocalDateTime.now())) {
+                    return "NO_ANSWER";
+                }
                 order.setStatus(PaymentStatus.EXPIRED);
                 orderRepository.save(order);
                 return "EXPIRED";
             });
             return outcome;
         } finally {
-            eventService.record(PaymentEventSource.QUERYDR, orderCode, answerPayload(answer, trusted), outcome, null);
+            eventService.record(
+                    PaymentEventSource.QUERYDR, orderCode, answerPayload(answer, trusted, error), outcome, null);
         }
     }
 
     /** Câu trả lời querydr đã đọc, để ghi nhật ký (cổng không trả lời thì answered = false). */
     private static Map<String, Object> answerPayload(
-            Optional<PaymentCallback> answer, Optional<PaymentCallback> trusted) {
+            Optional<PaymentCallback> answer, Optional<PaymentCallback> trusted, String error) {
         Map<String, Object> m = new java.util.LinkedHashMap<>();
         m.put("answered", answer.isPresent());
         answer.ifPresent(a -> {
@@ -487,6 +505,9 @@ public class PaymentServiceImpl implements PaymentService {
             m.put("success", a.success());
         });
         m.put("trusted", trusted.isPresent());
+        if (error != null) {
+            m.put("error", error);
+        }
         return m;
     }
 

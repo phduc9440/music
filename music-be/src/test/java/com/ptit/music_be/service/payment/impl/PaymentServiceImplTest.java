@@ -346,6 +346,50 @@ class PaymentServiceImplTest {
         verify(subscriptions, times(1)).activate(any(), any(), any(), eq(SubscriptionSource.PAYMENT));
     }
 
+    /** Cổng lỗi: đơn giữ PENDING, lần chạy sau hỏi lại và bật gói khi cổng báo đã trả. */
+    @Test
+    void expirePendingAsksAgainWhenGatewayDoesNotAnswer() {
+        overdue("MU1");
+        when(provider.queryTransaction(order))
+                .thenThrow(new PaymentProvider.NoAnswerException("mã 99"))
+                .thenReturn(Optional.of(new PaymentCallback(true, "MU1", 99000, "TXN9", true)));
+
+        assertEquals(0, service.expirePending());
+        assertEquals(PaymentStatus.PENDING, order.getStatus());
+        verify(events).record(any(), eq("MU1"), any(), eq("NO_ANSWER"), any());
+
+        assertEquals(1, service.expirePending());
+        assertEquals(PaymentStatus.PAID, order.getStatus());
+        verify(subscriptions, times(1)).activate(any(), any(), any(), eq(SubscriptionSource.PAYMENT));
+    }
+
+    @Test
+    void expirePendingGivesUpAfterRetryWindow() {
+        overdue("MU1");
+        order.setExpiresAt(
+                LocalDateTime.now().minus(PaymentServiceImpl.QUERY_RETRY_WINDOW).minusMinutes(1));
+        when(provider.queryTransaction(order)).thenThrow(new PaymentProvider.NoAnswerException("mã 99"));
+
+        assertEquals(1, service.expirePending());
+        assertEquals(PaymentStatus.EXPIRED, order.getStatus());
+    }
+
+    /** Mua lại khi đơn cũ quá hạn còn chờ đối soát: tạo đơn mới, không đóng đơn cũ trước khi hỏi được cổng. */
+    @Test
+    void buyingAgainLeavesOverdueOrderForReconcileJob() {
+        loginAsBuyer();
+        order.setExpiresAt(LocalDateTime.now().minusMinutes(1));
+        when(plans.findByCode("PRO")).thenReturn(Optional.of(pro));
+        when(orders.findByMemberEmailOrderByCreatedAtDesc("a@x.com")).thenReturn(List.of(order));
+        when(orders.save(any())).thenAnswer(i -> i.getArgument(0));
+        when(provider.createPayment(any(), any())).thenReturn(new PaymentProvider.PaymentInit("https://pay/url"));
+
+        var result = service.createOrder(new CreatePaymentOrderRequest("PRO", BillingPeriod.MONTH, null), "1.1.1.1");
+
+        assertEquals(PaymentStatus.PENDING, order.getStatus());
+        org.junit.jupiter.api.Assertions.assertNotEquals("MU1", result.getOrderCode());
+    }
+
     @Test
     void expirePendingIgnoresGatewayAnswerWithWrongAmount() {
         overdue("MU1");

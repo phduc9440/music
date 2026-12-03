@@ -108,7 +108,7 @@ export interface PaymentEvent {
   id: string;
   source: PaymentEventSource;
   /** IPN/RETURN: OK, ALREADY_CONFIRMED, INVALID_SIGNATURE, ORDER_NOT_FOUND, INVALID_AMOUNT, ERROR.
-   * QUERYDR: PAID, FAILED, EXPIRED, ALREADY_HANDLED, RESUMED, ERROR. */
+   * QUERYDR: PAID, FAILED, EXPIRED, ALREADY_HANDLED, RESUMED, NO_ANSWER, ERROR. */
   result: string;
   /** Tham số thô (JSON). */
   payload?: string | null;
