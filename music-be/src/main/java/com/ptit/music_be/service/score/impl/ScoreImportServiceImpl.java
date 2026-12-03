@@ -14,6 +14,7 @@ import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -58,6 +59,7 @@ import com.ptit.music_be.utils.SecurityUtils;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
+import lombok.experimental.NonFinal;
 import lombok.extern.slf4j.Slf4j;
 
 @Service
@@ -72,8 +74,15 @@ public class ScoreImportServiceImpl implements ScoreImportService {
     static final int MAX_FILE_NAME_LENGTH = 255;
 
     static final int MAX_COMPOSER_LENGTH = 255;
-    /** Giới hạn dung lượng XML sau khi giải nén (chống zip bomb). */
-    static final int MAX_XML_BYTES = 50 * 1024 * 1024;
+    /**
+     * Giới hạn dung lượng XML (với .mxl là sau khi giải nén), khớp giới hạn lưu của Editor: bản lớn hơn nhập được cũng không
+     * lưu được (BUG-011).
+     */
+    static final int DEFAULT_MAX_XML_BYTES = 5 * 1024 * 1024;
+
+    @NonFinal
+    @Value("${app.editor.max-musicxml-bytes:" + DEFAULT_MAX_XML_BYTES + "}")
+    int maxXmlBytes = DEFAULT_MAX_XML_BYTES;
 
     MemberRepository memberRepository;
     TagRepository tagRepository;
@@ -134,6 +143,11 @@ public class ScoreImportServiceImpl implements ScoreImportService {
         ImportKind kind = kindFromExtension(file.getOriginalFilename());
         if (kind == null) {
             throw new AppException(ScoreErrorCode.IMPORT_TYPE_NOT_SUPPORTED);
+        }
+
+        // .mxl là file nén: kiểm dung lượng khi giải nén
+        if ((kind == ImportKind.MUSICXML || kind == ImportKind.XML) && file.getSize() > maxXmlBytes) {
+            throw new AppException(ScoreErrorCode.FILE_TOO_LARGE);
         }
 
         // Kiểm tra thể loại trước khi ghi gì vào DB hay đĩa: id sai thì từ chối cả lần import
@@ -347,9 +361,9 @@ public class ScoreImportServiceImpl implements ScoreImportService {
             ZipEntry entry;
             while ((entry = in.getNextEntry()) != null) {
                 if (!entry.isDirectory() && entry.getName().equals(name)) {
-                    byte[] content = in.readNBytes(MAX_XML_BYTES + 1);
-                    if (content.length > MAX_XML_BYTES) {
-                        throw new AppException(ScoreErrorCode.MUSICXML_FILE_INVALID);
+                    byte[] content = in.readNBytes(maxXmlBytes + 1);
+                    if (content.length > maxXmlBytes) {
+                        throw new AppException(ScoreErrorCode.FILE_TOO_LARGE);
                     }
                     return content;
                 }

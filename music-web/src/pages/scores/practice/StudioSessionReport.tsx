@@ -108,6 +108,9 @@ export default function StudioSessionReport() {
                   </div>
                 ))}
               </div>
+              {report.counts.wrongOctave > 0 && (
+                <p>{t('studioReport.report.wrongOctave', { count: report.counts.wrongOctave })}</p>
+              )}
             </section>
 
             <section className="studio-report__section">

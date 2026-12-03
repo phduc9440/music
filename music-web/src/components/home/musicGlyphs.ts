@@ -25,7 +25,7 @@ export function makeGlyph(kind: Glyph, { ledger = false, sharp = false } = {}) {
   const g = canvas.getContext('2d')!;
   const cx = GLYPH_W / 2;
   const cy = GLYPH_H / 2;
-  g.fillStyle = '#fff';
+  g.fillStyle = 'white';
 
   if (ledger) g.fillRect(cx - 34, cy - 2, 68, 4);
   if (sharp) {
@@ -84,7 +84,7 @@ export function makeBeamedGlyph() {
   canvas.width = GLYPH_W;
   canvas.height = GLYPH_H;
   const g = canvas.getContext('2d')!;
-  g.fillStyle = '#fff';
+  g.fillStyle = 'white';
   const heads: [number, number][] = [
     [34, 176],
     [88, 152],

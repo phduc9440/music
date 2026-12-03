@@ -19,6 +19,7 @@ import { loadStudioSettings, saveStudioSettings } from '../../../components/play
 import { DEFAULT_TOLERANCE_WINDOW_MS, FreeRunScorer } from '../../../components/player/engine/FreeRunScorer';
 import type { PracticeNoteEvent } from '../../../components/player/engine/FreeRunScorer';
 import { WaitModeScorer } from '../../../components/player/engine/WaitModeScorer';
+import { isWrongOctave } from '../../../components/player/engine/octave';
 import { StudioMicError, StudioMicInput } from '../../../components/player/engine/StudioMicInput';
 import { STUDIO_KEYBOARD_MAP } from '../../../components/player/engine/studioKeyboardMap';
 import { connectMidi } from '../../../components/player/engine/webMidiInput';
@@ -106,6 +107,7 @@ export default function StudioPlayer() {
   const [waitVisualElapsedMs, setWaitVisualElapsedMs] = useState(0);
   const [scoreDuration, setScoreDuration] = useState(0);
   const [lastResult, setLastResult] = useState<StudioEventResult | null>(null);
+  const [lastWrongOctave, setLastWrongOctave] = useState(false);
   const [counts, setCounts] = useState(emptyCounts);
   const [busy, setBusy] = useState(false);
   const [showWaterfall, setShowWaterfall] = useState(true);
@@ -204,6 +206,7 @@ export default function StudioPlayer() {
       return next;
     });
     setLastResult(mapped[mapped.length - 1].result);
+    setLastWrongOctave(isWrongOctave(mapped[mapped.length - 1]));
     setVisualFeedback((current) => {
       const recent = current.filter((event) => event.atMs >= Math.max(0, elapsedMsRef.current - 1200));
       const additions = mapped.flatMap((event) => {
@@ -213,6 +216,7 @@ export default function StudioPlayer() {
           {
             midi,
             result: event.result,
+            wrongOctave: isWrongOctave(event),
             atMs: feedbackAtMs ?? event.playedMs ?? elapsedMsRef.current,
             // nốt sai chỉ gắn với nốt chuẩn để báo cáo theo ô; trên màn hình không tô nốt rơi đó thành "sai"
             noteId: event.result === 'WRONG_PITCH' ? null : event.noteId,
@@ -1420,7 +1424,7 @@ export default function StudioPlayer() {
                   <span>{t('studioPlayer.session.lastResult')}</span>
                   <strong className={lastResult ? `is-${lastResult.toLowerCase().replace('_', '-')}` : ''}>
                     {lastResult
-                      ? t(`studioPlayer.results.${lastResult}`)
+                      ? t(`studioPlayer.results.${lastWrongOctave ? 'WRONG_OCTAVE' : lastResult}`)
                       : t(
                           session.inputSource === 'MIC'
                             ? 'studioPlayer.session.microphonePrompt'

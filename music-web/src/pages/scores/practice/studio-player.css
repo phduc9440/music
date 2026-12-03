@@ -2250,7 +2250,7 @@
   font-size: clamp(0.6rem, 0.72vw, 0.75rem);
   font-weight: 700;
   line-height: 1;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--ui-shadow-ink) 12%, transparent);
   pointer-events: none;
 }
 
@@ -2269,9 +2269,9 @@
 .studio-player__key-badge.is-black-key {
   top: auto;
   bottom: 8px;
-  border-color: rgba(255, 255, 255, 0.35);
+  border-color: color-mix(in srgb, var(--ui-on-cover) 35%, transparent);
   background: var(--ui-primary);
-  color: #fff;
+  color: var(--ui-on-cover);
   font-size: clamp(0.52rem, 0.65vw, 0.65rem);
   min-width: 1.05rem;
   height: 1.05rem;
@@ -2333,8 +2333,8 @@
   margin-top: 0.65rem;
   padding: 0.45rem 0.65rem;
   border-radius: 6px;
-  background: var(--ui-danger-soft, #fef2f2);
-  color: var(--ui-danger, #ef4444);
+  background: var(--ui-danger-soft);
+  color: var(--ui-danger);
   font-size: var(--ui-text-xs);
 }
 

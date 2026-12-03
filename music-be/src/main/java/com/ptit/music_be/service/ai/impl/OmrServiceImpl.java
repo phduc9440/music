@@ -26,6 +26,7 @@ import org.apache.pdfbox.pdmodel.encryption.InvalidPasswordException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -238,7 +239,10 @@ public class OmrServiceImpl implements OmrService {
     }
 
     @Override
-    @Transactional
+    // READ_COMMITTED: các câu đọc trước khi khóa thành viên không được chốt snapshot, nếu không yêu cầu vừa chờ khóa
+    // xong
+    // vẫn đếm số lượt cũ và cùng vượt hạn mức tháng (như BUG-022)
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public AiTaskResponse retry(String scoreId, OmrRetryRequest request) {
         Score score =
                 scoreRepository.findById(scoreId).orElseThrow(() -> new AppException(ScoreErrorCode.SCORE_NOT_EXISTED));

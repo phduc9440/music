@@ -36,6 +36,8 @@ const JUDGE_MARKS: Record<StudioEventResult, string> = {
 export interface StudioVisualFeedback {
   midi: number;
   result: StudioEventResult;
+  /** Đúng tên nốt, sai quãng tám (vẫn là WRONG_PITCH). */
+  wrongOctave?: boolean;
   atMs: number;
   noteId: string | null;
   expectedMs: number | null;
@@ -296,7 +298,7 @@ export function StudioWaterfall({
                   <i className="studio-player__judge-mark" aria-hidden="true">
                     {JUDGE_MARKS[event.result]}
                   </i>
-                  {t(`studioPlayer.results.${event.result}`)}
+                  {t(`studioPlayer.results.${event.wrongOctave ? 'WRONG_OCTAVE' : event.result}`)}
                   {combo >= COMBO_MIN && <strong>×{combo}</strong>}
                 </span>
               </span>

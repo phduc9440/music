@@ -18,7 +18,7 @@ interface Props {
 type ViewState = 'loading' | 'ready' | 'error';
 
 /** Màu nốt đang chơi. */
-const LIT_COLOR = '#e8590c';
+const LIT_COLOR = 'var(--ui-note-lit)';
 
 /** Thời gian chờ sau lần đổi kích thước cuối cùng trước khi vẽ lại (ms). */
 const RESIZE_DEBOUNCE_MS = 250;
@@ -66,7 +66,6 @@ export default function MusicXmlViewer({ xml, firstMeasure, lastMeasure, playhea
         instance.render();
         const cursorOptions = instance.cursorsOptions?.[0];
         if (cursorOptions) {
-          cursorOptions.color = '#ff7a00';
           cursorOptions.alpha = 0; // không vẽ thanh con trỏ: chỉ tô sáng chính các nốt đang chơi
         }
         setState('ready');

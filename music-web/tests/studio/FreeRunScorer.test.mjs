@@ -203,3 +203,15 @@ test('a long note is not reported missed until half of it has passed', () => {
     ['MISSED'],
   );
 });
+
+test('a wrong octave is linked to the note it should have been, not to a nearer unrelated note', () => {
+  const scorer = new FreeRunScorer();
+  scorer.scheduleExpectedNotes([expected('c4', 60, 1000), expected('e4', 64, 1050)]);
+
+  const [octave] = scorer.play({ midi: 72, playedMs: 1050 });
+  assert.deepEqual([octave.result, octave.noteId, octave.expectedMidi], ['WRONG_PITCH', 'c4', 60]);
+  const [wrong] = scorer.play({ midi: 61, playedMs: 1050 });
+  assert.deepEqual([wrong.result, wrong.noteId, wrong.expectedMidi], ['WRONG_PITCH', 'e4', null]);
+  // nốt đúng vẫn đánh được sau đó
+  assert.equal(scorer.play({ midi: 60, playedMs: 1055 })[0].result, 'PERFECT');
+});

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  MIC_EDGE_SAMPLES,
   MIC_HOP_SAMPLES,
   MIC_SAMPLE_RATE,
   MIC_WINDOW_SAMPLES,
@@ -14,13 +15,16 @@ test('emits overlapping model windows only after a full input window is availabl
 
   const [first] = buffer.append(new Float32Array(1).fill(1));
   assert.equal(first.startSample, 0);
-  assert.equal(first.coveredUntilSample, MIC_HOP_SAMPLES);
+  // ranh giới nằm giữa phần chồng lấn, không ở mép đầu cửa sổ sau (xem MIC_EDGE_SAMPLES)
+  assert.equal(first.ownedFromSample, 0);
+  assert.equal(first.coveredUntilSample, MIC_HOP_SAMPLES + MIC_EDGE_SAMPLES);
   assert.equal(first.samples.length, MIC_WINDOW_SAMPLES);
   assert.equal(first.samples.at(-1), 1);
 
   const [second] = buffer.append(new Float32Array(MIC_HOP_SAMPLES));
   assert.equal(second.startSample, MIC_HOP_SAMPLES);
-  assert.equal(second.coveredUntilSample, MIC_HOP_SAMPLES * 2);
+  assert.equal(second.ownedFromSample, first.coveredUntilSample);
+  assert.equal(second.coveredUntilSample, MIC_HOP_SAMPLES * 2 + MIC_EDGE_SAMPLES);
 });
 
 test('flushes the final uncommitted audio and pads short takes with silence', () => {
@@ -43,7 +47,9 @@ test('retains the context needed to analyze the final tail after multiple window
   assert.equal(firstWindows.length, 2);
 
   const finalWindow = buffer.finish();
-  assert.equal(finalWindow.startSample, MIC_HOP_SAMPLES);
+  // cửa sổ cuối bắt đầu ở đúng nhịp kế tiếp và nhận nối tiếp cửa sổ trước, không hở không chồng
+  assert.equal(finalWindow.startSample, MIC_HOP_SAMPLES * 2);
+  assert.equal(finalWindow.ownedFromSample, firstWindows[1].coveredUntilSample);
   assert.equal(finalWindow.coveredUntilSample, MIC_WINDOW_SAMPLES + MIC_HOP_SAMPLES);
   assert.equal(finalWindow.samples[0], 0.25);
 });

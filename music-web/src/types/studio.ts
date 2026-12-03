@@ -103,6 +103,8 @@ export interface StudioSessionCounts {
   early: number;
   late: number;
   wrongPitch: number;
+  /** Trong số wrongPitch: đúng tên nốt nhưng sai quãng tám. */
+  wrongOctave: number;
   missed: number;
 }
 

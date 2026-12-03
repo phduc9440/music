@@ -810,24 +810,9 @@
   display: none;
 }
 
-/* khuôn (thẻ, khung) trong Studio luôn màu trắng, kể cả khi web đang ở theme tối: ghim bộ màu sáng cho cả trang Studio
-   để chữ và viền vẫn đủ tương phản trên nền trắng */
+/* khuôn (thẻ, khung) trong Studio luôn màu trắng: bộ màu sáng ghim ở khối .studio-player trong tokens.css */
 .studio-player {
-  color-scheme: light;
-  --ui-bg: #fff7f1;
-  --ui-surface: #ffffff;
-  --ui-surface-muted: #f6f1ed;
-  --ui-surface-hover: #ffe1ce;
-  --ui-border: #f1cfb9;
-  --ui-border-strong: #f0a77f;
-  --ui-text: #232114;
-  --ui-text-2: #4b4737;
-  --ui-text-3: #5c5744;
-  --ui-primary: #b33a00;
-  --ui-primary-hover: #8f2e00;
-  --ui-primary-soft: #ffe0cc;
-  --ui-primary-ring: rgba(253, 85, 10, 0.3);
-  --studio-glass: #ffffff;
+  --studio-glass: var(--ui-paper);
   color: var(--ui-text);
 }
 

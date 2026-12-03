@@ -253,9 +253,10 @@ export default function ScoreConstellation({ paused, label }: { paused: boolean;
         fresh = false;
       } else {
         ctx.globalCompositeOperation = 'destination-out';
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = `rgba(0, 0, 0, ${TRAIL})`;
+        ctx.globalAlpha = TRAIL;
+        ctx.fillStyle = 'black'; // destination-out chỉ dùng độ đục, không hiện màu
         ctx.fillRect(0, 0, w, h);
+        ctx.globalAlpha = 1;
         ctx.globalCompositeOperation = 'source-over';
       }
       const tw = reduce ? 0 : wall;

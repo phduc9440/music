@@ -10,8 +10,12 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Optional;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,6 +39,7 @@ import com.ptit.music_be.entity.ScoreFile;
 import com.ptit.music_be.event.ScoreImportedEvent;
 import com.ptit.music_be.exception.AppException;
 import com.ptit.music_be.exception.code.BillingErrorCode;
+import com.ptit.music_be.exception.code.ScoreErrorCode;
 import com.ptit.music_be.mapper.ScoreFileMapper;
 import com.ptit.music_be.repository.auth.MemberRepository;
 import com.ptit.music_be.repository.library.TagRepository;
@@ -141,5 +146,28 @@ class ScoreImportServiceImplMidiEventTest {
         assertThat(e.getErrorCode()).isEqualTo(BillingErrorCode.PLAN_LIMIT_REACHED);
         verify(scoreRepository, never()).save(any(Score.class));
         verify(entitlementService).checkStorage("me", midi().length);
+    }
+
+    @Test
+    void musicXmlOver5MbIsRejectedAlsoWhenItIsZipped() throws Exception {
+        byte[] big = ("<?xml version=\"1.0\"?><!--" + "x".repeat(5 * 1024 * 1024) + "--><score-partwise/>")
+                .getBytes(StandardCharsets.UTF_8);
+        ByteArrayOutputStream mxl = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(mxl)) {
+            zip.putNextEntry(new ZipEntry("META-INF/container.xml"));
+            zip.write("<container><rootfiles><rootfile full-path=\"a.xml\"/></rootfiles></container>"
+                    .getBytes(StandardCharsets.UTF_8));
+            zip.putNextEntry(new ZipEntry("a.xml"));
+            zip.write(big);
+        }
+
+        for (MockMultipartFile file : List.of(
+                new MockMultipartFile("file", "a.musicxml", "application/xml", big),
+                new MockMultipartFile("file", "a.xml", "application/xml", big),
+                new MockMultipartFile("file", "a.mxl", "application/zip", mxl.toByteArray()))) {
+            AppException e = assertThrows(AppException.class, () -> service.importScore(file, null, null, null));
+            assertThat(e.getErrorCode()).isEqualTo(ScoreErrorCode.FILE_TOO_LARGE);
+        }
+        verify(scoreRepository, never()).save(any(Score.class));
     }
 }

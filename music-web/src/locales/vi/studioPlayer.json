@@ -85,6 +85,7 @@
     "EARLY": "Chơi sớm",
     "LATE": "Chơi trễ",
     "WRONG_PITCH": "Sai nốt",
+    "WRONG_OCTAVE": "Sai quãng tám",
     "MISSED": "Bỏ lỡ"
   },
   "score": {

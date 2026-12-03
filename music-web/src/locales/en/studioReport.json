@@ -37,6 +37,7 @@
     "measures": "Breakdown by measure",
     "weakest": "Measures to practice",
     "measure": "Measure",
+    "wrongOctave": "Wrong notes with the right name but in the wrong octave: {count}.",
     "noMeasureData": "No measure-level data"
   },
   "counts": {

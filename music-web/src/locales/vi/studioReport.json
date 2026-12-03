@@ -37,6 +37,7 @@
     "measures": "Chi tiết theo ô nhịp",
     "weakest": "Ô nhịp cần luyện thêm",
     "measure": "Ô nhịp",
+    "wrongOctave": "Trong số nốt sai có {count} nốt đúng tên nhưng sai quãng tám.",
     "noMeasureData": "Chưa có dữ liệu theo ô nhịp"
   },
   "counts": {

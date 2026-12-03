@@ -202,6 +202,7 @@
   --ui-staff-ink: #000000;
   --ui-note-selected: #e8500a;
   --ui-note-playing: #2563eb;
+  --ui-note-lit: #e8590c; /* nốt đang chơi ở khung bản nhạc của Studio */
   --ui-loop-region: rgb(37 99 235 / 0.18);
   --ui-measure-error: #dc2626;
   --ui-measure-locked: #7c3aed; /* dùng ở đồng chỉnh sửa (N13) */
@@ -218,6 +219,12 @@
   --ui-diff-added: #15803d;
   --ui-diff-removed: #dc2626;
   --ui-diff-changed: #b45309;
+
+  /* biểu tượng thương hiệu (BrandMark, biểu tượng tab), khớp public/favicon.svg; cố định ở cả hai theme */
+  --ui-brand-from: #01796a;
+  --ui-brand-to: #04201c;
+  --ui-brand-staff: #f4efd9;
+  --ui-brand-ink: #fd550a;
 
   /* 8 màu nhạc cụ / khuông */
   --ui-instrument-1: #2563eb;
@@ -384,4 +391,25 @@
   --ui-cta-ink: var(--ui-brass);
   --ui-danger: var(--ui-stage-danger);
   --ui-danger-soft: var(--ui-stage-bg-2);
+}
+
+/*
+ * Studio luyện tập: khuôn (thẻ, khung) luôn màu trắng, kể cả khi web đang ở theme tối. Ghim bộ màu sáng cho cả trang để
+ * chữ và viền vẫn đủ tương phản trên nền trắng.
+ */
+.studio-player {
+  color-scheme: light;
+  --ui-bg: #fff7f1;
+  --ui-surface: #ffffff;
+  --ui-surface-muted: #f6f1ed;
+  --ui-surface-hover: #ffe1ce;
+  --ui-border: #f1cfb9;
+  --ui-border-strong: #f0a77f;
+  --ui-text: #232114;
+  --ui-text-2: #4b4737;
+  --ui-text-3: #5c5744;
+  --ui-primary: #b33a00;
+  --ui-primary-hover: #8f2e00;
+  --ui-primary-soft: #ffe0cc;
+  --ui-primary-ring: rgba(253, 85, 10, 0.3);
 }
