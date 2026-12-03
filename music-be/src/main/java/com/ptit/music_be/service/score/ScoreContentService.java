@@ -24,6 +24,12 @@ public interface ScoreContentService {
     ScoreContent getMusicXml(String scoreId);
 
     /**
+     * MusicXML hiện hành của một bản đang PUBLIC, cho khách chưa đăng nhập nghe ở trang /s/:id. Bản riêng tư, chờ duyệt hay
+     * đã xóa đều là SCORE_NOT_EXISTED (2001) để không lộ bản có tồn tại; các lỗi khác như {@link #getMusicXml}.
+     */
+    ScoreContent getPublicMusicXml(String scoreId);
+
+    /**
      * Seq cuối của phiên cùng sửa đã nằm trong MusicXML hiện hành ({@code meta.seqTo} khi {@code meta.source = LIVE}).
      * Rỗng nếu version hiện hành không do phiên cùng sửa lưu (lưu tay, khôi phục, OMR) hoặc chưa có MusicXML. Không kiểm
      * quyền: chỉ dịch vụ cùng sửa gọi, sau khi đã đọc MusicXML bằng quyền của người vào phiên.

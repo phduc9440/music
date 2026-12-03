@@ -40,7 +40,7 @@ phần còn lại vẫn chạy:
 | Thiếu | Ảnh hưởng |
 |---|---|
 | `music-ai` | Không có OMR, gợi ý hợp âm, so sánh phiên bản; nhập MusicXML vẫn chạy |
-| MuseScore (`MUSESCORE_PATH`) | Không xuất được MP3 / WAV / PDF / SVG / MIDI và không đổi được MIDI |
+| MuseScore (`MUSESCORE_PATH`) | Không xuất được MP3 / WAV / PDF / SVG; bản nhập từ MIDI được `music-ai` chuyển sang MusicXML thay cho MuseScore |
 | VNPay | Không mua được gói |
 | Google Client ID | Không đăng nhập được bằng Google |
 | Cloudinary | Không tải được ảnh đại diện |

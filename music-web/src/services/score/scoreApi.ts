@@ -105,6 +105,15 @@ export const fetchMusicXmlWithVersion = async (scoreId: string): Promise<{ xml: 
   return { xml: response.data, version: match ? Number(match[1]) : null };
 };
 
+/** MusicXML của một bản công khai, cho khách chưa đăng nhập nghe ở /s/:id/play. */
+export const fetchPublicMusicXml = async (scoreId: string): Promise<string> =>
+  (
+    await apiClient.get<string>(`/public/scores/${scoreId}/musicxml`, {
+      responseType: 'text',
+      transformResponse: (data) => data,
+    })
+  ).data;
+
 /** Chuỗi MusicXML hiện hành của bản nhạc (application/vnd.recordare.musicxml+xml). */
 export const fetchMusicXml = async (scoreId: string): Promise<string> => (await fetchMusicXmlWithVersion(scoreId)).xml;
 

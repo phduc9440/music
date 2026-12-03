@@ -183,16 +183,35 @@ export default function AdminMembers() {
               return (
                 <tr key={m.id}>
                   <td>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                    <div className="adm-member-cell">
                       <Avatar name={m.fullName || m.email} src={m.avatarUrl} size={32} />
-                      <CellTitle sub={m.fullName ? m.email : undefined}>
+                      <CellTitle
+                        sub={m.fullName ? m.email : undefined}
+                        fullTitle={m.fullName ? `${m.fullName} (${m.email})` : m.email}
+                      >
                         <Link to={`/admin/members/${m.id}`}>{m.fullName || m.email}</Link>
                         {isSelf && <span className="adm-subtle"> ({t('admin.members.you')})</span>}
                       </CellTitle>
                     </div>
                   </td>
                   <td>
-                    <Badge tone={roleTone(m)}>{roleLabel(m)}</Badge>
+                    {viewerIsSuper && !targetSuper && roles ? (
+                      <select
+                        className="adm-input adm-member-role"
+                        aria-label={t('admin.roles.assign')}
+                        value={mainRole(m)}
+                        disabled={isSelf || busyId === m.id}
+                        onChange={(e) => changeRole(m, e.target.value)}
+                      >
+                        {roles.map((r) => (
+                          <option key={r.id} value={r.name}>
+                            {roleName(r)}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <Badge tone={roleTone(m)}>{roleLabel(m)}</Badge>
+                    )}
                   </td>
                   <td>
                     {m.plan && (
@@ -217,7 +236,7 @@ export default function AdminMembers() {
                     </Badge>
                   </td>
                   <td className="adm-nowrap adm-muted">{formatDate(m.createdAt)}</td>
-                  <td className="adm-nowrap adm-muted">{formatDateTime(m.lastLoginAt)}</td>
+                  <td className="adm-muted">{formatDateTime(m.lastLoginAt)}</td>
                   <td className="adm-table__actions">
                     <div className="adm-table__actions-inner">
                       <ButtonLink
@@ -227,21 +246,6 @@ export default function AdminMembers() {
                         icon="eye"
                         title={t('admin.members.viewDetails')}
                       />
-                      {viewerIsSuper && !targetSuper && roles && (
-                        <select
-                          className="adm-input"
-                          aria-label={t('admin.roles.assign')}
-                          value={mainRole(m)}
-                          disabled={isSelf || busyId === m.id}
-                          onChange={(e) => changeRole(m, e.target.value)}
-                        >
-                          {roles.map((r) => (
-                            <option key={r.id} value={r.name}>
-                              {roleName(r)}
-                            </option>
-                          ))}
-                        </select>
-                      )}
                       <Button
                         size="sm"
                         variant={locked ? 'secondary' : 'ghost'}

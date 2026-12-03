@@ -309,20 +309,28 @@ public class ExportWorker {
     }
 
     /**
-     * Bản nhạc nhập từ MIDI: MuseScore đổi MIDI gốc thành MusicXML, music-ai chuẩn hóa (gộp track thành piano 2 staff),
+     * Bản nhạc nhập từ MIDI: MuseScore đổi MIDI gốc thành MusicXML, music-ai chuẩn hóa (gộp track thành piano 2 staff);
+     * máy chủ không có MuseScore thì music-ai làm cả hai việc,
      * kết quả là {@code musicxml/v1.musicxml} và các cột {@code scores}. Nhiều track được music-ai gộp theo khóa nhạc và
      * cao độ; các cảnh báo đi vào {@code result_data.warnings}.
      */
     private void convertMidi(Job job, String tmpDir, List<String> storedPaths) throws IOException {
         String taskId = job.taskId();
         updateStep(taskId, AiTaskStep.RENDER, 30);
-        String rawPath = tmpDir + "/raw.musicxml";
-        museScoreCliService.convert(
-                fileStorageService.resolve(job.sourcePath()), fileStorageService.resolve(rawPath), List.of(), taskId);
-
-        updateStep(taskId, AiTaskStep.SAVE, 70);
         String finalPath = "scores/%s/musicxml/v1.musicxml".formatted(job.scoreId());
-        MusicXmlNormalizeResult normalized = aiServiceClient.normalizeMusicXml(rawPath, finalPath);
+        MusicXmlNormalizeResult normalized;
+        if (museScoreCliService.isAvailable()) {
+            String rawPath = tmpDir + "/raw.musicxml";
+            museScoreCliService.convert(
+                    fileStorageService.resolve(job.sourcePath()),
+                    fileStorageService.resolve(rawPath),
+                    List.of(),
+                    taskId);
+            updateStep(taskId, AiTaskStep.SAVE, 70);
+            normalized = aiServiceClient.normalizeMusicXml(rawPath, finalPath);
+        } else {
+            normalized = aiServiceClient.convertMidiToMusicXml(job.sourcePath(), finalPath);
+        }
         if (normalized == null) {
             throw new MuseScoreException(AiTaskError.EXPORT_ERROR, "music-ai không trả kết quả chuẩn hóa");
         }

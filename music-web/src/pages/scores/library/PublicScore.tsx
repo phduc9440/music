@@ -13,8 +13,8 @@ import './public-score.css';
 import { BackLink } from '../../../components/ui';
 
 /**
- * Trang /s/:scoreId cho khách chưa đăng nhập (mục 5.2): thông tin một bản nhạc đang công khai và lời mời đăng nhập để mở,
- * nghe và tập. Người đã đăng nhập được chuyển thẳng sang trang chi tiết đầy đủ. Bản riêng tư, đang chờ duyệt hoặc đã xóa
+ * Trang /s/:scoreId cho khách chưa đăng nhập (mục 5.2): thông tin một bản nhạc đang công khai, nút nghe
+ * ({@link PublicScorePlayer}) và lời mời đăng nhập để sửa, tập và tải về. Người đã đăng nhập được chuyển thẳng sang trang chi tiết đầy đủ. Bản riêng tư, đang chờ duyệt hoặc đã xóa
  * báo không tìm thấy (BE không phân biệt, để không lộ bản có tồn tại).
  */
 export default function PublicScore() {
@@ -112,6 +112,10 @@ export default function PublicScore() {
                     </li>
                   )}
                 </ul>
+                <Link to={`/s/${scoreId}/play`} className="sc-btn sc-btn--primary ps-listen">
+                  <Icon name="play" size={16} />
+                  {t('publicScore.listen')}
+                </Link>
               </div>
             </div>
 
@@ -138,7 +142,7 @@ export default function PublicScore() {
                   </li>
                 )}
               </ul>
-              <Link to="/auth/login" state={loginState} className="sc-btn sc-btn--primary">
+              <Link to="/auth/login" state={loginState} className="sc-btn">
                 {t('publicScore.signIn')}
               </Link>
               <small>{t('publicScore.free')}</small>

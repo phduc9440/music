@@ -1167,6 +1167,19 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+/* Bảng Thành viên vừa khung ở 1366 px kể cả khi SUPER_ADMIN có thêm ô đổi vai trò (A-04): email và tên vai trò dài bị cắt */
+.adm-member-cell {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+.adm-member-cell .adm-cell-title--clamp {
+  max-width: 13rem;
+}
+.adm-shell select.adm-member-role {
+  width: 8.5rem;
+  text-overflow: ellipsis;
+}
 .adm-cell-title--clamp .adm-private {
   display: flex;
   min-width: 0;

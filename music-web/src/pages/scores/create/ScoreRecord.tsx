@@ -745,6 +745,18 @@ export default function ScoreRecord() {
                 >
                   {t('upload.record.undoStep')}
                 </button>
+                {settings.layout === 'PIANO' && (
+                  <button
+                    type="button"
+                    className="sc-btn sc-btn--sm"
+                    disabled={busy || recorder.moveTarget === null}
+                    aria-keyshortcuts="Control+Shift+ArrowUp Control+Shift+ArrowDown"
+                    onClick={() => recorder.moveTarget !== null && recorder.moveLastToStaff(recorder.moveTarget)}
+                  >
+                    {t('upload.record.moveStaff')}
+                    <kbd className="sc-record__kbd">Ctrl+Shift+{recorder.moveTarget === 1 ? '↓' : '↑'}</kbd>
+                  </button>
+                )}
               </div>
               <p className="sc-record__hint sc-record__hint--full">{t('upload.record.shortcutHint')}</p>
             </div>

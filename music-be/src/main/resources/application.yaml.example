@@ -43,6 +43,10 @@ spring:
           auth: true
           starttls:
             enable: true
+          # Máy chủ mail không trả lời thì bỏ sau 10 giây, không giữ luồng gửi mãi (mặc định là chờ vô hạn)
+          connectiontimeout: 10000
+          timeout: 10000
+          writetimeout: 10000
 
 jwt:
   signerKey: ${JWT_SIGNER_KEY:change_me_to_a_long_random_hex_string}

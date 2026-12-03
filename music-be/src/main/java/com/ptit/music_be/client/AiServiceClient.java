@@ -176,6 +176,20 @@ public class AiServiceClient {
     }
 
     /**
+     * Chuyển MIDI trong storage thành MusicXML đã chuẩn hóa ({@code POST /convert/midi-to-musicxml}), đồng bộ. Dùng thay
+     * MuseScore + {@link #normalizeMusicXml} khi máy chủ không có MuseScore; kết quả trả về cùng dạng.
+     */
+    public MusicXmlNormalizeResult convertMidiToMusicXml(String midiPath, String outPath) {
+        return convertClient
+                .post()
+                .uri("/convert/midi-to-musicxml")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("midiPath", midiPath, "outPath", outPath))
+                .retrieve()
+                .body(MusicXmlNormalizeResult.class);
+    }
+
+    /**
      * Chuẩn hóa một file MusicXML trong storage ({@code POST /convert/normalize}), đồng bộ: gộp nhiều part thành piano
      * nhiều staff, đánh lại số ô nhịp, đặt tempo; ghi kết quả ra {@code outPath} và trả metadata để cập nhật
      * {@code scores}. Hai đường dẫn tương đối so với gốc storage và thuộc cùng một bản nhạc.

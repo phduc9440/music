@@ -24,6 +24,7 @@ import type { RawRecording } from './rawRecording';
 import {
   bookLength,
   bookTracks,
+  canMoveToStaff,
   canStartTriplet,
   currentLane,
   EMPTY_BOOK,
@@ -32,6 +33,7 @@ import {
   joinLanes,
   laneSettings,
   maxStepUnits,
+  moveToStaff,
   splitLanes,
   StepInput,
 } from './stepInput';
@@ -592,6 +594,16 @@ export function useMidiRecorder(baseSettings: RecordSettings, onTempo: (bpm: num
     [setBook, setSeparate],
   );
 
+  /** Chuyển nốt vừa ghi sang khuông kia (nốt gần điểm chia rơi nhầm khuông). Phím đang giữ không kéo dài nốt đó nữa. */
+  const moveLastToStaff = useCallback(
+    (staff: number) => {
+      if (!canMoveToStaff(bookRef.current, staff)) return;
+      stepInputRef.current.reset();
+      setBook(moveToStaff(bookRef.current, staff));
+    },
+    [setBook],
+  );
+
   const clear = useCallback(() => {
     if (phase !== 'idle') return;
     stepInputRef.current.reset();
@@ -618,7 +630,7 @@ export function useMidiRecorder(baseSettings: RecordSettings, onTempo: (bpm: num
   );
 
   // Chế độ từng nốt: phím tắt như MuseScore (không khi đang gõ chữ). 2–7 trường độ, "." chấm dôi, 0 dấu lặng, + nối nốt,
-  // Ctrl+3 chùm ba, Ctrl+↑ / ↓ đổi khuông, Backspace bỏ bước vừa ghi; giữ Shift thì phím đàn vào hợp âm vừa ghi
+  // Ctrl+3 chùm ba, Ctrl+↑ / ↓ đổi khuông, Ctrl+Shift+↑ / ↓ chuyển nốt vừa ghi sang khuông đó, Backspace bỏ bước vừa ghi; giữ Shift thì phím đàn vào hợp âm vừa ghi
   useEffect(() => {
     if (mode !== 'step') return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -631,7 +643,7 @@ export function useMidiRecorder(baseSettings: RecordSettings, onTempo: (bpm: num
       }
       if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
         e.preventDefault();
-        selectStaff(e.key === 'ArrowUp' ? 0 : 1);
+        (e.shiftKey ? moveLastToStaff : selectStaff)(e.key === 'ArrowUp' ? 0 : 1);
         return;
       }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -664,7 +676,7 @@ export function useMidiRecorder(baseSettings: RecordSettings, onTempo: (bpm: num
       window.removeEventListener('blur', releaseShift);
       releaseShift();
     };
-  }, [mode, addRest, addTie, undoStep, toggleTriplet, selectStaff]);
+  }, [mode, addRest, addTie, undoStep, toggleTriplet, selectStaff, moveLastToStaff]);
 
   return {
     /** Thiết lập dùng để dựng MusicXML (kèm ô lấy đà). */
@@ -700,6 +712,9 @@ export function useMidiRecorder(baseSettings: RecordSettings, onTempo: (bpm: num
     canUndo: entries.length > 0,
     setSeparate,
     selectStaff,
+    /** Khuông chuyển được nốt vừa ghi sang; null nếu không có nốt nào để chuyển. */
+    moveTarget: [0, 1].find((staff) => canMoveToStaff(book, staff)) ?? null,
+    moveLastToStaff,
     held,
     noteOn,
     noteOff,

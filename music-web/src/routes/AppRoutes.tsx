@@ -10,7 +10,7 @@ import ScoreUpload from '../pages/scores/upload/ScoreUpload';
 import ScoreProcessing from '../pages/scores/upload/ScoreProcessing';
 import ScoreReview from '../pages/scores/upload/ScoreReview';
 import ScoreViewer from '../pages/scores/editor/ScoreViewer';
-import ScorePlayer from '../pages/scores/player/ScorePlayer';
+import ScorePlayer, { PublicScorePlayer } from '../pages/scores/player/ScorePlayer';
 import ShowPerform from '../pages/scores/perform/ShowPerform';
 import EditorSpike from '../pages/scores/editor/EditorSpike';
 import ScoreImport from '../pages/scores/upload/ScoreImport';
@@ -135,6 +135,7 @@ const router = createBrowserRouter(
       <Route element={<GuestLayout />}>
         <Route path="/s/:scoreId" element={<PublicScore />} />
       </Route>
+      <Route path="/s/:id/play" element={<PublicScorePlayer />} />
 
       {/* Trình chỉnh sửa và trình phát dùng toàn màn hình, có thanh công cụ riêng */}
       <Route

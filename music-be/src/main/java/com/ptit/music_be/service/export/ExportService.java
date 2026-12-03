@@ -16,10 +16,10 @@ public interface ExportService {
     ExportResponse requestExport(String scoreId, ExportRequest request);
 
     /**
-     * Chuyển bản nhạc nhập từ MIDI thành MusicXML: tạo task chạy MuseScore trên {@code ORIGINAL_MIDI} rồi chuẩn hóa,
+     * Chuyển bản nhạc nhập từ MIDI thành MusicXML: tạo task chuyển {@code ORIGINAL_MIDI} (MuseScore, không có thì music-ai),
      * kết quả là MusicXML version 1 để mở được Editor và Player. Cần quyền sửa. Lỗi: SCORE_NOT_EXISTED (2001),
      * UNAUTHORIZED (1002), EXPORT_SOURCE_NOT_SUPPORTED (2705) nếu bản nhạc đã có MusicXML hoặc không có MIDI gốc,
-     * EXPORT_NOT_AVAILABLE (2704), EXPORT_LIMIT_EXCEEDED (2703). Đang có task chuyển đổi thì trả lại task đó.
+     * EXPORT_LIMIT_EXCEEDED (2703). Đang có task chuyển đổi thì trả lại task đó.
      *
      * <p>Cũng được gọi khi {@code POST /exports} với {@code targetFormat = MUSICXML} và bản nhạc chưa có MusicXML.
      */
@@ -28,7 +28,7 @@ public interface ExportService {
     /**
      * Tự chuyển MIDI gốc thành MusicXML ngay sau khi import (không có người dùng đang đăng nhập trong luồng này, không
      * tính hạn mức xuất file). Chạy trong giao dịch riêng để lỗi không ảnh hưởng việc import. Lỗi:
-     * SCORE_NOT_EXISTED (2001), USER_NOT_EXISTED (1004), EXPORT_SOURCE_NOT_SUPPORTED (2705), EXPORT_NOT_AVAILABLE (2704).
+     * SCORE_NOT_EXISTED (2001), USER_NOT_EXISTED (1004), EXPORT_SOURCE_NOT_SUPPORTED (2705).
      */
     ExportResponse startMidiConversionForImport(String scoreId, String memberId);
 

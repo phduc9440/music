@@ -1,7 +1,10 @@
 package com.ptit.music_be.exception;
 
+import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 import jakarta.validation.ConstraintViolation;
 
@@ -18,6 +21,9 @@ import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
+import com.fasterxml.jackson.databind.JsonMappingException;
+import com.fasterxml.jackson.databind.exc.MismatchedInputException;
+import com.fasterxml.jackson.databind.exc.ValueInstantiationException;
 import com.ptit.music_be.dto.response.common.ApiResponse;
 import com.ptit.music_be.exception.code.AccountErrorCode;
 import com.ptit.music_be.exception.code.ScoreErrorCode;
@@ -77,15 +83,55 @@ public class GlobalExceptionHandler {
                         .build());
     }
 
-    /** Body JSON hỏng hoặc giá trị enum không hợp lệ (ví dụ visibility = "ABC"), hoặc tham số query sai kiểu. */
-    @ExceptionHandler(value = {HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class})
-    ResponseEntity<ApiResponse> handlingBadRequest(Exception exception) {
-        ErrorCode errorCode = AccountErrorCode.INVALID_REQUEST;
+    /**
+     * Body JSON có trường sai kiểu hoặc giá trị enum không hợp lệ (ví dụ status = "ABC"): nêu tên trường và các giá trị
+     * nhận được (A-05). JSON hỏng hẳn thì không có trường nào để nêu, trả lỗi chung 1009.
+     */
+    @ExceptionHandler(value = HttpMessageNotReadableException.class)
+    ResponseEntity<ApiResponse> handlingUnreadableBody(HttpMessageNotReadableException exception) {
+        if (!(exception.getCause() instanceof JsonMappingException mapping)) {
+            return invalidField("", null);
+        }
+        String field = mapping.getPath().stream()
+                .map(JsonMappingException.Reference::getFieldName)
+                .filter(Objects::nonNull)
+                .collect(Collectors.joining("."));
+        Class<?> type = null;
+        if (mapping instanceof MismatchedInputException mismatch) {
+            type = mismatch.getTargetType();
+        } else if (mapping instanceof ValueInstantiationException creator && creator.getType() != null) {
+            type = creator.getType().getRawClass();
+        }
+        return invalidField(field, type);
+    }
 
+    /** Tham số trên URL sai kiểu, ví dụ ?page=abc. */
+    @ExceptionHandler(value = MethodArgumentTypeMismatchException.class)
+    ResponseEntity<ApiResponse> handlingBadParameter(MethodArgumentTypeMismatchException exception) {
+        return invalidField(exception.getName(), exception.getRequiredType());
+    }
+
+    private ResponseEntity<ApiResponse> invalidField(String field, Class<?> type) {
+        if (field.isEmpty()) {
+            ErrorCode errorCode = AccountErrorCode.INVALID_REQUEST;
+            return ResponseEntity.status(errorCode.getHttpStatusCode())
+                    .body(ApiResponse.builder()
+                            .code(errorCode.getCode())
+                            .message(errorCode.getMessage())
+                            .build());
+        }
+        ErrorCode errorCode = AccountErrorCode.FIELD_VALUE_INVALID;
+        List<String> allowed = type != null && type.isEnum()
+                ? Arrays.stream(type.getEnumConstants())
+                        .map(value -> ((Enum<?>) value).name())
+                        .toList()
+                : List.of();
+        String message = errorCode.getMessage().replace("{field}", field);
         return ResponseEntity.status(errorCode.getHttpStatusCode())
                 .body(ApiResponse.builder()
                         .code(errorCode.getCode())
-                        .message(errorCode.getMessage())
+                        .message(allowed.isEmpty() ? message : message + ". Chỉ nhận: " + String.join(", ", allowed))
+                        .result(Map.of("field", field, "allowed", allowed))
                         .build());
     }
 

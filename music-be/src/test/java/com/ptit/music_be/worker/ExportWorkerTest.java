@@ -401,6 +401,7 @@ class ExportWorkerTest {
 
     /** MuseScore giả ghi raw.musicxml; music-ai giả ghi v1.musicxml rồi trả metadata. */
     void midiToolsWork(Runnable duringNormalize) throws IOException {
+        when(museScoreCliService.isAvailable()).thenReturn(true);
         doAnswer(invocation -> {
                     Path output = invocation.getArgument(1);
                     Files.createDirectories(output.getParent());
@@ -455,6 +456,39 @@ class ExportWorkerTest {
                         .get(0)
                         .asText())
                 .isEqualTo("Hai track được gộp");
+    }
+
+    @Test
+    void midiConversion_withoutMuseScore_usesMusicAi() throws Exception {
+        givenMidiConversionTask();
+        when(museScoreCliService.isAvailable()).thenReturn(false);
+        when(aiServiceClient.convertMidiToMusicXml("scores/s1/original/song.mid", V1))
+                .thenAnswer(invocation -> {
+                    Path target = root.resolve(V1);
+                    Files.createDirectories(target.getParent());
+                    Files.writeString(target, "<score-partwise/>");
+                    return new MusicXmlNormalizeResult(8, 2, "C", "4/4", 120, List.of());
+                });
+
+        worker.process(TASK_ID);
+
+        assertThat(task.getStatus()).isEqualTo(AiTaskStatus.COMPLETED);
+        assertThat(root.resolve(V1)).exists();
+        assertThat(task.getScore().getMeasureCount()).isEqualTo(8);
+        verify(museScoreCliService, never()).convert(any(), any(), anyList(), anyString());
+    }
+
+    @Test
+    void midiConversion_withoutMuseScoreAndMusicAi_failsVisibly() {
+        givenMidiConversionTask();
+        when(museScoreCliService.isAvailable()).thenReturn(false);
+        when(aiServiceClient.convertMidiToMusicXml(anyString(), anyString()))
+                .thenThrow(new org.springframework.web.client.ResourceAccessException("từ chối kết nối"));
+
+        worker.process(TASK_ID);
+
+        assertThat(task.getStatus()).isEqualTo(AiTaskStatus.FAILED);
+        assertThat(task.getErrorMessage()).isEqualTo("AI_SERVICE_UNAVAILABLE");
     }
 
     @Test

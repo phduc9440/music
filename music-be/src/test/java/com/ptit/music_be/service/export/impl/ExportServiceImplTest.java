@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -587,11 +588,10 @@ class ExportServiceImplTest {
     }
 
     @Test
-    void conversionNeedsMuseScore() {
+    void conversionDoesNotNeedMuseScore() {
         givenOnlyOriginalMidi();
-        when(museScoreCliService.isAvailable()).thenReturn(false);
-        assertThatThrownBy(() -> service.requestMidiConversion(SCORE_ID))
-                .satisfies(e -> assertError(e, ScoreErrorCode.EXPORT_NOT_AVAILABLE));
+        lenient().when(museScoreCliService.isAvailable()).thenReturn(false);
+        assertThat(service.requestMidiConversion(SCORE_ID).getTask().getId()).isEqualTo("task-1");
     }
 
     @Test
@@ -624,11 +624,14 @@ class ExportServiceImplTest {
     }
 
     @Test
-    void importConversionNeedsMuseScore() {
+    void importConversionDoesNotNeedMuseScore() {
         givenOnlyOriginalMidi();
-        when(museScoreCliService.isAvailable()).thenReturn(false);
-        assertThatThrownBy(() -> service.startMidiConversionForImport(SCORE_ID, "member-1"))
-                .satisfies(e -> assertError(e, ScoreErrorCode.EXPORT_NOT_AVAILABLE));
+        lenient().when(museScoreCliService.isAvailable()).thenReturn(false);
+        when(memberRepository.findById("member-1")).thenReturn(Optional.of(member));
+        assertThat(service.startMidiConversionForImport(SCORE_ID, "member-1")
+                        .getTask()
+                        .getId())
+                .isEqualTo("task-1");
     }
 
     // ---------------------------------------------------------------- PDF

@@ -229,19 +229,13 @@ public class ExportServiceImpl implements ExportService {
         return enqueueConversion(score, member, midi, spec, true);
     }
 
-    /** MIDI gốc mới nhất của bản nhạc; cần MuseScore để chuyển đổi. */
+    /** MIDI gốc mới nhất của bản nhạc. Không cần MuseScore: thiếu thì ExportWorker chuyển bằng music-ai. */
     private ScoreFile midiSource(Score score) {
-        ScoreFile midi =
-                scoreFileRepository
-                        .findByScoreIdAndFileTypeOrderByPageNumberAsc(score.getId(), FileType.ORIGINAL_MIDI)
-                        .stream()
-                        .max(Comparator.comparing(
-                                ScoreFile::getCreatedAt, Comparator.nullsFirst(Comparator.naturalOrder())))
-                        .orElseThrow(() -> new AppException(ScoreErrorCode.EXPORT_SOURCE_NOT_SUPPORTED));
-        if (!museScoreCliService.isAvailable()) {
-            throw new AppException(ScoreErrorCode.EXPORT_NOT_AVAILABLE);
-        }
-        return midi;
+        return scoreFileRepository
+                .findByScoreIdAndFileTypeOrderByPageNumberAsc(score.getId(), FileType.ORIGINAL_MIDI)
+                .stream()
+                .max(Comparator.comparing(ScoreFile::getCreatedAt, Comparator.nullsFirst(Comparator.naturalOrder())))
+                .orElseThrow(() -> new AppException(ScoreErrorCode.EXPORT_SOURCE_NOT_SUPPORTED));
     }
 
     private ExportResponse enqueueConversion(
