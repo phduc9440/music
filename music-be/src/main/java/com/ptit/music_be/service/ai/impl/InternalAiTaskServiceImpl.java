@@ -96,6 +96,9 @@ public class InternalAiTaskServiceImpl implements InternalAiTaskService {
         if (task.getStartedAt() == null) {
             task.setStartedAt(LocalDateTime.now());
         }
+        // The heartbeat from music-ai re-sends the same progress and step. Without a changed field Hibernate skips the
+        // UPDATE and @UpdateTimestamp never runs, so the watchdog would time out a job that is still alive.
+        task.setUpdatedAt(LocalDateTime.now());
         aiTaskRepository.save(task);
         syncScoreStatus(task, ProcessingStatus.PROCESSING);
     }
