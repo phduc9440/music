@@ -422,6 +422,10 @@
   display: flex;
   flex: 1;
   min-width: 0;
+  /* Dưới 1280px .sv-body xếp dọc (column-reverse): thiếu min-height: 0 thì khung phình theo chiều cao bản nhạc, phần đầu
+     tràn lên dưới thanh trên và không cuộn tới được (mất tên bài, mất các hàng nhạc đầu ở ~600-1279px). Có min-height: 0
+     thì khung co theo màn hình và .sv-canvas bên trong tự cuộn. */
+  min-height: 0;
   background: var(--ui-surface-hover);
 }
 .sv-canvas {
@@ -967,9 +971,11 @@
 }
 
 @media (max-width: 767px) {
+  /* Trước đây ẩn nhóm Chế độ và mọi nhóm "soon" (Trường độ, Chùm, Dấu nhấn & kỹ thuật, Sắc thái...) trên điện thoại từ khi
+     chúng chưa làm xong: bảng công cụ chỉ còn Cao độ + Thao tác, không nhập được nốt hay thêm ký hiệu. Nay hiện đủ. */
   .sv-tools__group--mode,
   .sv-tools__group--soon {
-    display: none !important;
+    display: block;
   }
   .sv-tools__group--actions {
     display: block;
@@ -1842,6 +1848,7 @@ h3.sv-tools__title {
   color: var(--ui-text);
   font: inherit;
   font-size: 0.85rem;
+  text-overflow: ellipsis;
 }
 .sv-ribbon__panel {
   display: flex;
@@ -1873,12 +1880,20 @@ h3.sv-tools__title {
 .sv-ribbon__row {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.3rem;
+  gap: 0.5rem;
 }
-.sv-ribbon__row .sv-tool--text {
+/* Nút chữ trong bảng xổ (Chùm, Dấu nhấn & kỹ thuật, Sắc thái...): rộng theo nhãn, nhãn một dòng. Selector ba lớp để thắng
+   ".sv-ribbon .sv-tool { width: 36px }" của khối max-width: 1599px phía dưới (trước đây ép nút chữ thành ô vuông 36px nên
+   chữ bị gãy ba dòng hoặc đè lên nhau trên màn hình laptop). */
+.sv-ribbon .sv-ribbon__row .sv-tool--text {
+  flex-direction: row;
   width: auto;
-  min-height: 34px;
-  padding: 0.3rem 0.65rem;
+  min-width: 40px;
+  min-height: 36px;
+  padding: 0.35rem 0.8rem;
+  border-radius: 10px;
+  line-height: 1.2;
+  white-space: nowrap;
 }
 .sv-ribbon__panel form,
 .sv-ribbon__panel .sv-tools__form {
