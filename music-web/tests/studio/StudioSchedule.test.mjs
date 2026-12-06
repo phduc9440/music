@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { buildStudioSchedule } from '../../src/components/player/engine/studioSchedule.ts';
+import { buildStudioSchedule, countInOf } from '../../src/components/player/engine/studioSchedule.ts';
 
 const timeline = {
   scoreId: 'score-1',
@@ -139,4 +139,39 @@ test('rejects invalid measure ranges and tempo percentages', () => {
     () => buildStudioSchedule(timeline, { startMeasure: 1, endMeasure: 1, tempoPercent: 201, handMode: 'BOTH' }),
     RangeError,
   );
+});
+
+test('counts in for two full measures at the tempo and meter of the selected measure', () => {
+  assert.deepEqual(countInOf(timeline, 1, 100), {
+    beats: 8,
+    beatsPerMeasure: 4,
+    bpm: 120,
+    beatMs: 500,
+    leadInMs: 4000,
+  });
+  assert.deepEqual(countInOf(timeline, 2, 100), {
+    beats: 8,
+    beatsPerMeasure: 4,
+    bpm: 60,
+    beatMs: 1000,
+    leadInMs: 8000,
+  });
+
+  const pickupTimeline = {
+    ...timeline,
+    timeSignatures: [{ measure: 1, beats: 3, beatType: 4 }],
+    measures: [
+      { index: 1, startBeat: 0, beats: 1 },
+      { index: 2, startBeat: 1, beats: 3 },
+      { index: 3, startBeat: 4, beats: 3 },
+    ],
+  };
+  assert.deepEqual(countInOf(pickupTimeline, 1, 100), {
+    beats: 6,
+    beatsPerMeasure: 3,
+    bpm: 120,
+    beatMs: 500,
+    leadInMs: 3000,
+  });
+  assert.equal(countInOf(timeline, 1, 20).bpm, 24);
 });

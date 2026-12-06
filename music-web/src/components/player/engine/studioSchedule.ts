@@ -182,16 +182,15 @@ export function buildStudioSchedule(timeline: StudioTimeline, options: StudioSch
   };
 }
 
-/**
- * Đếm nhịp vào bài khi tập bằng micro (ST-02): một ô theo số chỉ nhịp và nhịp độ ở ô bắt đầu, 2–8 phách. Nốt đầu
- * không còn rơi đúng lúc micro vừa bật nên không bị tính Bỏ lỡ.
- */
+/** Đếm hai ô nhịp trước khi vào bài, không phụ thuộc ô đầu có phải ô lấy đà hay không. */
 export function countInOf(timeline: StudioTimeline, startMeasure: number, tempoPercent: number) {
   const latest = <T extends { measure: number }>(items: T[]): T | undefined =>
     items.filter((item) => item.measure <= startMeasure).sort((a, b) => b.measure - a.measure)[0];
   const signature = latest(timeline.timeSignatures) ?? timeline.timeSignatures[0];
   const bpm = (latest(timeline.tempoChanges)?.bpm ?? timeline.tempoBpm ?? 100) * (tempoPercent / 100);
-  const beats = Math.min(8, Math.max(2, signature?.beats ?? 4));
-  const beatMs = 60000 / Math.max(20, bpm);
-  return { beats, beatMs, leadInMs: Math.round(beats * beatMs) };
+  const beatsPerMeasure = Math.min(8, Math.max(2, signature?.beats ?? 4));
+  const beats = beatsPerMeasure * 2;
+  const effectiveBpm = bpm > 0 ? bpm : 20;
+  const beatMs = 60000 / effectiveBpm;
+  return { beats, beatsPerMeasure, bpm: effectiveBpm, beatMs, leadInMs: Math.round(beats * beatMs) };
 }

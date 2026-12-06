@@ -94,9 +94,10 @@ export default function StudioPlayer() {
   const [inputSource, setInputSource] = useState<StudioInputSource>(savedSettings.inputSource);
   const [handMode, setHandMode] = useState<StudioHandMode>(savedSettings.handMode);
   const [tempoPercent, setTempoPercent] = useState(savedSettings.tempoPercent);
+  const [metronomeVolume, setMetronomeVolume] = useState(savedSettings.metronomeVolume);
   useEffect(() => {
-    saveStudioSettings({ mode, inputSource, handMode, tempoPercent });
-  }, [mode, inputSource, handMode, tempoPercent]);
+    saveStudioSettings({ mode, inputSource, handMode, tempoPercent, metronomeVolume });
+  }, [mode, inputSource, handMode, tempoPercent, metronomeVolume]);
   const [startMeasure, setStartMeasure] = useState(1);
   const [endMeasure, setEndMeasure] = useState(1);
   const [repeatSection, setRepeatSection] = useState(false);
@@ -684,9 +685,10 @@ export default function StudioPlayer() {
       scheduledCyclesRef.current = 1;
       inputLockedRef.current = false;
       finishingRef.current = false;
-      const countIn = inputSource === 'MIC' ? countInOf(loadState.timeline, selectedStart, tempoPercent) : null;
-      const leadInMs = countIn ? countIn.leadInMs : mode === 'FREE_RUN' ? FREE_RUN_LEAD_IN_MS : 0;
-      micLeadInRef.current = countIn ? countIn.leadInMs : 0;
+      const countIn = countInOf(loadState.timeline, selectedStart, tempoPercent);
+      const leadInMs = Math.max(countIn.leadInMs, mode === 'FREE_RUN' ? FREE_RUN_LEAD_IN_MS : 0);
+      const countInDelayMs = Math.max(0, leadInMs - countIn.leadInMs);
+      micLeadInRef.current = leadInMs;
       startedAtRef.current = performance.now() + leadInMs;
       micDurationRef.current = null;
       lastScoredAtRef.current = -leadInMs;
@@ -697,9 +699,13 @@ export default function StudioPlayer() {
       if (micInput) {
         micInputRef.current = micInput;
         startedAtRef.current = (await micInput.start()) + leadInMs;
-        if (countIn) {
-          for (let beat = 0; beat < countIn.beats; beat += 1) playClick(beat === 0, (beat * countIn.beatMs) / 1000);
-        }
+      }
+      for (let beat = 0; beat < countIn.beats; beat += 1) {
+        playClick(
+          beat % countIn.beatsPerMeasure === 0,
+          (countInDelayMs + beat * countIn.beatMs) / 1000,
+          metronomeVolume / 100,
+        );
       }
       setMicLatencyMs(null);
       // bắt đầu phiên thì dừng nghe thử và trả dải phím máy tính về quãng tự chọn
@@ -832,6 +838,19 @@ export default function StudioPlayer() {
       handMode,
     });
   }, [loadState, repeatSection, startMeasure, endMeasure, tempoPercent, handMode]);
+  const tempoStartMeasure = repeatSection ? startMeasure : 1;
+  const baseTempoBpm =
+    loadState.phase === 'ready' ? countInOf(loadState.timeline, tempoStartMeasure, 100).bpm : 100;
+  const minimumTempoBpm = Math.round(baseTempoBpm * 0.2);
+  const maximumTempoBpm = Math.round(baseTempoBpm * 2);
+  const selectedTempoBpm = Math.round((baseTempoBpm * tempoPercent) / 100);
+  const tempoPresets = [50, 75, 100, 125].map((percent) => ({
+    bpm: Math.round((baseTempoBpm * percent) / 100),
+    percent,
+  }));
+  const setTempoFromBpm = (bpm: number) => {
+    setTempoPercent(Math.max(20, Math.min(200, Math.round((bpm / baseTempoBpm) * 100))));
+  };
 
   const playPreview = useCallback(() => {
     if (isPlayingPreview) {
@@ -1175,41 +1194,50 @@ export default function StudioPlayer() {
                 <div className="studio-player__tempo">
                   <div className="studio-player__tempo-head">
                     <label htmlFor="studio-tempo">{t('studioPlayer.setup.tempo')}</label>
-                    <output htmlFor="studio-tempo">
-                      {tempoPercent}
-                      <small>%</small>
-                      {loadState.phase === 'ready' && (
-                        <small className="studio-player__tempo-bpm">
-                          {' '}
-                          {t('studioPlayer.setup.tempoBpm', {
-                            bpm: Math.round((loadState.timeline.tempoBpm * tempoPercent) / 100),
-                          })}
-                        </small>
-                      )}
-                    </output>
+                    <output htmlFor="studio-tempo">{t('studioPlayer.setup.tempoBpm', { bpm: selectedTempoBpm })}</output>
                   </div>
                   <input
                     id="studio-tempo"
                     type="range"
-                    min="20"
-                    max="200"
-                    step="5"
-                    value={tempoPercent}
-                    style={{ '--fill': `${((tempoPercent - 20) / 180) * 100}%` } as CSSProperties}
-                    onChange={(event) => setTempoPercent(Number(event.target.value))}
+                    min={minimumTempoBpm}
+                    max={maximumTempoBpm}
+                    step={Math.max(1, Math.round(baseTempoBpm / 100))}
+                    value={selectedTempoBpm}
+                    style={{
+                      '--fill': `${((selectedTempoBpm - minimumTempoBpm) / (maximumTempoBpm - minimumTempoBpm)) * 100}%`,
+                    } as CSSProperties}
+                    onChange={(event) => setTempoFromBpm(Number(event.target.value))}
                   />
                   <div className="studio-player__tempo-presets">
-                    {[50, 75, 100, 125].map((value) => (
+                    {tempoPresets.map(({ bpm, percent }) => (
                       <button
-                        key={value}
+                        key={percent}
                         type="button"
-                        className={tempoPercent === value ? 'is-active' : undefined}
-                        aria-pressed={tempoPercent === value}
-                        onClick={() => setTempoPercent(value)}
+                        className={tempoPercent === percent ? 'is-active' : undefined}
+                        aria-pressed={tempoPercent === percent}
+                        aria-label={t('studioPlayer.setup.tempoBpm', { bpm })}
+                        onClick={() => setTempoFromBpm(bpm)}
                       >
-                        {value}%
+                        {bpm}
                       </button>
                     ))}
+                  </div>
+                  <div className="studio-player__tempo-volume">
+                    <div className="studio-player__tempo-head">
+                      <label htmlFor="studio-metronome-volume">{t('studioPlayer.setup.metronomeVolume')}</label>
+                      <output htmlFor="studio-metronome-volume">{metronomeVolume}%</output>
+                    </div>
+                    <input
+                      id="studio-metronome-volume"
+                      type="range"
+                      min="0"
+                      max="100"
+                      step="5"
+                      value={metronomeVolume}
+                      style={{ '--fill': `${metronomeVolume}%` } as CSSProperties}
+                      onChange={(event) => setMetronomeVolume(Number(event.target.value))}
+                    />
+                    <small>{t('studioPlayer.setup.metronomeHint')}</small>
                   </div>
                 </div>
               </div>
