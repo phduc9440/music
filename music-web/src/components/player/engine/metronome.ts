@@ -1,6 +1,7 @@
 /** Tiếng gõ đếm nhịp (tổng hợp, không dùng mẫu âm): phách đầu cao hơn các phách còn lại. */
 import { getMaster } from '../../editor/audio/instruments';
 import type { Voice } from '../../editor/audio/instruments';
+import { GRID_STEP } from '../../editor/audio/playback';
 import type { PlayMeasure } from '../../editor/audio/playback';
 
 const CLICK_S = 0.06;
@@ -52,7 +53,7 @@ export function beatUnit(timeSignature: string): number {
 }
 
 /**
- * Các tiếng gõ của metronome theo thứ tự phát (có tính lặp lại, đổi tempo và fermata qua `start` / `end` của từng ô).
+ * Các tiếng gõ của metronome theo thứ tự phát (có tính lặp lại; đổi tempo, chậm/nhanh dần và fermata theo `gridTimes`).
  * Ô đầu ngắn hơn bình thường là ô lấy đà: phách được đếm từ cuối ô (đúng phách đang chơi) và không gõ mạnh. Ô ngắn ở
  * chỗ khác (ô cuối bị cắt) đếm từ đầu ô như thường.
  */
@@ -63,7 +64,14 @@ export function buildClicks(measures: readonly PlayMeasure[], timeSignature: str
   for (const m of measures) {
     if (!(m.lengthBeats > EPS) || !(m.end > m.start)) continue;
     const seconds = m.end - m.start;
-    const at = (beat: number): number => m.start + (seconds * beat) / m.lengthBeats;
+    const grid = m.gridTimes;
+    // Tempo trong ô không đều (đổi tempo, chậm/nhanh dần, fermata): nội suy theo lưới thời điểm thật của ô
+    const at = (beat: number): number => {
+      if (!grid || grid.length < 2) return m.start + (seconds * beat) / m.lengthBeats;
+      const pos = Math.min(beat / GRID_STEP, grid.length - 1);
+      const lo = Math.min(Math.floor(pos), grid.length - 2);
+      return grid[lo] + (grid[lo + 1] - grid[lo]) * (pos - lo);
+    };
     const pickup = m.index === 0 && m.lengthBeats < full - EPS;
     const beats: number[] = [];
     if (pickup) {
