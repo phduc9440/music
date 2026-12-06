@@ -17,12 +17,15 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.mockito.ArgumentCaptor;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import com.ptit.music_be.dto.enums.PracticeSessionStatus;
+import com.ptit.music_be.dto.enums.StudioHandMode;
+import com.ptit.music_be.dto.enums.StudioInputSource;
 import com.ptit.music_be.dto.enums.StudioNoteEventResult;
 import com.ptit.music_be.dto.request.StudioEventBatchRequest;
 import com.ptit.music_be.dto.request.StudioNoteEventRequest;
@@ -99,6 +102,82 @@ class StudioEventServiceImplTest {
         assertThat(response.duplicates()).isZero();
         assertThat(response.lastSeq()).isEqualTo(1);
         verify(jdbcTemplate).batchUpdate(anyString(), anyList());
+    }
+
+    @Test
+    void microphoneEventsAreMatchedAndScoredByTheServer() {
+        stubActiveSession();
+        session.setInputSource(StudioInputSource.MIC);
+        session.setHandMode(StudioHandMode.BOTH);
+        session.setTempoPercent(100.0);
+        when(studioTimelineService.getTimeline("score-1")).thenReturn(timeline());
+        when(jdbcTemplate.queryForList(anyString(), eq(Integer.class), any(Object[].class)))
+                .thenReturn(List.of());
+        when(jdbcTemplate.queryForList(anyString(), eq(String.class), anyString())).thenReturn(List.of());
+        when(jdbcTemplate.batchUpdate(anyString(), anyList())).thenReturn(new int[] {1});
+        when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), any(Object[].class)))
+                .thenReturn(0);
+
+        StudioNoteEventRequest untrusted = new StudioNoteEventRequest(
+                0,
+                null,
+                null,
+                null,
+                null,
+                60,
+                null,
+                80,
+                null,
+                StudioNoteEventResult.WRONG_PITCH);
+        service.ingestEvents("session-1", request(untrusted));
+
+        ArgumentCaptor<List<Object[]>> arguments = ArgumentCaptor.forClass(List.class);
+        verify(jdbcTemplate).batchUpdate(anyString(), arguments.capture());
+        Object[] stored = arguments.getValue().getFirst();
+        assertThat(stored[2]).isEqualTo("n0001");
+        assertThat(stored[6]).isEqualTo(60);
+        assertThat(stored[7]).isEqualTo(0);
+        assertThat(stored[8]).isEqualTo(80);
+        assertThat(stored[9]).isEqualTo(80);
+        assertThat(stored[10]).isEqualTo("LATE");
+    }
+
+    @Test
+    void microphoneEventsAreMatchedAgainstTheCorrectLoopCycle() {
+        stubActiveSession();
+        session.setInputSource(StudioInputSource.MIC);
+        session.setHandMode(StudioHandMode.BOTH);
+        session.setTempoPercent(100.0);
+        session.setLoopStartMeasure(1);
+        session.setLoopEndMeasure(1);
+        when(studioTimelineService.getTimeline("score-1")).thenReturn(timeline());
+        when(jdbcTemplate.queryForList(anyString(), eq(Integer.class), any(Object[].class)))
+                .thenReturn(List.of());
+        when(jdbcTemplate.queryForList(anyString(), eq(String.class), anyString())).thenReturn(List.of());
+        when(jdbcTemplate.batchUpdate(anyString(), anyList())).thenReturn(new int[] {1});
+        when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), any(Object[].class)))
+                .thenReturn(0);
+
+        service.ingestEvents(
+                "session-1",
+                request(new StudioNoteEventRequest(
+                        0,
+                        null,
+                        null,
+                        null,
+                        null,
+                        60,
+                        null,
+                        2420,
+                        null,
+                        StudioNoteEventResult.WRONG_PITCH)));
+
+        ArgumentCaptor<List<Object[]>> arguments = ArgumentCaptor.forClass(List.class);
+        verify(jdbcTemplate).batchUpdate(anyString(), arguments.capture());
+        Object[] stored = arguments.getValue().getFirst();
+        assertThat(stored[7]).isEqualTo(2400);
+        assertThat(stored[9]).isEqualTo(20);
+        assertThat(stored[10]).isEqualTo("PERFECT");
     }
 
     @Test

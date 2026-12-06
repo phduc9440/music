@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.ptit.music_be.dto.enums.PracticeSessionStatus;
+import com.ptit.music_be.dto.enums.StudioHandMode;
 import com.ptit.music_be.dto.enums.StudioMode;
 import com.ptit.music_be.dto.enums.practice.PracticeMode;
 import com.ptit.music_be.dto.request.StudioSessionCreateRequest;
@@ -58,6 +59,11 @@ public class StudioSessionServiceImpl implements StudioSessionService {
         int scorableNotes = (int) timeline.notes().stream()
                 .filter(StudioTimelineResponse.Note::scorable)
                 .filter(note -> note.measure() >= firstMeasure && note.measure() <= lastMeasure)
+                .filter(note -> request.handMode() == StudioHandMode.BOTH
+                        || note.hand() != null
+                                && note.hand().equals(request.handMode() == StudioHandMode.RIGHT_ONLY
+                                        ? "RIGHT"
+                                        : "LEFT"))
                 .count();
 
         Member member = memberRepository

@@ -261,8 +261,8 @@ public class StudioReportServiceImpl implements StudioReportService {
         return (int) timeline.notes().stream()
                 .filter(StudioTimelineResponse.Note::scorable)
                 .filter(note -> hands == StudioHandMode.BOTH
-                        || note.hand() == null
-                        || note.hand().equals(hands == StudioHandMode.RIGHT_ONLY ? "RIGHT" : "LEFT"))
+                        || note.hand() != null
+                                && note.hand().equals(hands == StudioHandMode.RIGHT_ONLY ? "RIGHT" : "LEFT"))
                 .count();
     }
 

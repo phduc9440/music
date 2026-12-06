@@ -7,6 +7,7 @@ import {
   MIC_SAMPLE_RATE,
   MIC_WINDOW_SAMPLES,
   MicAudioWindowBuffer,
+  MicNoteTracker,
 } from '../../src/components/player/engine/micAudioWindowBuffer.ts';
 
 test('emits overlapping model windows only after a full input window is available', () => {
@@ -59,4 +60,14 @@ test('finishes once and rejects further audio', () => {
   buffer.finish();
   assert.throws(() => buffer.append(new Float32Array(1)), /already finished/);
   assert.throws(() => buffer.finish(), /already finished/);
+});
+
+test('preserves model activation for score-aware note filtering', () => {
+  const buffer = new MicAudioWindowBuffer();
+  const [window] = buffer.append(new Float32Array(MIC_WINDOW_SAMPLES));
+  const tracker = new MicNoteTracker();
+
+  assert.deepEqual(tracker.take(window, [{ pitchMidi: 60, startTimeSeconds: 0.5, amplitude: 0.82 }], 0), [
+    { midi: 60, playedMs: 500, amplitude: 0.82 },
+  ]);
 });

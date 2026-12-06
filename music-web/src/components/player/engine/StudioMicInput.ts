@@ -6,6 +6,7 @@ import { MicResampler } from './micResampler';
 export interface RecognizedMicNote {
   midi: number;
   playedMs: number;
+  amplitude?: number;
 }
 
 export type StudioMicErrorCode =
