@@ -59,7 +59,7 @@ export default function ForumCompose() {
         toast.error(getErrorMessage(err, t('forum.loadFailed')));
         navigate('/forum', { replace: true });
       });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ nạp bài khi đổi id, không nạp lại khi navigate/t đổi tham chiếu
   }, [id]);
 
   const titleOk = title.trim().length >= FORUM_TITLE_MIN && title.trim().length <= FORUM_TITLE_MAX;

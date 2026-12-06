@@ -31,6 +31,13 @@ public enum AccountErrorCode implements ErrorCode {
     API_NOT_FOUND(1027, "Đường dẫn không tồn tại", HttpStatus.NOT_FOUND),
     /** Kèm result {field, allowed}; GlobalExceptionHandler điền {field} vào câu lỗi. */
     FIELD_VALUE_INVALID(1028, "Giá trị của trường {field} không hợp lệ", HttpStatus.BAD_REQUEST),
+    /** Gọi đúng đường dẫn nhưng sai phương thức HTTP (ví dụ GET vào API chỉ nhận POST): 405, không phải lỗi hệ thống. */
+    METHOD_NOT_ALLOWED(1029, "Phương thức không được hỗ trợ cho đường dẫn này", HttpStatus.METHOD_NOT_ALLOWED),
+    /** Content-Type của request không được API này nhận (ví dụ gửi JSON vào API upload multipart). */
+    UNSUPPORTED_MEDIA_TYPE(1030, "Định dạng dữ liệu gửi lên không được hỗ trợ", HttpStatus.UNSUPPORTED_MEDIA_TYPE),
+    /** Ghi dữ liệu vi phạm ràng buộc DB (trùng khóa duy nhất, khóa ngoại) mà service chưa kiểm trước, thường do hai request
+     * cùng lúc. */
+    DATA_CONFLICT(1031, "Dữ liệu vừa bị thay đổi hoặc bị trùng, vui lòng tải lại và thử lại", HttpStatus.CONFLICT),
     ROLE_NOT_EXISTED(1015, "Vai trò không tồn tại", HttpStatus.BAD_REQUEST),
     ROLE_BUILT_IN(
             1020,

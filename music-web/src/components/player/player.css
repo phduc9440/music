@@ -78,6 +78,14 @@
 .pl-btn--play:hover:not(:disabled) {
   background: var(--sc-primary-hover, var(--ui-primary-hover));
 }
+/* Nút bật/tắt (metronome): đang bật thì nền màu nhấn nhạt và chữ màu nhấn, nhìn khác hẳn lúc tắt */
+.pl-btn--on {
+  background: var(--sc-primary-soft, var(--ui-primary-soft));
+  color: var(--sc-primary, var(--ui-primary));
+}
+.pl-btn--on:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ui-primary) 18%, var(--ui-primary-soft));
+}
 .pl-btn--loading {
   animation: pl-pulse 1.2s ease-in-out infinite;
 }

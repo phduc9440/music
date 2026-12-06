@@ -18,7 +18,11 @@ spring:
   jpa:
     hibernate:
       ddl-auto: none
-    show-sql: true
+    # Bật khi cần gỡ lỗi câu SQL. Để true thì container in mọi câu truy vấn, log khó đọc và chậm hơn.
+    show-sql: ${SHOW_SQL:false}
+    # Giữ phiên Hibernate tới hết request (mặc định của Spring Boot, ghi rõ để khỏi cảnh báo lúc khởi động). Một số API
+    # đọc quan hệ LAZY sau khi service trả về nên chưa tắt được; muốn tắt phải rà lại và chạy đủ test.
+    open-in-view: true
     properties:
       hibernate:
         dialect: org.hibernate.dialect.MySQLDialect
@@ -49,7 +53,9 @@ spring:
           writetimeout: 10000
 
 jwt:
-  signerKey: ${JWT_SIGNER_KEY:change_me_to_a_long_random_hex_string}
+  # HS512 cần khóa >= 64 byte (server dừng khởi động nếu ngắn hơn). Giá trị mặc định là khóa mẫu công khai giống
+  # .env.example, chỉ để chạy thử: server sẽ cảnh báo. Tạo khóa thật: openssl rand -hex 64
+  signerKey: ${JWT_SIGNER_KEY:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}
   valid-duration: ${JWT_VALID_DURATION:7}
   refreshable-duration: ${JWT_REFRESHABLE_DURATION:24}
 
@@ -79,12 +85,14 @@ app:
   cors:
     allowed-origins: ${APP_CORS_ORIGINS:http://localhost:5173,http://localhost:3000}
 
+# Swagger UI liệt kê mọi API (kể cả /internal/**): tắt khi triển khai thật bằng SWAGGER_ENABLED=false
 springdoc:
   swagger-ui:
     path: /swagger-ui.html
-    enabled: true
+    enabled: ${SWAGGER_ENABLED:true}
   api-docs:
     path: /v3/api-docs
+    enabled: ${SWAGGER_ENABLED:true}
 
 logging:
   level:

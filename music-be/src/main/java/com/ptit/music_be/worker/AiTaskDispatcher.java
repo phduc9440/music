@@ -120,6 +120,18 @@ public class AiTaskDispatcher {
      * {@link InternalAiTaskService}. Dùng cho cả lần gửi đầu và lần gửi lại của job quét.
      */
     public void dispatch(String taskId) {
+        dispatch(taskId, false);
+    }
+
+    /**
+     * Gửi lại task music-ai đã nhận (step QUEUED). music-ai trả "duplicate" nếu vẫn còn giữ job, nên lệnh này chỉ xếp
+     * hàng lại những job music-ai đã làm mất khi khởi động lại (hàng đợi của nó chỉ nằm trong bộ nhớ).
+     */
+    public void recheckQueued(String taskId) {
+        dispatch(taskId, true);
+    }
+
+    private void dispatch(String taskId, boolean recheck) {
         if (!inFlight.add(taskId)) {
             return;
         }
@@ -134,7 +146,7 @@ public class AiTaskDispatcher {
             if (job == null) {
                 return;
             }
-            send(taskId, job);
+            send(taskId, job, recheck);
         } catch (RuntimeException e) {
             log.error("Lỗi không mong đợi khi giao task {}", taskId, e);
         } finally {
@@ -142,9 +154,10 @@ public class AiTaskDispatcher {
         }
     }
 
-    private void send(String taskId, OmrJobRequest job) {
+    private void send(String taskId, OmrJobRequest job, boolean recheck) {
+        String result;
         try {
-            aiServiceClient.submitOmrJob(job);
+            result = aiServiceClient.submitOmrJob(job);
         } catch (HttpClientErrorException e) {
             // 4xx (ví dụ 422): dữ liệu job sai, gửi lại cũng vô ích -> báo lỗi luôn (đặc tả mục 6.2)
             log.warn("music-ai từ chối task {}: {} {}", taskId, e.getStatusCode(), e.getResponseBodyAsString());
@@ -152,6 +165,12 @@ public class AiTaskDispatcher {
                     taskId, AiTaskError.JOB_REJECTED.name(), e.getStatusCode().toString());
             return;
         } catch (HttpServerErrorException e) {
+            if (recheck) {
+                // Chỉ là lần kiểm lại task đã được nhận: không tăng retry_count, không làm mới updated_at, để hạn chờ
+                // queued-timeout-minutes vẫn tính từ lần nhận thật và task không treo mãi khi music-ai tắt hẳn
+                log.warn("Kiểm lại task {} ở music-ai bị lỗi {}", taskId, e.getStatusCode());
+                return;
+            }
             if (e.getStatusCode().value() == HttpStatus.SERVICE_UNAVAILABLE.value()) {
                 // Hàng đợi music-ai đầy: không phải lỗi, giữ task chờ (step BUSY) và job quét gửi lại, không trừ số lần
                 // gửi lại (OMR-10). Hết hạn chờ thì job quét mới báo TASK_TIMEOUT.
@@ -163,12 +182,20 @@ public class AiTaskDispatcher {
             log.warn("music-ai lỗi {} với task {} (lần lỗi {})", e.getStatusCode(), taskId, retries);
             return;
         } catch (RuntimeException e) {
+            if (recheck) {
+                log.warn("Không kiểm lại được task {} ở music-ai: {}", taskId, e.getMessage());
+                return;
+            }
             // Lỗi mạng, timeout hoặc 5xx: giữ PENDING và tăng retry_count, job quét sẽ gửi lại
             int retries = internalAiTaskService.recordSendFailure(taskId);
             log.warn("Không gửi được task {} sang music-ai (lần lỗi {}): {}", taskId, retries, e.getMessage());
             return;
         }
         internalAiTaskService.markQueued(taskId);
+        if (recheck && "accepted".equals(result)) {
+            log.warn("music-ai không còn giữ task {} (có thể đã khởi động lại), đã xếp hàng lại", taskId);
+            internalAiTaskService.markRequeued(taskId);
+        }
     }
 
     /**

@@ -5,6 +5,7 @@ import javax.crypto.spec.SecretKeySpec;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtException;
@@ -38,13 +39,15 @@ public class CustomJwtDecoder implements JwtDecoder {
 
         Jwt jwt = nimbusJwtDecoder.decode(token);
         // Refresh tokens must only be accepted by /auth/refresh, never as API bearer tokens.
+        // Ném BadJwtException (không phải JwtException thường): Spring Security chỉ đổi BadJwtException thành 401; loại
+        // kia bị bọc thành AuthenticationServiceException và trả 500, FE không biết để refresh hay đăng xuất.
         if ("refresh".equals(jwt.getClaimAsString("typ"))) {
-            throw new JwtException("Refresh token cannot be used as access token");
+            throw new BadJwtException("Refresh token cannot be used as access token");
         }
         // Tài khoản bị khóa, hoặc token cấp trước lần đổi/đặt lại mật khẩu gần nhất, thì không dùng được nữa
         // (FE sẽ thử refresh, refresh cũng bị từ chối, rồi về trang đăng nhập)
         if (memberStatusGuard.isRejected(jwt.getSubject(), jwt.getIssuedAt())) {
-            throw new JwtException("Token revoked");
+            throw new BadJwtException("Token revoked");
         }
         return jwt;
     }

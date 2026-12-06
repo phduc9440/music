@@ -1,30 +1,34 @@
+# Phiên bản ghim đúng bản đã chạy qua toàn bộ test (pytest) trên Python 3.12, để build Docker sát ngày demo không kéo
+# bản mới làm hỏng pipeline. Nâng cấp: đổi ở đây, chạy lại pytest rồi build lại image.
+
 # Dịch vụ web
-fastapi>=0.110
-uvicorn[standard]>=0.29
-python-dotenv>=1.0       # uvicorn --env-file cần gói này
-pydantic>=2.6
+starlette==1.10.0
+fastapi==0.162.0
+uvicorn[standard]==0.54.0
+python-dotenv==1.2.4       # uvicorn --env-file cần gói này
+pydantic==2.14.2
 
 # Tiền xử lý ảnh (nhánh feature/omr-preprocess)
-numpy>=1.26
-opencv-python-headless>=4.9
-pillow>=10.2
-pymupdf>=1.24.3
+numpy==2.5.4
+opencv-python-headless==5.0.0.93
+pillow==13.0.0
+pymupdf==2.1
 
 # Nhận diện bằng Transcoda (nhánh feature/omr-recognition)
-torch>=2.2
-transformers>=4.40,<5      # Transcoda không chạy trên transformers v5
-loguru>=0.7                # file modeling_transcoda.py của model import loguru
-torchtune>=0.3             # ... và import torchtune (Transcoda dùng thành phần của nó)
+torch==2.15.0
+transformers==4.57.6      # Transcoda không chạy trên transformers v5
+loguru==0.7.3                # file modeling_transcoda.py của model import loguru
+torchtune==0.6.1             # ... và import torchtune (Transcoda dùng thành phần của nó)
 torchao==0.11.0           # torchtune 0.6 cần torchao.dtypes.nf4tensor, bản mới hơn đã bỏ
 # torchtune kéo bản mới của 3 gói dưới làm transformers 4.x hỏng, nên ghim lại đúng khoảng transformers cần
-huggingface-hub>=0.34,<1.0
-tokenizers>=0.22,<=0.23.0
-datasets<4
-music21>=9.1               # kiểm tra kern đã ghép đọc được (KERN_PARSE_ERROR); nhánh export MusicXML/MIDI cũng dùng
+huggingface-hub==0.36.2
+tokenizers==0.22.2
+datasets==3.6.0
+music21==10.5.2               # kiểm tra kern đã ghép đọc được (KERN_PARSE_ERROR); nhánh export MusicXML/MIDI cũng dùng
 
 # Chỉ để chạy test
-pytest>=8.0
-httpx>=0.27                # TestClient của FastAPI cần (tests/test_*_api.py tự bỏ qua khi thiếu)
+pytest==9.2.0
+httpx==0.28.1              # TestClient của FastAPI cần (tests/test_*_api.py tự bỏ qua khi thiếu)
 
 # Xuất MusicXML/MIDI (nhánh feature/omr-export-musicxml-midi) dùng music21 ở trên và thư viện chuẩn, không thêm gói nào.
 # verovio (SVG) để nhánh export-format-conversion thêm nếu cần.

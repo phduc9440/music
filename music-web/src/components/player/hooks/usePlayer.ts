@@ -101,6 +101,10 @@ export interface PlayerApi {
   chordCarry: boolean;
   /** Bật/tắt việc đánh lại hợp âm ở ô không ghi ký hiệu hợp âm; có hiệu lực ngay và được nhớ theo từng bản nhạc. */
   setChordCarry: (on: boolean) => void;
+  /** Metronome gõ theo phách khi phát (phách đầu ô gõ mạnh hơn). */
+  metronome: boolean;
+  /** Bật/tắt metronome; đang phát thì có hiệu lực từ phách kế tiếp. Được nhớ cho mọi bản nhạc. */
+  setMetronome: (on: boolean) => void;
   /** Kiểu đệm hợp âm người nghe chọn (không phụ thuộc bản nhạc). */
   chordStyle: AccompanimentStyle;
   /** Đổi kiểu đệm; đang phát thì phát tiếp từ chỗ đang nghe. Được nhớ cho mọi bản nhạc. */
@@ -177,6 +181,7 @@ export function usePlayer(doc: ScoreDocument, options: UsePlayerOptions): Player
       loop: saved.loop,
       transpose: saved.transpose,
       chordCarry: saved.chordCarry,
+      metronome: loadPlayerSettings().metronome,
     });
   });
   const samplerSnapshot = useSyncExternalStore(sampler.subscribe, sampler.getSnapshot);
@@ -190,6 +195,7 @@ export function usePlayer(doc: ScoreDocument, options: UsePlayerOptions): Player
   const loop = useSyncExternalStore(subscribe, () => engine?.getLoop() ?? NO_LOOP);
   const transpose = useSyncExternalStore(subscribe, () => engine?.getTranspose() ?? 0);
   const chordCarry = useSyncExternalStore(subscribe, () => engine?.getChordCarry() ?? true);
+  const metronome = useSyncExternalStore(subscribe, () => engine?.getMetronome() ?? false);
 
   const [overrides, setOverrides] = useState<Record<number, InstrumentId>>({});
   const instrumentRef = useRef<(part: number) => InstrumentId>(() => 'piano');
@@ -424,6 +430,15 @@ export function usePlayer(doc: ScoreDocument, options: UsePlayerOptions): Player
     [engine, scoreId],
   );
 
+  const setMetronome = useCallback(
+    (on: boolean) => {
+      if (!engine) return;
+      engine.setMetronome(on);
+      savePlayerSettings({ metronome: engine.getMetronome() });
+    },
+    [engine],
+  );
+
   const setChordStyle = useCallback(
     (style: AccompanimentStyle) => {
       if (style === chordStyle) return;
@@ -438,7 +453,7 @@ export function usePlayer(doc: ScoreDocument, options: UsePlayerOptions): Player
   const startKey = useMemo(
     () => readStartingKey(doc),
     // `revision` báo `doc` (đối tượng giữ nguyên) đã đổi nội dung
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `revision` có chủ ý (xem dòng trên)
     [doc, revision],
   );
 
@@ -514,6 +529,8 @@ export function usePlayer(doc: ScoreDocument, options: UsePlayerOptions): Player
     startKey,
     chordCarry,
     setChordCarry,
+    metronome,
+    setMetronome,
     chordStyle,
     setChordStyle,
     mutedStaves,

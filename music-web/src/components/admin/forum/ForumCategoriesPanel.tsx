@@ -27,7 +27,7 @@ export default function ForumCategoriesPanel() {
   }, []);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- tải danh mục khi mở bảng
     void load();
   }, [load]);
 

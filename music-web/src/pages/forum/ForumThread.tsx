@@ -71,7 +71,7 @@ export default function ForumThread() {
     postPage.current = 0;
     void load({ page: 0, focus: focusPostId });
     // Chỉ nạp lại khi đổi chủ đề; ?post= đổi thì effect cuộn bên dưới lo
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- bỏ focusPostId có chủ ý (xem dòng trên)
   }, [load]);
 
   /**
@@ -93,7 +93,7 @@ export default function ForumThread() {
       block: 'center',
       behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
     });
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- tô sáng tạm bài viết vừa cuộn tới, tự tắt sau 2,6 giây
     setFocusedId(focusPostId);
     const timer = setTimeout(() => setFocusedId(null), 2600);
     return () => clearTimeout(timer);

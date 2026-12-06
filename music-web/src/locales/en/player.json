@@ -45,7 +45,10 @@
     "stop": "Stop",
     "options": "Playback options",
     "optionsCustom": "Playback options (some settings differ from the defaults)",
-    "measureOf": "Measure {current} / {total}"
+    "measureOf": "Measure {current} / {total}",
+    "metronome": "Metronome",
+    "metronomeOnTitle": "Clicking on every beat, louder on the first beat of each measure. Click to turn off",
+    "metronomeOffTitle": "Turn on the metronome: click on every beat while playing to keep time"
   },
   "tabs": {
     "tempo": "Speed",

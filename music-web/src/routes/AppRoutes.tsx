@@ -69,6 +69,8 @@ import ShowBoard from '../pages/teams/ShowBoard';
 import Forum from '../pages/forum/Forum';
 import ForumCompose from '../pages/forum/ForumCompose';
 import ForumThread from '../pages/forum/ForumThread';
+// Nạp sau cùng để CSS của trang lỗi (dùng chung not-found.css) giữ đúng thứ tự như trước khi có trang lỗi
+import RouteError from './RouteError';
 
 /**
  * Router dạng dữ liệu (createBrowserRouter) thay cho <BrowserRouter>: cần cho hiệu ứng chuyển trang bằng View
@@ -77,7 +79,7 @@ import ForumThread from '../pages/forum/ForumThread';
  */
 const router = createBrowserRouter(
   createRoutesFromElements(
-    <Route element={<RootLayout />}>
+    <Route element={<RootLayout />} errorElement={<RouteError />}>
       <Route
         path="/auth/login"
         element={
@@ -89,46 +91,49 @@ const router = createBrowserRouter(
       {/* Trang người dùng nằm trong khung chung (thanh trên + nội dung). "/" là trang làm việc khi đã đăng nhập,
           trang giới thiệu khi chưa (xem UserArea) */}
       <Route element={<UserArea />}>
-        <Route index element={<WorkspaceHome />} />
-        <Route path="/profile" element={<UserProfile />} />
-        <Route path="/settings/notifications" element={<NotificationSettings />} />
-        <Route path="/scores" element={<ScoreLibrary />} />
-        <Route path="/scores/upload" element={<ScoreUpload />} />
-        <Route path="/scores/import" element={<ScoreImport />} />
-        <Route path="/scores/blank" element={<ScoreBlank />} />
-        <Route path="/scores/record" element={<ScoreRecord />} />
-        <Route path="/explore" element={<ExploreScores />} />
-        <Route path="/pricing" element={<Pricing />} />
-        <Route path="/billing" element={<MyPlan />} />
-        <Route path="/billing/result" element={<BillingResult />} />
-        <Route path="/composers" element={<Composers />} />
-        <Route path="/composers/:slug" element={<ComposerDetail />} />
-        <Route path="/scores/official" element={<OfficialScores />} />
-        <Route path="/scores/official-requests" element={<OfficialRequests />} />
-        <Route path="/scores/shared" element={<SharedScores />} />
-        <Route path="/scores/trash" element={<ScoreTrash />} />
-        <Route path="/scores/:id" element={<ScoreDetail />} />
-        <Route path="/scores/:id/suggestions/:suggestionId" element={<SuggestionReview />} />
-        <Route path="/scores/:id/processing" element={<ScoreProcessing />} />
-        <Route path="/scores/:id/review" element={<ScoreReview />} />
-        <Route path="/playlists" element={<Playlists />} />
-        <Route path="/playlists/:id" element={<PlaylistDetail />} />
-        <Route path="/practice-history" element={<PracticeHistory />} />
-        <Route path="/practice-stats" element={<PracticeStats />} />
-        {/* Lịch sử Studio gộp vào lịch sử luyện tập (ST-11); giữ đường dẫn cũ cho liên kết đã lưu */}
-        <Route path="/studio/history" element={<Navigate to="/practice-history" replace />} />
-        <Route path="/studio/sessions/:sessionId/report" element={<StudioSessionReport />} />
-        {/* Diễn đàn (mục 5.5) */}
-        <Route path="/forum" element={<Forum />} />
-        <Route path="/forum/new" element={<ForumCompose />} />
-        <Route path="/forum/threads/:id" element={<ForumThread />} />
-        <Route path="/forum/threads/:id/edit" element={<ForumCompose />} />
-        {/* Team và Show (mục 4.1) */}
-        <Route path="/my-tasks" element={<MyTasks />} />
-        <Route path="/teams" element={<Teams />} />
-        <Route path="/teams/invite/:token" element={<TeamInvite />} />
-        <Route path="/teams/:id" element={<TeamDetail />} />
-        <Route path="/teams/:teamId/shows/:showId" element={<ShowBoard />} />
+        {/* Trang con lỗi thì chỉ phần nội dung đổi sang trang lỗi, thanh điều hướng vẫn còn */}
+        <Route errorElement={<RouteError embedded />}>
+          <Route index element={<WorkspaceHome />} />
+          <Route path="/profile" element={<UserProfile />} />
+          <Route path="/settings/notifications" element={<NotificationSettings />} />
+          <Route path="/scores" element={<ScoreLibrary />} />
+          <Route path="/scores/upload" element={<ScoreUpload />} />
+          <Route path="/scores/import" element={<ScoreImport />} />
+          <Route path="/scores/blank" element={<ScoreBlank />} />
+          <Route path="/scores/record" element={<ScoreRecord />} />
+          <Route path="/explore" element={<ExploreScores />} />
+          <Route path="/pricing" element={<Pricing />} />
+          <Route path="/billing" element={<MyPlan />} />
+          <Route path="/billing/result" element={<BillingResult />} />
+          <Route path="/composers" element={<Composers />} />
+          <Route path="/composers/:slug" element={<ComposerDetail />} />
+          <Route path="/scores/official" element={<OfficialScores />} />
+          <Route path="/scores/official-requests" element={<OfficialRequests />} />
+          <Route path="/scores/shared" element={<SharedScores />} />
+          <Route path="/scores/trash" element={<ScoreTrash />} />
+          <Route path="/scores/:id" element={<ScoreDetail />} />
+          <Route path="/scores/:id/suggestions/:suggestionId" element={<SuggestionReview />} />
+          <Route path="/scores/:id/processing" element={<ScoreProcessing />} />
+          <Route path="/scores/:id/review" element={<ScoreReview />} />
+          <Route path="/playlists" element={<Playlists />} />
+          <Route path="/playlists/:id" element={<PlaylistDetail />} />
+          <Route path="/practice-history" element={<PracticeHistory />} />
+          <Route path="/practice-stats" element={<PracticeStats />} />
+          {/* Lịch sử Studio gộp vào lịch sử luyện tập (ST-11); giữ đường dẫn cũ cho liên kết đã lưu */}
+          <Route path="/studio/history" element={<Navigate to="/practice-history" replace />} />
+          <Route path="/studio/sessions/:sessionId/report" element={<StudioSessionReport />} />
+          {/* Diễn đàn (mục 5.5) */}
+          <Route path="/forum" element={<Forum />} />
+          <Route path="/forum/new" element={<ForumCompose />} />
+          <Route path="/forum/threads/:id" element={<ForumThread />} />
+          <Route path="/forum/threads/:id/edit" element={<ForumCompose />} />
+          {/* Team và Show (mục 4.1) */}
+          <Route path="/my-tasks" element={<MyTasks />} />
+          <Route path="/teams" element={<Teams />} />
+          <Route path="/teams/invite/:token" element={<TeamInvite />} />
+          <Route path="/teams/:id" element={<TeamDetail />} />
+          <Route path="/teams/:teamId/shows/:showId" element={<ShowBoard />} />
+        </Route>
       </Route>
 
       {/* Trang bản nhạc công khai cho khách (mục 5.2); người đã đăng nhập được chuyển sang /scores/:id */}
@@ -188,34 +193,36 @@ const router = createBrowserRouter(
           </ProtectedRoute>
         }
       >
-        <Route index element={<AdminHome />} />
-        <Route path="profile" element={<UserProfile admin />} />
-        <Route path="members" element={<AdminMembers />} />
-        <Route path="roles" element={<AdminRoles />} />
-        <Route path="members/:id" element={<AdminMemberDetail />} />
-        <Route path="practice" element={<AdminPractice />} />
-        <Route path="teams" element={<AdminTeams />} />
-        <Route path="teams/:id" element={<AdminTeamDetail />} />
-        <Route path="scores" element={<AdminScores />} />
-        <Route path="scores/:id" element={<ScoreDetail admin />} />
-        <Route path="scores/:id/edit" element={<ScoreViewer />} />
-        <Route path="scores/:id/play" element={<ScorePlayer />} />
-        <Route path="scores/:id/processing" element={<ScoreProcessing />} />
-        <Route path="scores/:id/review" element={<ScoreReview />} />
-        <Route path="pending-scores" element={<AdminPendingScores />} />
-        <Route path="reports" element={<AdminReports />} />
-        <Route path="forum" element={<AdminForum />} />
-        <Route path="activity" element={<AdminActivity />} />
-        <Route path="official-scores" element={<AdminOfficialScores />} />
-        <Route path="announcements" element={<AdminAnnouncements />} />
-        <Route path="tags" element={<AdminTags />} />
-        <Route path="revenue" element={<AdminRevenue />} />
-        <Route path="plans" element={<AdminPlans />} />
-        <Route path="member-plans" element={<AdminMemberPlans />} />
-        <Route path="composers" element={<AdminComposers />} />
-        <Route path="ai-tasks" element={<AdminAiTasks />} />
-        <Route path="system" element={<AdminSystem />} />
-        <Route path="*" element={<NotFound embedded />} />
+        <Route errorElement={<RouteError embedded admin />}>
+          <Route index element={<AdminHome />} />
+          <Route path="profile" element={<UserProfile admin />} />
+          <Route path="members" element={<AdminMembers />} />
+          <Route path="roles" element={<AdminRoles />} />
+          <Route path="members/:id" element={<AdminMemberDetail />} />
+          <Route path="practice" element={<AdminPractice />} />
+          <Route path="teams" element={<AdminTeams />} />
+          <Route path="teams/:id" element={<AdminTeamDetail />} />
+          <Route path="scores" element={<AdminScores />} />
+          <Route path="scores/:id" element={<ScoreDetail admin />} />
+          <Route path="scores/:id/edit" element={<ScoreViewer />} />
+          <Route path="scores/:id/play" element={<ScorePlayer />} />
+          <Route path="scores/:id/processing" element={<ScoreProcessing />} />
+          <Route path="scores/:id/review" element={<ScoreReview />} />
+          <Route path="pending-scores" element={<AdminPendingScores />} />
+          <Route path="reports" element={<AdminReports />} />
+          <Route path="forum" element={<AdminForum />} />
+          <Route path="activity" element={<AdminActivity />} />
+          <Route path="official-scores" element={<AdminOfficialScores />} />
+          <Route path="announcements" element={<AdminAnnouncements />} />
+          <Route path="tags" element={<AdminTags />} />
+          <Route path="revenue" element={<AdminRevenue />} />
+          <Route path="plans" element={<AdminPlans />} />
+          <Route path="member-plans" element={<AdminMemberPlans />} />
+          <Route path="composers" element={<AdminComposers />} />
+          <Route path="ai-tasks" element={<AdminAiTasks />} />
+          <Route path="system" element={<AdminSystem />} />
+          <Route path="*" element={<NotFound embedded />} />
+        </Route>
       </Route>
 
       {/* Đường dẫn không khớp route nào: trang 404, khách và người đã đăng nhập đều thấy (không bắt đăng nhập) */}

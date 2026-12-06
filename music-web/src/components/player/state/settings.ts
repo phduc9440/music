@@ -15,10 +15,12 @@ export interface PlayerSettings {
   quality: SoundQuality;
   /** Kiểu đệm hợp âm người nghe chọn; dùng cho mọi bản nhạc (không phụ thuộc bản nhạc). */
   chordStyle: AccompanimentStyle;
+  /** Gõ metronome theo phách khi phát; là thói quen của người nghe nên nhớ chung cho mọi bản nhạc. */
+  metronome: boolean;
 }
 
 const KEY = 'player:settings';
-const DEFAULTS: PlayerSettings = { quality: 'high', chordStyle: DEFAULT_ACCOMPANIMENT };
+const DEFAULTS: PlayerSettings = { quality: 'high', chordStyle: DEFAULT_ACCOMPANIMENT, metronome: false };
 
 export function loadPlayerSettings(): PlayerSettings {
   try {
@@ -28,6 +30,7 @@ export function loadPlayerSettings(): PlayerSettings {
     return {
       quality: parsed.quality === 'light' ? 'light' : 'high',
       chordStyle: isAccompanimentStyle(parsed.chordStyle) ? parsed.chordStyle : DEFAULT_ACCOMPANIMENT,
+      metronome: parsed.metronome === true,
     };
   } catch {
     return { ...DEFAULTS };

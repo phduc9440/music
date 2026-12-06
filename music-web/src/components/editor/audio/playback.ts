@@ -77,7 +77,15 @@ export interface PlayMeasure {
   end: number;
   startBeat: number;
   lengthBeats: number;
+  /**
+   * Chỉ có khi tempo trong ô không đều (đổi tempo, chậm/nhanh dần, fermata): thời điểm (giây) ở mỗi bước
+   * {@link GRID_STEP} nốt đen kể từ đầu ô, để metronome gõ đúng chỗ thay vì chia đều độ dài ô.
+   */
+  gridTimes?: number[];
 }
+
+/** Bước (nốt đen) của {@link PlayMeasure.gridTimes}: nốt móc kép. */
+export const GRID_STEP = 0.25;
 
 export interface PlaybackPlan {
   notes: PlayNote[];
@@ -95,6 +103,40 @@ export interface PlaybackPlan {
 export interface PlaybackOptions {
   /** Kiểu đệm hợp âm (người nghe chọn); mặc định hợp âm ngân. */
   chordStyle?: AccompanimentStyle;
+}
+
+/**
+ * Nhấn theo phách cho nốt giai điệu (bản nhạc không ghi gì vẫn có nhịp mạnh nhẹ như người chơi): phách đầu ô to hơn, phách
+ * mạnh vừa (phách 3 của 4/4) hơi to, nốt rơi giữa hai phách nhỏ hơn. Nhân lên âm lượng đã tính theo sắc thái.
+ */
+const METRIC_STRONG = 1.1;
+const METRIC_MEDIUM = 1.04;
+const METRIC_OFFBEAT = 0.93;
+/** Độ lệch tối đa về lực đánh (tỉ lệ) của nốt giai điệu, cho đỡ đều như máy; thời điểm giữ nguyên để chấm điểm đúng. */
+const MELODY_HUMAN_GAIN = 0.06;
+
+/**
+ * Hệ số nhấn theo phách của nốt bắt đầu ở `q` (nốt đen kể từ đầu ô). Nhịp kép (6/8, 9/8, 12/8) đếm theo nốt chấm dôi.
+ * `pickup`: ô đầu bài ngắn hơn số chỉ nhịp là ô lấy đà, tính phách từ cuối ô. Nhịp tự do: không nhấn.
+ */
+export function metricWeight(
+  meter: { beats: number; beatType: number; free: boolean },
+  q: number,
+  length: number,
+  pickup: boolean,
+): number {
+  if (meter.free || !(meter.beats > 0) || !(meter.beatType > 0)) return 1;
+  const unit = 4 / meter.beatType;
+  const compound = meter.beatType >= 8 && meter.beats > 3 && meter.beats % 3 === 0;
+  const beat = compound ? unit * 3 : unit;
+  const count = compound ? meter.beats / 3 : meter.beats;
+  const nominal = meter.beats * unit;
+  const pos = (pickup && length < nominal - EPS ? q + (nominal - length) : q) / beat;
+  const index = Math.round(pos);
+  if (Math.abs(pos - index) > 1e-4) return METRIC_OFFBEAT;
+  if (index === 0) return METRIC_STRONG;
+  if (count === 4 && index === 2) return METRIC_MEDIUM;
+  return 1;
 }
 
 /** Rải nhẹ các nốt của một lần dập hợp âm (giây giữa hai nốt) cho tiếng đỡ "dập". */
@@ -254,7 +296,8 @@ type Item =
   | { kind: 'level'; at: number; velocity: number }
   | { kind: 'accent'; at: number; peak?: number; after?: number }
   | { kind: 'wedge'; at: number; type: 'crescendo' | 'diminuendo' | 'stop'; number: string }
-  | { kind: 'pedal'; at: number; mode: PedalMode };
+  | { kind: 'pedal'; at: number; mode: PedalMode }
+  | { kind: 'gradual'; at: number; mode: GradualMode };
 
 /** Nhấn (down), nhả (up) hoặc nhả rồi nhấn lại ngay (change) pedal. */
 type PedalMode = 'down' | 'up' | 'change';
@@ -281,7 +324,39 @@ interface Scan {
   furthest: number;
 }
 
+/**
+ * Chữ chỉ dẫn tempo dần dần ghi trên bản nhạc: chậm dần (rit., rall., allargando...), nhanh dần (accel., stringendo) hoặc
+ * về lại tempo cũ (a tempo, tempo I). Null nếu không phải loại chữ này.
+ */
+export type GradualMode = 'slower' | 'faster' | 'reset';
+
+export function gradualOf(text: string): GradualMode | null {
+  // Bỏ các từ bổ nghĩa đứng trước: "poco rit.", "molto rall.", "poco a poco accel.", "sempre pi\u00f9 stringendo" (\u00f9 = ù)
+  const t = text
+    .trim()
+    .toLowerCase()
+    .replace(/^((poco\s+a\s+poco|un\s+poco|poco|molto|sempre|pi\u00f9|piu|assai)\s+)+/, '');
+  if (/^(a\s*tempo|tempo\s*(i|1|primo)\b)/.test(t)) return 'reset';
+  if (/^(rit\b|rit\.|ritard|riten|rall|allarg|calando|morendo|slentando)/.test(t)) return 'slower';
+  if (/^(accel|string)/.test(t)) return 'faster';
+  return null;
+}
+
+/** Chậm dần / nhanh dần: tới cuối đoạn tempo còn bấy nhiêu lần tempo lúc bắt đầu. */
+const GRADUAL_FACTOR: Record<'slower' | 'faster', number> = { slower: 0.75, faster: 1.25 };
+/** Một chỉ dẫn chậm / nhanh dần không có "a tempo" phía sau kéo dài tối đa bấy nhiêu ô rồi về tempo cũ. */
+const GRADUAL_MAX_MEASURES = 4;
+/** Bước (nốt đen) chia đoạn tempo thay đổi dần thành các đoạn tempo hằng. */
+const GRADUAL_STEP = 0.25;
+
 const readDirection = (direction: Element, at: number, items: Item[]): void => {
+  for (const words of Array.from(direction.getElementsByTagName('words'))) {
+    const mode = gradualOf(words.textContent ?? '');
+    if (mode) {
+      items.push({ kind: 'gradual', at, mode });
+      break;
+    }
+  }
   let soundVelocity: number | null = null;
   for (const sound of Array.from(direction.getElementsByTagName('sound'))) {
     const tempo = Number(sound.getAttribute('tempo'));
@@ -425,6 +500,8 @@ type Event =
 /** Nốt đang dựng, chưa chốt độ dài và âm lượng. */
 interface Building {
   id: string;
+  /** Hệ số nhấn theo phách ({@link metricWeight}). */
+  metric: number;
   start: number;
   end: number;
   measure: number;
@@ -754,6 +831,92 @@ const onsetsByPitch = (notes: Building[]): { next: (note: Building) => number | 
  * @param doc tài liệu MusicXML
  * @param fallbackBpm tempo dùng khi file không có <sound tempo>
  */
+/** Một đoạn tempo thay đổi dần, tính theo phách (nốt đen) kể từ đầu lượt phát: hệ số tempo đi từ 1 tới `factor`. */
+interface Ramp {
+  from: number;
+  to: number;
+  factor: number;
+}
+
+/**
+ * Các đoạn chậm dần / nhanh dần của cả lượt phát. Mỗi chỉ dẫn kéo tới chỉ dẫn tempo kế tiếp (a tempo, dấu tempo mới, chỉ
+ * dẫn chậm/nhanh khác), tối đa {@link GRADUAL_MAX_MEASURES} ô, hoặc hết bài.
+ */
+function gradualRamps(
+  order: number[],
+  parts: Element[][],
+  scanOf: (measure: Element) => Scan,
+  divisionsOf: (p: number, measureIndex: number) => number,
+): Ramp[] {
+  const starts: number[] = [];
+  const marks: { at: number; mode: GradualMode | 'tempo' }[] = [];
+  let beat = 0;
+  order.forEach((measureIndex) => {
+    starts.push(beat);
+    let length = 0;
+    const seen = new Set<string>();
+    parts.forEach((measures, p) => {
+      const measure = measures[measureIndex];
+      if (!measure) return;
+      const scan = scanOf(measure);
+      const div = divisionsOf(p, measureIndex);
+      length = Math.max(length, scan.furthest / div);
+      for (const item of scan.items) {
+        if (item.kind !== 'gradual' && item.kind !== 'tempo') continue;
+        const at = beat + item.at / div;
+        const mode = item.kind === 'tempo' ? 'tempo' : item.mode;
+        const key = `${mode}@${at.toFixed(4)}`;
+        if (seen.has(key)) continue; // cùng chỉ dẫn ghi ở nhiều part
+        seen.add(key);
+        marks.push({ at, mode });
+      }
+    });
+    beat += length;
+  });
+  const total = beat;
+  marks.sort((a, b) => a.at - b.at);
+  const ramps: Ramp[] = [];
+  marks.forEach((mark, i) => {
+    if (mark.mode !== 'slower' && mark.mode !== 'faster') return;
+    const measure = starts.findIndex(
+      (s, k) => mark.at >= s - EPS && (k + 1 >= starts.length || mark.at < starts[k + 1] - EPS),
+    );
+    const cap = measure + GRADUAL_MAX_MEASURES < starts.length ? starts[measure + GRADUAL_MAX_MEASURES] : total;
+    const next = marks.slice(i + 1).find((m) => m.at > mark.at + EPS);
+    const to = Math.min(cap, next ? next.at : total);
+    if (to - mark.at > EPS) ramps.push({ from: mark.at, to, factor: GRADUAL_FACTOR[mark.mode] });
+  });
+  return ramps;
+}
+
+/**
+ * Áp các đoạn chậm / nhanh dần lên tempo đã ghi của một ô (bắt đầu ở phách `startBeat`, dài `length` nốt đen): chia phần
+ * bị phủ thành các bước {@link GRADUAL_STEP}, mỗi bước một tempo hằng bằng tempo đã ghi nhân hệ số ở giữa bước.
+ */
+function applyRamps(written: Segment[], startBeat: number, length: number, ramps: Ramp[]): Segment[] {
+  const covering = ramps.filter((r) => r.to > startBeat + EPS && r.from < startBeat + length - EPS);
+  if (covering.length === 0) return written;
+  const points = new Set<number>(written.map((s) => s.q));
+  for (const r of covering) {
+    const a = Math.max(0, r.from - startBeat);
+    const b = Math.min(length, r.to - startBeat);
+    for (let q = a; q < b - EPS; q += GRADUAL_STEP) points.add(Math.round(q * 1e6) / 1e6);
+    if (b < length - EPS) points.add(Math.round(b * 1e6) / 1e6);
+  }
+  const multiplier = (beat: number): number => {
+    for (const r of covering) {
+      if (beat >= r.from - EPS && beat < r.to - EPS) return 1 + (r.factor - 1) * ((beat - r.from) / (r.to - r.from));
+    }
+    return 1;
+  };
+  const sorted = [...points].filter((q) => q < length - EPS || q === 0).sort((x, y) => x - y);
+  return sorted.map((q, i) => {
+    const next = i + 1 < sorted.length ? sorted[i + 1] : length;
+    const mid = startBeat + (q + Math.max(q, next)) / 2;
+    return { q, bpm: bpmAt(written, q) * multiplier(mid) };
+  });
+}
+
 export function buildPlayback(doc: ScoreDocument, fallbackBpm: number, options: PlaybackOptions = {}): PlaybackPlan {
   const infoOf = new Map<Element, NoteInfo>();
   for (const info of doc.notes) infoOf.set(info.element, info);
@@ -770,6 +933,18 @@ export function buildPlayback(doc: ScoreDocument, fallbackBpm: number, options: 
     return scan;
   };
   const divisionsOf = (p: number, measureIndex: number): number => doc.divisionsAtPart(p, measureIndex) || 1;
+  // doc.timeAt đọc lại từ đầu bản nhạc mỗi lần gọi: nhớ theo ô để bài dài không chậm
+  const meters = new Map<number, ReturnType<ScoreDocument['timeAt']>>();
+  const meterOf = (measureIndex: number): ReturnType<ScoreDocument['timeAt']> => {
+    let meter = meters.get(measureIndex);
+    if (!meter) {
+      meter = doc.timeAt(measureIndex);
+      meters.set(measureIndex, meter);
+    }
+    return meter;
+  };
+
+  const ramps = gradualRamps(order, parts, scanOf, divisionsOf);
 
   // Lượt 1: đồng hồ chung (độ dài ô, tempo từng đoạn, fermata) của từng ô theo thứ tự phát
   const times: MeasureTime[] = [];
@@ -804,11 +979,13 @@ export function buildPlayback(doc: ScoreDocument, fallbackBpm: number, options: 
         }
       }
     });
-    const segments: Segment[] = [{ q: 0, bpm }];
+    const written: Segment[] = [{ q: 0, bpm }];
     for (const t of [...tempos].sort((a, b) => a.q - b.q)) {
-      if (t.q <= EPS) segments[0].bpm = t.bpm;
-      else segments.push({ q: t.q, bpm: t.bpm });
+      if (t.q <= EPS) written[0].bpm = t.bpm;
+      else written.push({ q: t.q, bpm: t.bpm });
     }
+    // Chậm dần / nhanh dần (rit., accel.) phủ lên tempo đã ghi; ô sau vẫn tiếp tục từ tempo đã ghi (không cộng dồn)
+    const segments = applyRamps(written, beatClock, length, ramps);
     const fermatas = new Map<number, Fermata>();
     for (const h of held) {
       const extra = baseAt(segments, h.q1) - baseAt(segments, h.q0);
@@ -832,7 +1009,7 @@ export function buildPlayback(doc: ScoreDocument, fallbackBpm: number, options: 
     times.push(m);
     beatClock += length;
     clock = timeAt(m, length);
-    bpm = segments[segments.length - 1].bpm;
+    bpm = written[written.length - 1].bpm;
   }
 
   // Lượt 2: nốt của từng part trên đồng hồ chung
@@ -865,6 +1042,7 @@ export function buildPlayback(doc: ScoreDocument, fallbackBpm: number, options: 
       const mt = times[k];
       const div = divisionsOf(p, measureIndex);
       const at = (q: number, isEnd = false): number => timeAt(mt, q, isEnd);
+      const meter = meterOf(measureIndex);
 
       let graces: { item: Extract<Item, { kind: 'note' }>; info: NoteInfo; slash: boolean }[][] = [];
       let startQ = 0;
@@ -902,6 +1080,7 @@ export function buildPlayback(doc: ScoreDocument, fallbackBpm: number, options: 
               for (const g of group) {
                 building.push({
                   id: g.info.id,
+                  metric: 1, // nốt hoa mỹ cố ý lệch phách: không nhấn theo phách
                   start: at(offset),
                   end: at(offset + lengths[gi], true),
                   measure: measureIndex,
@@ -969,6 +1148,7 @@ export function buildPlayback(doc: ScoreDocument, fallbackBpm: number, options: 
         const ornament = ornamentOf(item.child);
         const note: Building = {
           id: info.id,
+          metric: metricWeight(meter, startQ, mt.length, measureIndex === 0),
           start: at(startQ),
           end: at(endQ, true),
           measure: measureIndex,
@@ -1020,7 +1200,9 @@ export function buildPlayback(doc: ScoreDocument, fallbackBpm: number, options: 
         const limit = Math.min(PEDAL_MAX_S, release - note.start, nextSame === null ? Infinity : nextSame - note.start);
         ringing = Math.max(held, limit);
       }
-      const gain = gains.get(note) ?? DEFAULT_GAIN;
+      // Nhấn theo phách và lệch rất nhỏ về lực đánh (cố định theo vị trí nốt, nghe lần nào cũng như nhau)
+      const wobble = humanize(note.order + 1, Math.round(note.beat * 48), note.midi);
+      const gain = clampGain((gains.get(note) ?? DEFAULT_GAIN) * note.metric * (1 + wobble * MELODY_HUMAN_GAIN));
       const plain: PlayNote = {
         id: note.id,
         part: p,
@@ -1145,14 +1327,21 @@ export function buildPlayback(doc: ScoreDocument, fallbackBpm: number, options: 
     chords.sort((a, b) => a.time - b.time || a.midi - b.midi);
   }
 
-  const measures: PlayMeasure[] = times.map((m, k) => ({
-    index: order[k],
-    order: k,
-    start: m.start,
-    end: timeAt(m, m.length),
-    startBeat: m.startBeat,
-    lengthBeats: m.length,
-  }));
+  const measures: PlayMeasure[] = times.map((m, k) => {
+    const uneven = m.segments.length > 1 || m.fermatas.length > 0 || m.gaps.length > 0;
+    const steps = Math.ceil(m.length / GRID_STEP - EPS);
+    return {
+      index: order[k],
+      order: k,
+      start: m.start,
+      end: timeAt(m, m.length),
+      startBeat: m.startBeat,
+      lengthBeats: m.length,
+      ...(uneven
+        ? { gridTimes: Array.from({ length: steps + 1 }, (_, i) => timeAt(m, Math.min(m.length, i * GRID_STEP))) }
+        : {}),
+    };
+  });
   return { notes: result, chords, measures, total: clock };
 }
 

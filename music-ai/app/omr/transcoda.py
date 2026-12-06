@@ -18,6 +18,7 @@ import logging
 import threading
 import time
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Callable, Optional, Protocol
 
 from app.config import Settings, get_settings
@@ -125,8 +126,10 @@ class TranscodaRecognizer:
             # trust_remote_code: kiến trúc vision-encoder-decoder tùy biến nằm trong repo model, không có sẵn
             # trong transformers. Lần đầu sẽ tải thêm trọng số ConvNeXt-V2-Tiny rồi bị ghi đè bởi trọng số Transcoda
             # (model card nói đây là bình thường).
-            model = AutoModelForCausalLM.from_pretrained(model_id, trust_remote_code=True)
-            tokenizer = PreTrainedTokenizerFast.from_pretrained(model_id)
+            # Ghim commit của repo model (code chạy bằng trust_remote_code); thư mục model trên máy thì không cần
+            revision = None if Path(model_id).is_dir() else self._settings.model_revision
+            model = AutoModelForCausalLM.from_pretrained(model_id, trust_remote_code=True, revision=revision)
+            tokenizer = PreTrainedTokenizerFast.from_pretrained(model_id, revision=revision)
             model = model.to(device).eval()
             self._model, self._tokenizer = model, tokenizer
             self._state = STATE_READY
