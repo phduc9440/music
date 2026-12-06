@@ -54,5 +54,53 @@
   "removeMany": "Bỏ <strong>{count} bài</strong> đã chọn khỏi album? Các bản nhạc vẫn còn trong thư viện của bạn.",
   "removed": "Đã bỏ {count} bài khỏi album",
   "removing": "Đang bỏ…",
-  "actions": "Thao tác với album"
+  "actions": "Thao tác với album",
+  "explore": {
+    "title": "Album công khai",
+    "subtitle": "Bộ sưu tập bản nhạc do cộng đồng sắp xếp sẵn",
+    "count": "{count} album công khai",
+    "searchPlaceholder": "Tìm theo tên album hoặc người tạo…",
+    "searchLabel": "Tìm album",
+    "sort": {
+      "NEWEST": "Mới cập nhật",
+      "MOST_LIKED": "Nhiều lượt thích",
+      "NAME": "Tên A → Z"
+    },
+    "loadFailed": "Không tải được danh sách album",
+    "emptyTitle": "Chưa có album nào",
+    "emptyFiltered": "Không có album nào khớp từ khóa này.",
+    "emptyNone": "Khi có người công khai album, album sẽ hiện ở đây.",
+    "kicker": "Album công khai",
+    "updated": "Cập nhật {time}",
+    "openFirst": "Mở bài đầu tiên",
+    "copyLink": "Sao chép liên kết",
+    "linkCopied": "Đã sao chép liên kết album",
+    "linkCopyFailed": "Không sao chép được liên kết",
+    "tracksLabel": "Các bài trong album",
+    "unknownComposer": "Chưa rõ tác giả",
+    "measures": "{count} ô nhịp",
+    "backToExplore": "Album công khai",
+    "notFoundTitle": "Không tìm thấy album",
+    "notFoundText": "Album này không tồn tại, đã chuyển về riêng tư hoặc chưa có bài nào công khai."
+  },
+  "visibility": {
+    "label": "Ai xem được album?",
+    "PRIVATE": "Riêng tư",
+    "PRIVATE_hint": "Chỉ mình bạn thấy.",
+    "PUBLIC": "Công khai",
+    "PUBLIC_hint": "Hiện ở Khám phá > Album công khai. Người khác chỉ thấy các bài đã công khai.",
+    "viewPublic": "Xem trang công khai",
+    "hintHidden": "{hidden} bài riêng tư hoặc đang chờ duyệt sẽ bị ẩn với người khác; họ chỉ thấy {visible} bài công khai.",
+    "hintNoneVisible": "Album chưa có bài nào công khai nên chưa hiện ở Khám phá. Hãy thêm bài công khai hoặc xin công khai bài của bạn."
+  },
+  "like": {
+    "count": "{count} lượt thích",
+    "likeLabel": "Thích album {name}",
+    "unlikeLabel": "Bỏ thích album {name}",
+    "loginRequired": "Đăng nhập để thích album",
+    "failed": "Không lưu được lượt thích, vui lòng thử lại",
+    "sectionTitle": "Album đã thích",
+    "sectionEmpty": "Bạn chưa thích album nào. Bấm hình trái tim trên album công khai để lưu lại ở đây.",
+    "browse": "Khám phá album công khai"
+  }
 }

@@ -1,5 +1,7 @@
 package com.ptit.music_be.dto.request.library;
 
+import com.ptit.music_be.dto.enums.library.AlbumVisibility;
+
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 
@@ -11,4 +13,6 @@ import lombok.experimental.FieldDefaults;
 public class AlbumRequest {
     String name;
     String description;
+    /** null: tạo mới thì PRIVATE, sửa thì giữ nguyên. */
+    AlbumVisibility visibility;
 }

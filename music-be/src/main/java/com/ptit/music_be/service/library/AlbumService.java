@@ -4,7 +4,9 @@ import java.util.List;
 
 import com.ptit.music_be.dto.request.library.AlbumOrderRequest;
 import com.ptit.music_be.dto.request.library.AlbumRequest;
+import com.ptit.music_be.dto.response.common.PageResponse;
 import com.ptit.music_be.dto.response.library.AlbumItemResponse;
+import com.ptit.music_be.dto.response.library.AlbumLikeResponse;
 import com.ptit.music_be.dto.response.library.AlbumResponse;
 
 public interface AlbumService {
@@ -40,4 +42,31 @@ public interface AlbumService {
 
     /** Đổi thứ tự: danh sách scoreId phải đúng bằng tập bài hiện có. */
     List<AlbumItemResponse> reorder(String id, AlbumOrderRequest request);
+
+    // ---- Khám phá > Album (không cần đăng nhập)
+
+    /**
+     * Album công khai có ít nhất một bài công khai; sort: NEWEST (mặc định, mới cập nhật trước), MOST_LIKED hoặc NAME.
+     */
+    PageResponse<AlbumResponse> getPublicAlbums(int page, int size, String keyword, String sort);
+
+    /** Album công khai; album riêng tư hoặc không còn bài công khai nào trả ALBUM_NOT_EXISTED. */
+    AlbumResponse getPublicAlbum(String id);
+
+    /** Các bài ĐÃ CÔNG KHAI trong album công khai, theo thứ tự của chủ album (bài riêng tư bị ẩn). */
+    List<AlbumItemResponse> getPublicItems(String id);
+
+    /** Album công khai của một người (trang hồ sơ công khai), chỉ album có bài công khai. */
+    List<AlbumResponse> getPublicAlbumsOfMember(String memberId);
+
+    // ---- Thích album
+
+    /** Thích album công khai (bấm lại không tính thêm). Album riêng tư trả ALBUM_NOT_EXISTED. */
+    AlbumLikeResponse like(String id);
+
+    /** Bỏ thích; vẫn bỏ được khi album đã chuyển về riêng tư. */
+    AlbumLikeResponse unlike(String id);
+
+    /** Album tôi đã thích mà vẫn còn công khai, mới thích trước. */
+    List<AlbumResponse> getLikedAlbums();
 }

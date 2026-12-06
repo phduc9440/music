@@ -1,0 +1,64 @@
+{
+  "scopes": {
+    "all": "Tất cả",
+    "scores": "Bản nhạc",
+    "people": "Mọi người",
+    "teams": "Nhóm",
+    "albums": "Album",
+    "topics": "Chủ đề"
+  },
+  "palette": {
+    "placeholder": "Tìm {scope}…",
+    "scopeLabel": "Tìm trong",
+    "searchGroup": "Tìm kiếm",
+    "searchFor": "Tìm “{query}”",
+    "seeAll": "Xem tất cả kết quả",
+    "inScope": "Trong mục {scope}",
+    "mine": "Của tôi",
+    "recent": "Tìm gần đây",
+    "removeRecent": "Xóa “{query}” khỏi tìm gần đây",
+    "startTitle": "Bạn muốn tìm gì?",
+    "startHint": "Chọn chủ đề bên trên rồi gõ tên bản nhạc, người dùng, nhóm, album hoặc chủ đề diễn đàn. Nhấn Enter để xem tất cả kết quả.",
+    "noResultsHint": "Thử từ khóa khác hoặc chọn chủ đề Tất cả."
+  },
+  "results": {
+    "title": "Kết quả tìm kiếm",
+    "placeholder": "Tìm kiếm",
+    "filters": "Bộ lọc",
+    "for": "Kết quả cho “{query}”",
+    "seeAll": "Xem tất cả",
+    "myScores": "Bản nhạc của tôi",
+    "publicScores": "Bản nhạc công khai ({count})",
+    "startTitle": "Nhập từ khóa để tìm",
+    "startHint": "Tìm bản nhạc, người dùng, nhóm, album và chủ đề diễn đàn ở cùng một chỗ.",
+    "emptyTitle": "Không tìm thấy kết quả",
+    "emptyHint": "Thử từ khóa ngắn hơn hoặc kiểm tra lại chính tả.",
+    "emptyScores": "Không có bản nhạc nào khớp từ khóa này.",
+    "emptyPeople": "Không có người dùng nào có tên như vậy.",
+    "emptyTeams": "Không có nhóm nào bạn tham gia khớp từ khóa này.",
+    "emptyAlbums": "Không có album công khai nào khớp từ khóa này.",
+    "emptyTopics": "Không có chủ đề diễn đàn nào khớp từ khóa này."
+  },
+  "people": {
+    "counts": "{scores} bản nhạc công khai · {albums} album",
+    "viewProfile": "Xem trang cá nhân"
+  },
+  "teams": {
+    "members": "{count} thành viên"
+  },
+  "profile": {
+    "back": "Quay lại",
+    "scores": "{count} bản nhạc công khai",
+    "albums": "{count} album công khai",
+    "joined": "Tham gia {date}",
+    "albumsTitle": "Album công khai",
+    "scoresTitle": "Bản nhạc công khai",
+    "noScores": "Người này chưa có bản nhạc công khai nào.",
+    "notFoundTitle": "Không tìm thấy người dùng",
+    "notFoundText": "Tài khoản này không tồn tại hoặc đã bị khóa."
+  },
+  "topics": {
+    "replies": "{count} trả lời",
+    "member": "Thành viên"
+  }
+}

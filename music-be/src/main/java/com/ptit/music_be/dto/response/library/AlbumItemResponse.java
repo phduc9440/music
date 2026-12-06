@@ -19,4 +19,8 @@ public class AlbumItemResponse {
     Integer measureCount;
     /** Thứ tự bắt đầu từ 1. */
     int position;
+    /** PRIVATE / PENDING / PUBLIC của bản nhạc: bài không PUBLIC bị ẩn khi người khác xem album công khai. */
+    String visibility;
+    /** Ảnh bìa người dùng tải lên, không có thì ảnh trang 1 (đường dẫn công khai). */
+    String coverUrl;
 }

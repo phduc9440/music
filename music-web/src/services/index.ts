@@ -19,6 +19,7 @@ export * from './practice/albumApi';
 export * from './practice/practiceApi';
 export * from './discover/homeApi';
 export * from './discover/composerApi';
+export * from './discover/memberApi';
 export * from './billing/billingApi';
 export * from './team/teamApi';
 export * from './team/adminTeamApi';

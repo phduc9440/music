@@ -500,6 +500,14 @@ public class ScoreServiceImpl implements ScoreService {
     }
 
     /** Thẻ ở trang Khám phá: thêm tên người chia sẻ, lượt xem và điểm sao; không lộ email chủ sở hữu. */
+    @Override
+    @Transactional(readOnly = true)
+    public PageResponse<ScoreSummaryResponse> getPublicScoresOfMember(String memberId, int page, int size) {
+        int safeSize = size <= 0 ? DEFAULT_PAGE_SIZE : Math.min(size, MAX_PAGE_SIZE);
+        return toExplorePage(scoreRepository.findPublicByMember(
+                memberId == null ? "" : memberId, PageRequest.of(Math.max(page, 0), safeSize)));
+    }
+
     private PageResponse<ScoreSummaryResponse> toExplorePage(Page<Score> result) {
         PageResponse<ScoreSummaryResponse> page = toSummaryPage(result, false);
         Map<String, Score> byId = result.getContent().stream().collect(Collectors.toMap(Score::getId, s -> s));

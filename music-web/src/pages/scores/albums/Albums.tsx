@@ -9,7 +9,9 @@ import Icon from '../../../components/ui/Icon';
 import { Link } from '../../../routes/transition-nav';
 import '../../../components/scores/scores.css';
 import './albums.css';
-import { coverHue } from './albumUtils';
+import AlbumCover from '../../../components/scores/album/AlbumCover';
+import VisibilityBadge from '../../../components/scores/common/VisibilityBadge';
+import PublicAlbumCard from '../../../components/scores/album/PublicAlbumCard';
 import { t } from '../../../i18n/core';
 import Rich from '../../../i18n/Rich';
 
@@ -19,6 +21,7 @@ export default function Albums() {
   const [editing, setEditing] = useState<Album | 'new' | null>(null);
   const [deleting, setDeleting] = useState<Album | null>(null);
   const [busy, setBusy] = useState(false);
+  const [liked, setLiked] = useState<Album[] | null>(null);
 
   const load = useCallback(() => {
     albumApi
@@ -28,6 +31,17 @@ export default function Albums() {
   }, []);
 
   useEffect(load, [load]);
+
+  useEffect(() => {
+    let cancelled = false;
+    albumApi
+      .liked()
+      .then((res) => !cancelled && setLiked(res.data.result))
+      .catch(() => !cancelled && setLiked([]));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const confirmDelete = async () => {
     if (!deleting) return;
@@ -75,9 +89,7 @@ export default function Albums() {
             {items.map((p) => (
               <article key={p.id} className="pl-card">
                 <div className="pl-card__top">
-                  <span className="pl-cover" style={{ ['--pl-hue' as string]: coverHue(p.name) }} aria-hidden="true">
-                    <Icon name="music" size={28} />
-                  </span>
+                  <AlbumCover name={p.name} coverUrls={p.coverUrls} />
                   <div className="pl-card__body">
                     <h3 className="pl-card__title">
                       <Link to={`/albums/${p.id}`} className="pl-card__link" title={t('albums.openAlbum')}>
@@ -90,7 +102,10 @@ export default function Albums() {
                   </div>
                 </div>
                 <div className="pl-card__foot">
-                  <span className="pl-count">{t('scores.albumPicker.itemCount', { count: p.scoreCount })}</span>
+                  <span className="pl-card__info">
+                    <span className="pl-count">{t('scores.albumPicker.itemCount', { count: p.scoreCount })}</span>
+                    {p.visibility && <VisibilityBadge value={p.visibility} />}
+                  </span>
                   <div className="pl-actions">
                     <button
                       type="button"
@@ -120,6 +135,35 @@ export default function Albums() {
             </button>
           </div>
         )}
+
+        <section className="pl-liked" aria-labelledby="pl-liked-title">
+          <div className="pl-liked__head">
+            <h2 id="pl-liked-title">
+              <Icon name="heart" size={20} />
+              {t('albums.like.sectionTitle')}
+            </h2>
+            {liked && liked.length > 0 && <span className="pl-count">{liked.length}</span>}
+          </div>
+          {liked && liked.length === 0 && (
+            <p className="pl-liked__empty">
+              {t('albums.like.sectionEmpty')}{' '}
+              <Link to="/explore/albums">{t('albums.like.browse')}</Link>
+            </p>
+          )}
+          {liked && liked.length > 0 && (
+            <div className="pa-grid">
+              {liked.map((a) => (
+                <PublicAlbumCard
+                  key={a.id}
+                  album={a}
+                  onLikeChange={(isLiked) => {
+                    if (!isLiked) setLiked((list) => (list ?? []).filter((x) => x.id !== a.id));
+                  }}
+                />
+              ))}
+            </div>
+          )}
+        </section>
       </main>
 
       {editing && (
