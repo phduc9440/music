@@ -5,9 +5,10 @@ import Pagination from '../../components/scores/common/Pagination';
 import ScoreGrid from '../../components/scores/library/ScoreGrid';
 import PublicAlbumCard from '../../components/scores/album/PublicAlbumCard';
 import { Icon } from '../../components/ui';
-import { albumApi, composerApi, forumApi, memberApi, scoreApi, teamApi } from '../../services';
-import type { Album, Composer, ForumThread, PageResult, PublicMember, ScoreSummary, Team } from '../../types';
+import { albumApi, composerApi, forumApi, memberApi, scoreApi, tagApi, teamApi } from '../../services';
+import type { Album, Composer, ForumThread, PageResult, PublicMember, ScoreSummary, Tag, Team } from '../../types';
 import { Link } from '../../routes/transition-nav';
+import { useNavigate } from '../../routes/useTransitionNavigate';
 import MemberAvatar from '../../components/people/MemberAvatar';
 import { t } from '../../i18n/core';
 import { SEARCH_SCOPES, composerYears, fold, isSearchScope, saveRecentSearch } from './searchScopes';
@@ -19,6 +20,25 @@ import './search.css';
 const PAGE_SIZE = 12;
 const PREVIEW = { people: 4, scores: 6, albums: 4, teams: 4, topics: 4, composers: 4 };
 const COMPOSER_LIMIT = 48;
+/** Số thể loại khớp được hiện kèm bản nhạc ("Tất cả" ít hơn để trang không quá dài). */
+const GENRE_LIMIT = { all: 2, genres: 4 };
+
+interface GenreResult {
+  tag: Tag;
+  scores: PageResult<ScoreSummary>;
+}
+
+/** Thể loại có tên khớp từ khóa (không phân biệt dấu), mỗi thể loại kèm vài bản nhạc công khai mới nhất. */
+async function searchGenres(query: string, all: boolean): Promise<GenreResult[]> {
+  const needle = fold(query);
+  const tags = (await tagApi.list()).data.result
+    .filter((tag) => fold(tag.name).includes(needle))
+    .slice(0, all ? GENRE_LIMIT.all : GENRE_LIMIT.genres);
+  const pages = await Promise.all(
+    tags.map((tag) => scoreApi.explore({ tagId: tag.id, size: all ? 3 : 6 }).then((r) => r.data.result)),
+  );
+  return tags.map((tag, i) => ({ tag, scores: pages[i] }));
+}
 
 interface Data {
   mine: ScoreSummary[];
@@ -28,6 +48,7 @@ interface Data {
   teams: Team[];
   topics: PageResult<ForumThread> | null;
   composers: Composer[];
+  genres: GenreResult[];
 }
 
 const emptyPage = <T,>(): PageResult<T> => ({
@@ -73,7 +94,8 @@ export default function SearchResults() {
         ? forumApi.threads({ keyword: query, page: listPage, size: all ? PREVIEW.topics : PAGE_SIZE })
         : null,
       want('composers') ? composerApi.list({ keyword: query, limit: all ? PREVIEW.composers : COMPOSER_LIMIT }) : null,
-    ]).then(([own, pub, people, albums, teams, topics, composers]) => {
+      want('genres') ? searchGenres(query, all) : null,
+    ]).then(([own, pub, people, albums, teams, topics, composers, genres]) => {
       if (cancelled) return;
       const ok = <T,>(r: PromiseSettledResult<{ data: { result: T } } | null>) =>
         r.status === 'fulfilled' && r.value ? r.value.data.result : null;
@@ -86,6 +108,7 @@ export default function SearchResults() {
           people: want('people') ? (ok<PageResult<PublicMember>>(people) ?? emptyPage()) : null,
           albums: want('albums') ? (ok<PageResult<Album>>(albums) ?? emptyPage()) : null,
           composers: ok<Composer[]>(composers) ?? [],
+          genres: genres.status === 'fulfilled' && genres.value ? genres.value : [],
           topics: want('topics') ? (ok<PageResult<ForumThread>>(topics) ?? emptyPage()) : null,
           teams: (ok<Team[]>(teams) ?? []).filter((team) =>
             fold(`${team.name} ${team.description ?? ''}`).includes(needle),
@@ -161,6 +184,7 @@ export default function SearchResults() {
           )}
           {query && data && scope === 'teams' && <TeamList teams={data.teams} />}
           {query && data && scope === 'composers' && <ComposerList composers={data.composers} />}
+          {query && data && scope === 'genres' && <GenreResults genres={data.genres} />}
           {query && data && scope === 'topics' && data.topics && (
             <Paged page={data.topics} onPage={(p) => update({ page: p })} empty={t('search.results.emptyTopics')}>
               <TopicList topics={data.topics.content} />
@@ -215,11 +239,21 @@ function AllResults({ data, onSeeAll }: { data: Data; onSeeAll: (type: SearchSco
   const teams = data.teams.slice(0, PREVIEW.teams);
   const topics = data.topics?.content ?? [];
   const composers = data.composers;
-  if (!scores.length && !people.length && !albums.length && !teams.length && !topics.length && !composers.length) {
+  const genres = data.genres;
+  if (
+    !scores.length &&
+    !people.length &&
+    !albums.length &&
+    !teams.length &&
+    !topics.length &&
+    !composers.length &&
+    !genres.length
+  ) {
     return <Empty title={t('search.results.emptyTitle')} text={t('search.results.emptyHint')} />;
   }
   return (
     <>
+      {genres.length > 0 && <GenreResults genres={genres} />}
       {composers.length > 0 && (
         <Section title={t('search.scopes.composers')} onSeeAll={() => onSeeAll('composers')}>
           <ComposerList composers={composers} />
@@ -351,6 +385,30 @@ function PeopleList({ people }: { people: PublicMember[] }) {
 }
 
 /** Nhạc sĩ: ảnh chân dung (hoặc chữ cái đầu), năm sinh – mất, quốc gia, số bản công khai; mở trang nhạc sĩ. */
+/** Mỗi thể loại khớp: tên thể loại, vài bản nhạc công khai, "Xem tất cả" mở Khám phá đã lọc theo thể loại đó. */
+function GenreResults({ genres }: { genres: GenreResult[] }) {
+  const navigate = useNavigate();
+  if (genres.length === 0)
+    return <Empty title={t('search.results.emptyTitle')} text={t('search.results.emptyGenres')} />;
+  return (
+    <>
+      {genres.map(({ tag, scores }) => (
+        <Section
+          key={tag.id}
+          title={t('search.genres.title', { name: tag.name, count: scores.totalElements })}
+          onSeeAll={() => navigate(`/explore?tag=${encodeURIComponent(tag.id)}`)}
+        >
+          {scores.content.length > 0 ? (
+            <ScoreGrid scores={scores.content} />
+          ) : (
+            <p className="pl-liked__empty">{t('search.genres.noScores')}</p>
+          )}
+        </Section>
+      ))}
+    </>
+  );
+}
+
 function ComposerList({ composers }: { composers: Composer[] }) {
   if (composers.length === 0)
     return <Empty title={t('search.results.emptyTitle')} text={t('search.results.emptyComposers')} />;

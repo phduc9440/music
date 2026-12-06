@@ -63,7 +63,17 @@
     "write": "Soạn",
     "preview": "Xem trước",
     "emptyPreview": "Chưa có gì để xem trước.",
-    "hint": "Markdown: **đậm**, *nghiêng*, `mã`, - danh sách, > trích dẫn, [chữ](https://...)"
+    "hint": "Ctrl+B đậm · Ctrl+I nghiêng · Ctrl+K liên kết",
+    "toolbar": "Định dạng",
+    "markdown": "Hỗ trợ Markdown",
+    "format": {
+      "bold": "Đậm",
+      "italic": "Nghiêng",
+      "code": "Mã",
+      "list": "Danh sách",
+      "quote": "Trích dẫn",
+      "link": "Liên kết"
+    }
   },
   "compose": {
     "newTitle": "Đặt chủ đề mới",
@@ -82,7 +92,21 @@
     "removeScore": "Bỏ gắn",
     "publish": "Đăng chủ đề",
     "save": "Lưu thay đổi",
-    "failed": "Không đăng được chủ đề"
+    "failed": "Không đăng được chủ đề",
+    "subtitle": "Đặt câu hỏi, chia sẻ kinh nghiệm tập đàn hoặc khoe bản nhạc bạn vừa số hóa.",
+    "editSubtitle": "Sửa tiêu đề, nội dung hoặc bản nhạc đã gắn của chủ đề.",
+    "threadCount": "{count} chủ đề",
+    "titleHelp": "Một câu ngắn, nói rõ bạn cần gì, ví dụ: “Cách tập tay trái đoạn điệp khúc Für Elise?”",
+    "postingIn": "Chủ đề sẽ đăng vào chuyên mục {category}.",
+    "steps": "Điền {count} mục rồi bấm Lưu.",
+    "tipsTitle": "Mẹo đặt chủ đề hay",
+    "tip1": "Tiêu đề nói rõ vấn đề, tránh chỉ ghi “Giúp với”.",
+    "tip2": "Nêu bản nhạc, ô nhịp hoặc đoạn bạn đang vướng.",
+    "tip3": "Gắn bản nhạc công khai để mọi người mở xem ngay.",
+    "tip4": "Bấm Xem trước để kiểm tra trước khi đăng.",
+    "mdTitle": "Định dạng nhanh",
+    "mdItem": "mục",
+    "mdText": "chữ"
   },
   "replyTo": "Trả lời",
   "replyingTo": "Đang trả lời {name}",

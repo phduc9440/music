@@ -18,7 +18,8 @@
   display: flex;
   flex-direction: column;
   width: 100%;
-  max-width: 720px;
+  /* đủ để 8 chủ đề tìm kiếm nằm trên một hàng ở máy tính */
+  max-width: 880px;
   max-height: 74vh;
   overflow: hidden;
   border: 1px solid var(--ui-panel-border);
@@ -250,17 +251,13 @@
 }
 
 /* ---- chủ đề tìm (Tất cả / Bản nhạc / Mọi người / Nhóm / Album): chọn trước khi Enter */
+/* 8 chủ đề không vừa một hàng ở hộp hẹp: cho xuống dòng thay vì cuộn ngang (nút cuối từng bị đẩy khuất) */
 .cmdk__scopes {
   display: flex;
-  gap: 0.45rem;
+  flex-wrap: wrap;
+  gap: 0.4rem;
   padding: 0.7rem 1.25rem;
-  overflow-x: auto;
   border-bottom: 1px solid var(--ui-border);
-  scrollbar-width: none;
-}
-
-.cmdk__scopes::-webkit-scrollbar {
-  display: none;
 }
 
 .cmdk__scope {
@@ -269,7 +266,7 @@
   align-items: center;
   gap: 0.35rem;
   min-height: 34px;
-  padding: 0.3rem 0.85rem;
+  padding: 0.3rem 0.75rem;
   border: 1px solid var(--ui-border);
   border-radius: 999px;
   background: var(--ui-surface);
@@ -342,5 +339,18 @@
 @media (prefers-reduced-motion: reduce) {
   .cmdk__scope {
     transition: none;
+  }
+}
+
+@media (max-width: 520px) {
+  .cmdk__scopes {
+    gap: 0.35rem;
+    padding: 0.6rem 0.9rem;
+  }
+
+  .cmdk__scope {
+    min-height: 32px;
+    padding: 0.25rem 0.7rem;
+    font-size: 0.82rem;
   }
 }

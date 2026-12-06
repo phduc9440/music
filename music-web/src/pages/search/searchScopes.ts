@@ -3,7 +3,7 @@ import { t } from '../../i18n/core';
 import type { Composer } from '../../types';
 
 /** Chủ đề tìm kiếm: dùng chung cho hộp tìm trên thanh trên (trước khi Enter) và cột lọc ở trang /search. */
-export type SearchScope = 'all' | 'scores' | 'composers' | 'people' | 'teams' | 'albums' | 'topics';
+export type SearchScope = 'all' | 'scores' | 'genres' | 'composers' | 'people' | 'teams' | 'albums' | 'topics';
 
 export const SEARCH_SCOPES: { id: SearchScope; icon: IconName; readonly label: string }[] = [
   {
@@ -18,6 +18,13 @@ export const SEARCH_SCOPES: { id: SearchScope; icon: IconName; readonly label: s
     icon: 'music',
     get label() {
       return t('search.scopes.scores');
+    },
+  },
+  {
+    id: 'genres',
+    icon: 'tag',
+    get label() {
+      return t('search.scopes.genres');
     },
   },
   {
