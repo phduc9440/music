@@ -21,6 +21,18 @@ public interface MemberRepository extends JpaRepository<Member, String> {
     Optional<Member> findByEmail(String email);
 
     /**
+     * Tìm người dùng theo tên hiển thị (không tìm theo email để không lộ email), chỉ tài khoản đang hoạt động.
+     * {@code keyword} đã viết thường và bọc %...%. Người có nhiều bản nhạc công khai lên trước.
+     */
+    @Query("""
+			select m from Member m
+			where m.status = com.ptit.music_be.dto.enums.auth.MemberStatus.ACTIVE
+			and lower(m.fullName) like :keyword
+			order by (select count(s) from Score s where s.member = m and s.visibility = 'PUBLIC') desc, m.fullName
+			""")
+    Page<Member> searchByName(@Param("keyword") String keyword, Pageable pageable);
+
+    /**
      * Khóa dòng thành viên (trong transaction) để các lần upload/chạy lại song song của cùng một người được xếp hàng,
      * tránh cùng vượt giới hạn số task đang chạy.
      */

@@ -248,3 +248,99 @@
     animation: none;
   }
 }
+
+/* ---- chủ đề tìm (Tất cả / Bản nhạc / Mọi người / Nhóm / Album): chọn trước khi Enter */
+.cmdk__scopes {
+  display: flex;
+  gap: 0.45rem;
+  padding: 0.7rem 1.25rem;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--ui-border);
+  scrollbar-width: none;
+}
+
+.cmdk__scopes::-webkit-scrollbar {
+  display: none;
+}
+
+.cmdk__scope {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 34px;
+  padding: 0.3rem 0.85rem;
+  border: 1px solid var(--ui-border);
+  border-radius: 999px;
+  background: var(--ui-surface);
+  color: var(--ui-text-2);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background var(--ui-motion-fast, 0.15s) var(--ui-ease, ease),
+    color var(--ui-motion-fast, 0.15s) var(--ui-ease, ease),
+    border-color var(--ui-motion-fast, 0.15s) var(--ui-ease, ease);
+}
+
+.cmdk__scope:hover {
+  border-color: var(--ui-primary-border, var(--ui-border-strong));
+  color: var(--ui-text);
+}
+
+.cmdk__scope.is-active {
+  border-color: var(--ui-primary);
+  background: var(--ui-primary-soft);
+  color: var(--ui-primary);
+}
+
+.cmdk__scope:focus-visible {
+  outline: 2px solid var(--ui-primary);
+  outline-offset: 2px;
+}
+
+/* một dòng kết quả, có thể kèm nút xóa (tìm gần đây) ở bên phải */
+.cmdk__row {
+  position: relative;
+}
+
+.cmdk__row:has(.cmdk__remove) .cmdk__item {
+  padding-right: 3rem;
+}
+
+.cmdk__remove {
+  position: absolute;
+  right: 0.6rem;
+  bottom: 0.55rem;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ui-text-3);
+  cursor: pointer;
+}
+
+.cmdk__remove:hover,
+.cmdk__remove:focus-visible {
+  background: var(--ui-surface-muted);
+  color: var(--ui-text);
+}
+
+/* kết quả "Mọi người": chữ cái đầu trong ô tròn thay cho icon */
+.cmdk__icon--avatar {
+  border-radius: 50%;
+  background: var(--ui-primary);
+  color: var(--ui-on-primary, #fff);
+  font-weight: 700;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cmdk__scope {
+    transition: none;
+  }
+}

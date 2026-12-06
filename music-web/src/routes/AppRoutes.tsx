@@ -19,6 +19,10 @@ import ScoreRecord from '../pages/scores/create/ScoreRecord';
 import SharedScores from '../pages/scores/library/SharedScores';
 import AlbumDetail from '../pages/scores/albums/AlbumDetail';
 import Albums from '../pages/scores/albums/Albums';
+import ExploreAlbums from '../pages/scores/albums/ExploreAlbums';
+import PublicAlbumDetail from '../pages/scores/albums/PublicAlbumDetail';
+import SearchResults from '../pages/search/SearchResults';
+import PublicProfile from '../pages/people/PublicProfile';
 import AdminAiTasks from '../pages/admin/AdminAiTasks';
 import AdminAnnouncements from '../pages/admin/AdminAnnouncements';
 import AdminLayout from '../components/admin/AdminLayout';
@@ -102,6 +106,10 @@ const router = createBrowserRouter(
           <Route path="/scores/blank" element={<ScoreBlank />} />
           <Route path="/scores/record" element={<ScoreRecord />} />
           <Route path="/explore" element={<ExploreScores />} />
+          <Route path="/explore/albums" element={<ExploreAlbums />} />
+          <Route path="/explore/albums/:id" element={<PublicAlbumDetail />} />
+          <Route path="/search" element={<SearchResults />} />
+          <Route path="/u/:id" element={<PublicProfile />} />
           <Route path="/pricing" element={<Pricing />} />
           <Route path="/billing" element={<MyPlan />} />
           <Route path="/billing/result" element={<BillingResult />} />

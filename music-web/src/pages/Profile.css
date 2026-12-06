@@ -1,18 +1,23 @@
 /* Trang hồ sơ (/profile). Dùng chung nút, ô nhập, nhãn của scores.css; màu lấy từ styles/tokens.css. */
+/* Trang hồ sơ rộng hơn các trang biểu mẫu khác (960px): đủ chỗ cho cột thông tin và các thẻ cài đặt hai cột */
+.sc-container--form.pf-page {
+  max-width: 1280px;
+}
+
 .pf-grid {
   display: grid;
-  grid-template-columns: 300px minmax(0, 1fr);
-  gap: 1rem;
+  grid-template-columns: 340px minmax(0, 1fr);
+  gap: 1.5rem;
   align-items: start;
 }
 
 .pf-stack {
   display: grid;
-  gap: 1rem;
+  gap: 1.5rem;
 }
 
 .pf-card {
-  padding: 1.25rem;
+  padding: 1.5rem 1.75rem;
   background: var(--ui-surface);
   border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius-lg);

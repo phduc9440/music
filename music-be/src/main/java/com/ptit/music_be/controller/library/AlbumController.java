@@ -9,6 +9,7 @@ import com.ptit.music_be.dto.request.library.AlbumOrderRequest;
 import com.ptit.music_be.dto.request.library.AlbumRequest;
 import com.ptit.music_be.dto.response.common.ApiResponse;
 import com.ptit.music_be.dto.response.library.AlbumItemResponse;
+import com.ptit.music_be.dto.response.library.AlbumLikeResponse;
 import com.ptit.music_be.dto.response.library.AlbumResponse;
 import com.ptit.music_be.service.library.AlbumService;
 
@@ -33,6 +34,34 @@ public class AlbumController {
     public ApiResponse<List<AlbumResponse>> list() {
         return ApiResponse.<List<AlbumResponse>>builder()
                 .result(albumService.getMyAlbums())
+                .build();
+    }
+
+    @GetMapping("/liked")
+    @Operation(
+            summary = "Public albums I liked, newest like first",
+            security = @SecurityRequirement(name = "bearerAuth"))
+    public ApiResponse<List<AlbumResponse>> liked() {
+        return ApiResponse.<List<AlbumResponse>>builder()
+                .result(albumService.getLikedAlbums())
+                .build();
+    }
+
+    @PutMapping("/{id}/like")
+    @Operation(
+            summary = "Like a public album (idempotent); private albums answer 2601",
+            security = @SecurityRequirement(name = "bearerAuth"))
+    public ApiResponse<AlbumLikeResponse> like(@PathVariable String id) {
+        return ApiResponse.<AlbumLikeResponse>builder()
+                .result(albumService.like(id))
+                .build();
+    }
+
+    @DeleteMapping("/{id}/like")
+    @Operation(summary = "Remove my like (idempotent)", security = @SecurityRequirement(name = "bearerAuth"))
+    public ApiResponse<AlbumLikeResponse> unlike(@PathVariable String id) {
+        return ApiResponse.<AlbumLikeResponse>builder()
+                .result(albumService.unlike(id))
                 .build();
     }
 

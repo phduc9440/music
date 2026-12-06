@@ -74,6 +74,9 @@ public interface ScoreService {
     /** Trang Khám phá với đủ bộ lọc (nhạc sĩ, số khuông, khóa nhạc; mục 5.4). */
     PageResponse<ScoreSummaryResponse> getPublicScores(int page, int size, PublicScoreFilter filter, String sort);
 
+    /** Bản nhạc công khai của một người (trang hồ sơ công khai), mới nhất trước. */
+    PageResponse<ScoreSummaryResponse> getPublicScoresOfMember(String memberId, int page, int size);
+
     /**
      * Tạo bản phối từ một bản nhạc công khai cho người đang đăng nhập (mục R4): bản sao riêng tư ghi bản gốc
      * ({@code forkedFrom}) và thừa hưởng giấy phép. Lỗi: SCORE_NOT_EXISTED (2001) nếu không công khai, SCORE_FORK_NOT_ALLOWED

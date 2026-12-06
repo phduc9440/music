@@ -12,7 +12,9 @@ import type { Album, AlbumItem, ScoreSummary } from '../../../types';
 import Icon from '../../../components/ui/Icon';
 import '../../../components/scores/scores.css';
 import './albums.css';
-import { coverHue } from './albumUtils';
+import AlbumCover from '../../../components/scores/album/AlbumCover';
+import VisibilityBadge from '../../../components/scores/common/VisibilityBadge';
+import { Link } from '../../../routes/transition-nav';
 import { t } from '../../../i18n/core';
 import { BackLink } from '../../../components/ui';
 
@@ -151,20 +153,24 @@ export default function AlbumDetail() {
 
       <main className="sc-container">
         <header className="pl-hero">
-          <span
-            className="pl-cover pl-cover--lg"
-            style={{ ['--pl-hue' as string]: coverHue(album?.name ?? '') }}
-            aria-hidden="true"
-          >
-            <Icon name="music" size={40} />
-          </span>
+          <AlbumCover name={album?.name ?? ''} coverUrls={album?.coverUrls} size="lg" />
           <div className="pl-hero__text">
             <h1>{album?.name ?? t('common.nav.items.albums')}</h1>
             {album?.description && <p>{album.description}</p>}
             {items && (
               <div className="pl-hero__meta">
+                {album?.visibility && <VisibilityBadge value={album.visibility} />}
                 <span className="pl-count">{t('scores.albumPicker.itemCount', { count: items.length })}</span>
+                {album?.visibility === 'PUBLIC' && items.some((i) => i.visibility === 'PUBLIC') && (
+                  <Link to={`/explore/albums/${album.id}`} className="pl-public-link">
+                    <Icon name="external" size={14} />
+                    {t('albums.visibility.viewPublic')}
+                  </Link>
+                )}
               </div>
+            )}
+            {album?.visibility === 'PUBLIC' && items && (
+              <PublicHint total={items.length} visible={items.filter((i) => i.visibility === 'PUBLIC').length} />
             )}
           </div>
           <div className="pl-hero__actions" role="group" aria-label={t('albums.actions')}>
@@ -412,5 +418,26 @@ function AddScoreModal({ existing, onClose, onAdd }: AddScoreModalProps) {
         </button>
       </div>
     </Modal>
+  );
+}
+
+/** Album công khai: nhắc chủ album bài nào người khác không thấy (bài riêng tư / chờ duyệt bị ẩn ở Khám phá). */
+function PublicHint({ total, visible }: { total: number; visible: number }) {
+  if (total === 0) return null;
+  const hidden = total - visible;
+  if (visible === 0) {
+    return (
+      <p className="pl-public-hint pl-public-hint--warn" role="status">
+        <Icon name="alert" size={14} />
+        {t('albums.visibility.hintNoneVisible')}
+      </p>
+    );
+  }
+  if (hidden === 0) return null;
+  return (
+    <p className="pl-public-hint" role="status">
+      <Icon name="eye" size={14} />
+      {t('albums.visibility.hintHidden', { hidden, visible })}
+    </p>
   );
 }

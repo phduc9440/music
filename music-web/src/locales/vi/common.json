@@ -22,7 +22,8 @@
       "myPlan": "Gói của tôi",
       "pricing": "Bảng giá",
       "teams": "Nhóm và buổi diễn",
-      "forum": "Diễn đàn"
+      "forum": "Diễn đàn",
+      "publicAlbums": "Album công khai"
     },
     "back": "Quay lại"
   },
@@ -38,7 +39,7 @@
     "account": "Tài khoản",
     "accountOf": "Tài khoản: {name}",
     "openMenu": "Mở menu điều hướng",
-    "search": "Tìm bản nhạc…",
+    "search": "Tìm kiếm…",
     "searchHint": "Tìm kiếm (Ctrl+K)",
     "mainNav": "Điều hướng chính",
     "create": "Tạo bản nhạc",

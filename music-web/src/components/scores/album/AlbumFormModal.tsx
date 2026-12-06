@@ -4,7 +4,8 @@ import { toast } from 'react-toastify';
 import { albumApi } from '../../../services';
 import { getErrorMessage } from '../../../utils/score';
 import Modal from '../common/Modal';
-import type { Album } from '../../../types';
+import type { Album, AlbumVisibility } from '../../../types';
+import Icon from '../../ui/Icon';
 import { t } from '../../../i18n/core';
 
 const MAX_NAME = 255; // khớp BE (mã lỗi 2602)
@@ -20,6 +21,7 @@ interface Props {
 export default function AlbumFormModal({ album, onClose, onSaved }: Props) {
   const [name, setName] = useState(album?.name ?? '');
   const [description, setDescription] = useState(album?.description ?? '');
+  const [visibility, setVisibility] = useState<AlbumVisibility>(album?.visibility ?? 'PRIVATE');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -32,7 +34,7 @@ export default function AlbumFormModal({ album, onClose, onSaved }: Props) {
     setSaving(true);
     setError('');
     try {
-      const data = { name: name.trim(), description: description.trim() };
+      const data = { name: name.trim(), description: description.trim(), visibility };
       if (album) await albumApi.update(album.id, data);
       else await albumApi.create(data);
       toast.success(album ? t('albums.form.saved') : t('albums.form.created'));
@@ -71,6 +73,25 @@ export default function AlbumFormModal({ album, onClose, onSaved }: Props) {
           onChange={(e) => setDescription(e.target.value)}
           placeholder={t('albums.form.descriptionPlaceholder')}
         />
+        <fieldset className="pl-visibility">
+          <legend className="sc-label">{t('albums.visibility.label')}</legend>
+          {(['PRIVATE', 'PUBLIC'] as AlbumVisibility[]).map((v) => (
+            <label key={v} className={`pl-visibility__opt${visibility === v ? ' is-checked' : ''}`}>
+              <input
+                type="radio"
+                name="pl-visibility"
+                value={v}
+                checked={visibility === v}
+                onChange={() => setVisibility(v)}
+              />
+              <Icon name={v === 'PUBLIC' ? 'globe' : 'lock'} size={18} />
+              <span>
+                <strong>{t(`albums.visibility.${v}`)}</strong>
+                <small>{t(`albums.visibility.${v}_hint`)}</small>
+              </span>
+            </label>
+          ))}
+        </fieldset>
         {error && <div className="sc-error">{error}</div>}
         <div className="sc-modal__actions">
           <button type="button" className="sc-btn" onClick={onClose} disabled={saving}>

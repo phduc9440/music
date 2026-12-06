@@ -113,7 +113,7 @@ export default function UserProfile({ admin = false }: ProfileProps) {
   if (isLoading) {
     return (
       <div className="sc-page">
-        <main className="sc-container sc-container--form" aria-busy="true">
+        <main className="sc-container sc-container--form pf-page" aria-busy="true">
           <div className="sc-skeleton sc-skeleton--hero" />
         </main>
       </div>
@@ -125,7 +125,7 @@ export default function UserProfile({ admin = false }: ProfileProps) {
 
   return (
     <div className="sc-page">
-      <main className="sc-container sc-container--form">
+      <main className="sc-container sc-container--form pf-page">
         <header className="sc-lib-head">
           <div>
             <h1>{t('common.header.profile')}</h1>

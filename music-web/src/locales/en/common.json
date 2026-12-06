@@ -22,7 +22,8 @@
       "myPlan": "My plan",
       "pricing": "Pricing",
       "teams": "Teams & Shows",
-      "forum": "Forum"
+      "forum": "Forum",
+      "publicAlbums": "Public albums"
     },
     "back": "Back"
   },
@@ -38,7 +39,7 @@
     "account": "Account",
     "accountOf": "Account: {name}",
     "openMenu": "Open navigation menu",
-    "search": "Search scores…",
+    "search": "Search…",
     "searchHint": "Search (Ctrl+K)",
     "mainNav": "Main navigation",
     "create": "Create score",

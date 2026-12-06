@@ -25,9 +25,9 @@ import org.springframework.security.core.context.SecurityContextHolder;
 
 import com.ptit.music_be.dto.request.library.AlbumOrderRequest;
 import com.ptit.music_be.dto.response.library.AlbumItemResponse;
-import com.ptit.music_be.entity.Member;
 import com.ptit.music_be.entity.Album;
 import com.ptit.music_be.entity.AlbumItem;
+import com.ptit.music_be.entity.Member;
 import com.ptit.music_be.entity.Score;
 import com.ptit.music_be.exception.AppException;
 import com.ptit.music_be.exception.ErrorCode;
@@ -81,8 +81,7 @@ class AlbumServiceImplTest {
                 .setAuthentication(new TestingAuthenticationToken("me@x.com", "x", "ROLE_USER"));
         when(memberRepository.findByEmail("me@x.com")).thenReturn(Optional.of(me));
         when(albumRepository.findById("pl-1")).thenReturn(Optional.of(album));
-        when(albumItemRepository.findByAlbumOrderByPositionAsc(album))
-                .thenAnswer(inv -> new ArrayList<>(stored));
+        when(albumItemRepository.findByAlbumOrderByPositionAsc(album)).thenAnswer(inv -> new ArrayList<>(stored));
         org.mockito.Mockito.doAnswer(inv -> stored.remove((AlbumItem) inv.getArgument(0)))
                 .when(albumItemRepository)
                 .delete(any(AlbumItem.class));

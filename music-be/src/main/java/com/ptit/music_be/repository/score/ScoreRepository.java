@@ -137,6 +137,18 @@ public interface ScoreRepository extends JpaRepository<Score, String> {
 			and (:keySig = '' or s.keySignature = :keySig)
 			""";
 
+    /** Hồ sơ công khai của một người: bản nhạc PUBLIC của họ (không gồm bản sao trong kho mẫu), mới nhất trước. */
+    @Query("""
+			select s from Score s
+			where s.member.id = :memberId and s.visibility = 'PUBLIC' and s.originalScoreId is null
+			order by s.createdAt desc, s.id
+			""")
+    Page<Score> findPublicByMember(@Param("memberId") String memberId, Pageable pageable);
+
+    @Query("select count(s) from Score s where s.member.id = :memberId and s.visibility = 'PUBLIC'"
+            + " and s.originalScoreId is null")
+    long countPublicByMember(@Param("memberId") String memberId);
+
     /** Trang Khám phá: thứ tự lấy từ Sort của {@code pageable} (mới nhất, xem nhiều). */
     @Query(value = "select s " + PUBLIC_EXPLORE_FILTER, countQuery = "select count(s) " + PUBLIC_EXPLORE_FILTER)
     Page<Score> searchPublic(
