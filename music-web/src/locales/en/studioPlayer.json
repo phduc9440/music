@@ -18,6 +18,8 @@
     "rightHand": "Right hand",
     "leftHand": "Left hand",
     "tempo": "Tempo",
+    "metronomeVolume": "Metronome volume",
+    "metronomeHint": "Hear two bars of count-in before the music starts.",
     "repeatSection": "Repeat a section",
     "fromMeasure": "From measure",
     "toMeasure": "To measure",
@@ -26,7 +28,7 @@
     "freeRunHint": "Notes keep moving at the chosen tempo; play as each note reaches the line to score Perfect.",
     "playPreview": "Preview",
     "stopPreview": "Stop preview",
-    "tempoBpm": "≈ {bpm} BPM",
+    "tempoBpm": "{bpm} BPM",
     "micModel": {
       "loading": "Loading the listening model (about 1 MB)…",
       "ready": "Listening is ready. The microphone is experimental: play a piano close to the device and avoid noise.",

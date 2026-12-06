@@ -288,6 +288,17 @@
   color: var(--ui-text-3);
   font-size: 0.9rem;
 }
+.studio-player__tempo-volume {
+  margin-top: 0.75rem;
+}
+.studio-player__tempo-volume .studio-player__tempo-head output {
+  font-size: var(--ui-text-sm);
+}
+.studio-player__tempo-volume > small {
+  display: block;
+  color: var(--ui-text-3);
+  line-height: 1.4;
+}
 .studio-player .studio-player__tempo input[type='range'] {
   width: 100%;
   min-height: 28px;
