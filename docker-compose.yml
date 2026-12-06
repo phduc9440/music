@@ -67,6 +67,9 @@ services:
       APP_CORS_ORIGINS: ${APP_CORS_ORIGINS:-http://localhost:5173,http://localhost:3000}
       APP_STORAGE_LOCAL_ROOT: /data/storage
       OMR_LLM: ${OMR_LLM:-off}
+      # In câu SQL ra log (gỡ lỗi) và bật Swagger UI; khi triển khai thật đặt SWAGGER_ENABLED=false
+      SHOW_SQL: ${SHOW_SQL:-false}
+      SWAGGER_ENABLED: ${SWAGGER_ENABLED:-true}
     volumes:
       - storage:/data/storage
     ports:
