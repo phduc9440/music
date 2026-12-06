@@ -54,6 +54,7 @@
     "lastResult": "Kết quả gần nhất",
     "microphonePrompt": "Chơi đàn piano thật; nốt sẽ được nhận diện sau một nhịp xử lý",
     "microphoneStatus": "Đang nghe và phân tích đa nốt · hàng đợi xử lý {latency}",
+    "earlyRelease": "Bạn nhả phím hơi sớm; hãy giữ nốt lâu hơn theo trường độ trên bản nhạc.",
     "playPrompt": "Chơi một nốt để bắt đầu",
     "waitPrompt": "Chơi các nốt đang chờ ở vạch để tiếp tục",
     "finished": "Bài đã kết thúc",

@@ -24,6 +24,7 @@ import {
 import type { PracticeNoteEvent } from '../../../components/player/engine/FreeRunScorer';
 import { WaitModeScorer } from '../../../components/player/engine/WaitModeScorer';
 import { isWrongOctave } from '../../../components/player/engine/octave';
+import { isEarlyRelease } from '../../../components/player/engine/earlyRelease';
 import { StudioMicError, StudioMicInput } from '../../../components/player/engine/StudioMicInput';
 import type { RecognizedMicNote } from '../../../components/player/engine/StudioMicInput';
 import { filterMicNotesForScore } from '../../../components/player/engine/micNoteScoring';
@@ -159,6 +160,7 @@ export default function StudioPlayer() {
   const scheduledCyclesRef = useRef(0);
   const finalizedEventsRef = useRef<StudioNoteEvent[] | null>(null);
   const inputLockedRef = useRef(false);
+  const heldNoteDurationsRef = useRef(new Map<string, { midi: number; startedAt: number; expectedDurationMs: number }>());
   const [heldMidis, setHeldMidis] = useState<number[]>([]);
   const finishingRef = useRef(false);
 
@@ -234,6 +236,19 @@ export default function StudioPlayer() {
     });
   }, []);
 
+  const warnIfEarlyRelease = useCallback((heldDurationMs: number, expectedDurationMs: number) => {
+    if (isEarlyRelease(heldDurationMs, expectedDurationMs)) {
+      toast.info(t('studioPlayer.session.earlyRelease'));
+    }
+  }, []);
+
+  const releaseTrackedNote = useCallback((releaseKey: string, midi: number, releasedAt: number) => {
+    const held = heldNoteDurationsRef.current.get(releaseKey);
+    if (!held || held.midi !== midi) return;
+    heldNoteDurationsRef.current.delete(releaseKey);
+    warnIfEarlyRelease(releasedAt - held.startedAt, held.expectedDurationMs);
+  }, [warnIfEarlyRelease]);
+
   const handleMicUpdate = useCallback(
     (notes: RecognizedMicNote[], micCoveredUntilMs: number) => {
       const currentSession = sessionRef.current;
@@ -269,7 +284,13 @@ export default function StudioPlayer() {
         currentSession.loopStartMeasure !== null ? schedule.durationMs : undefined,
       );
       for (const note of scoredNotes) {
-        queueEvents(scorer.play({ midi: note.midi, playedMs: note.playedMs }), feedbackAtMs);
+        const events = scorer.play({ midi: note.midi, playedMs: note.playedMs });
+        queueEvents(events, feedbackAtMs);
+        const matched = events.find((event) => event.noteId !== null && event.playedMidi === note.midi);
+        const expected = matched && schedule.notes.find((candidate) => candidate.noteId === matched.noteId);
+        if (expected?.durationMs !== undefined && note.durationMs !== undefined) {
+          warnIfEarlyRelease(note.durationMs, expected.durationMs);
+        }
       }
       const safeCoverageMs = Math.max(0, coveredUntilMs - DEFAULT_TOLERANCE_WINDOW_MS);
       const latestNoteMs = scoredNotes.reduce((latest, note) => Math.max(latest, note.playedMs), 0);
@@ -279,7 +300,7 @@ export default function StudioPlayer() {
         lastScoredAtRef.current = scorerCoverageMs;
       }
     },
-    [queueEvents],
+    [queueEvents, warnIfEarlyRelease],
   );
 
   const flushEvents = useCallback(async () => {
@@ -311,6 +332,7 @@ export default function StudioPlayer() {
       if (!currentSession || !scorer || !schedule || finishingRef.current) return;
       finishingRef.current = true;
       inputLockedRef.current = true;
+      heldNoteDurationsRef.current.clear();
       setBusy(true);
 
       const elapsed = Math.max(0, Math.round(performance.now() - startedAtRef.current));
@@ -467,7 +489,7 @@ export default function StudioPlayer() {
   const onPlayNote = useCallback(
     // velocity: lực đánh 0–1 (phím ảo tính theo chỗ bấm trên phím, như bàn phím ở trang đăng nhập)
     // at: lúc nhấn thật (timestamp của đàn MIDI), để main thread bận không làm nốt bị chấm trễ
-    (midi: number, velocity = 0.8, at = performance.now()) => {
+    (midi: number, velocity = 0.8, at = performance.now(), releaseKey?: string) => {
       const currentSession = sessionRef.current;
       const scorer = currentSession?.mode === 'WAIT' ? waitScorerRef.current : scorerRef.current;
       // chỉ khóa khi phiên đang lưu / đang hủy; hết phiên rồi vẫn đàn thử được
@@ -492,6 +514,17 @@ export default function StudioPlayer() {
               ? ('RIGHT' as const)
               : undefined;
         const events = scorer.play({ midi, playedMs, hand: playedHand });
+        if (releaseKey) {
+          const matched = events.find((event) => event.noteId !== null && event.playedMidi === midi);
+          const expected = matched && scheduleRef.current?.notes.find((note) => note.noteId === matched.noteId);
+          if (expected?.durationMs !== undefined) {
+            heldNoteDurationsRef.current.set(releaseKey, {
+              midi,
+              startedAt: at,
+              expectedDurationMs: expected.durationMs,
+            });
+          }
+        }
         playPianoNote(midi, velocity);
         // chế độ chờ: qua bước thì đánh luôn phần đệm của bước đó, nhẹ hơn để không lấn nốt người chơi
         if (waitScorer && currentStep && waitScorer.getStepTransitionCount() > stepTransitionCount) {
@@ -525,9 +558,9 @@ export default function StudioPlayer() {
     let disconnect: (() => void) | null = null;
     let alive = true;
     void connectMidi(
-      (midi, velocity, at) => onPlayNote(midi, velocity, at),
+      (midi, velocity, at) => onPlayNote(midi, velocity, at, `midi:${midi}`),
       (status) => alive && setMidiStatus(status),
-      undefined,
+      (midi, at) => releaseTrackedNote(`midi:${midi}`, midi, at),
       undefined,
       { deviceId: midiDeviceId },
     ).then((stop) => {
@@ -538,7 +571,7 @@ export default function StudioPlayer() {
       alive = false;
       disconnect?.();
     };
-  }, [inputSource, onPlayNote, midiDeviceId]);
+  }, [inputSource, onPlayNote, releaseTrackedNote, midiDeviceId]);
 
   // Bàn phím máy tính: chưa bắt đầu luyện cũng đàn được (chỉ phát tiếng), phím đang giữ thì sáng trên đàn
   useEffect(() => {
@@ -547,9 +580,15 @@ export default function StudioPlayer() {
     const held = new Map<string, number>();
     const publish = () => setHeldMidis([...held.values()]);
     const onKeyUp = (event: KeyboardEvent) => {
-      if (held.delete(event.code)) publish();
+      const midi = held.get(event.code);
+      if (midi !== undefined) {
+        held.delete(event.code);
+        releaseTrackedNote(`keyboard:${event.code}`, midi, event.timeStamp || performance.now());
+        publish();
+      }
     };
     const releaseAll = () => {
+      heldNoteDurationsRef.current.clear();
       held.clear();
       publish();
     };
@@ -572,7 +611,7 @@ export default function StudioPlayer() {
       const midi = computerKeyboardBaseRef.current + semitone;
       held.set(event.code, midi);
       publish();
-      onPlayNote(midi, undefined, event.timeStamp);
+      onPlayNote(midi, undefined, event.timeStamp || performance.now(), `keyboard:${event.code}`);
     };
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
@@ -583,7 +622,7 @@ export default function StudioPlayer() {
       window.removeEventListener('blur', releaseAll);
       releaseAll();
     };
-  }, [inputSource, onPlayNote]);
+  }, [inputSource, onPlayNote, releaseTrackedNote]);
 
   const stopPreview = useCallback(() => {
     previewTimeoutRef.current.forEach((id) => window.clearTimeout(id));
@@ -593,6 +632,7 @@ export default function StudioPlayer() {
 
   const startSession = async () => {
     if (loadState.phase !== 'ready' || !scoreId || busy || session || activeSession) return;
+    heldNoteDurationsRef.current.clear();
     setBusy(true);
     let micInput: StudioMicInput | null = null;
     let createdSession: StudioSessionResponse | null = null;

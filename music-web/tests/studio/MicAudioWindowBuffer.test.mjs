@@ -67,7 +67,30 @@ test('preserves model activation for score-aware note filtering', () => {
   const [window] = buffer.append(new Float32Array(MIC_WINDOW_SAMPLES));
   const tracker = new MicNoteTracker();
 
-  assert.deepEqual(tracker.take(window, [{ pitchMidi: 60, startTimeSeconds: 0.5, amplitude: 0.82 }], 0), [
-    { midi: 60, playedMs: 500, amplitude: 0.82 },
+  assert.deepEqual(
+    tracker.take(window, [{ pitchMidi: 60, startTimeSeconds: 0.5, durationSeconds: 0.25, amplitude: 0.82 }], 0),
+    [{ midi: 60, playedMs: 500, durationMs: 250, amplitude: 0.82 }],
+  );
+});
+
+test('keeps mic note events valid when the model omits duration', () => {
+  const buffer = new MicAudioWindowBuffer();
+  const [window] = buffer.append(new Float32Array(MIC_WINDOW_SAMPLES));
+  const tracker = new MicNoteTracker();
+
+  assert.deepEqual(tracker.take(window, [{ pitchMidi: 60, startTimeSeconds: 0.5 }], 0), [
+    { midi: 60, playedMs: 500 },
   ]);
+});
+
+test('omits unreliable mic duration estimates clipped by a window boundary', () => {
+  const buffer = new MicAudioWindowBuffer();
+  const [window] = buffer.append(new Float32Array(MIC_WINDOW_SAMPLES));
+  const tracker = new MicNoteTracker();
+  const startTimeSeconds = (MIC_WINDOW_SAMPLES - MIC_EDGE_SAMPLES - MIC_SAMPLE_RATE * 0.1) / MIC_SAMPLE_RATE;
+
+  assert.deepEqual(
+    tracker.take(window, [{ pitchMidi: 60, startTimeSeconds, durationSeconds: 0.2 }], 0),
+    [{ midi: 60, playedMs: Math.round(startTimeSeconds * 1000) }],
+  );
 });

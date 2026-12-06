@@ -5,6 +5,7 @@ import { isOctaveApart } from './octave.ts';
 export interface MicDetectedNote {
   midi: number;
   playedMs: number;
+  durationMs?: number;
   amplitude?: number;
 }
 
