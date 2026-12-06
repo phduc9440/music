@@ -21,13 +21,15 @@ public interface MemberRepository extends JpaRepository<Member, String> {
     Optional<Member> findByEmail(String email);
 
     /**
-     * Tìm người dùng theo tên hiển thị (không tìm theo email để không lộ email), chỉ tài khoản đang hoạt động.
+     * Tìm người dùng theo tên hiển thị (không tìm theo email để không lộ email), chỉ tài khoản đang hoạt động và
+     * không phải tài khoản quản trị (có vai trò nào khác USER: ADMIN, SUPER_ADMIN hay vai trò nhân viên tự tạo).
      * {@code keyword} đã viết thường và bọc %...%. Người có nhiều bản nhạc công khai lên trước.
      */
     @Query("""
 			select m from Member m
 			where m.status = com.ptit.music_be.dto.enums.auth.MemberStatus.ACTIVE
 			and lower(m.fullName) like :keyword
+			and not exists (select 1 from MemberRole mr where mr.member = m and mr.role.name <> 'USER')
 			order by (select count(s) from Score s where s.member = m and s.visibility = 'PUBLIC') desc, m.fullName
 			""")
     Page<Member> searchByName(@Param("keyword") String keyword, Pageable pageable);

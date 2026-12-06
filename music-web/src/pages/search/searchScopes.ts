@@ -1,8 +1,9 @@
 import type { IconName } from '../../components/ui';
 import { t } from '../../i18n/core';
+import type { Composer } from '../../types';
 
 /** Chủ đề tìm kiếm: dùng chung cho hộp tìm trên thanh trên (trước khi Enter) và cột lọc ở trang /search. */
-export type SearchScope = 'all' | 'scores' | 'people' | 'teams' | 'albums' | 'topics';
+export type SearchScope = 'all' | 'scores' | 'composers' | 'people' | 'teams' | 'albums' | 'topics';
 
 export const SEARCH_SCOPES: { id: SearchScope; icon: IconName; readonly label: string }[] = [
   {
@@ -17,6 +18,13 @@ export const SEARCH_SCOPES: { id: SearchScope; icon: IconName; readonly label: s
     icon: 'music',
     get label() {
       return t('search.scopes.scores');
+    },
+  },
+  {
+    id: 'composers',
+    icon: 'star',
+    get label() {
+      return t('search.scopes.composers');
     },
   },
   {
@@ -104,3 +112,9 @@ export function removeRecentSearch(entry: RecentSearch) {
     // như trên
   }
 }
+
+/** "1810 – 1849 · Ba Lan": năm sinh – mất và quốc gia của nhạc sĩ (thiếu phần nào thì bỏ phần đó). */
+export const composerYears = (c: Composer) => {
+  const years = c.birthYear ? `${c.birthYear}${c.deathYear ? ` – ${c.deathYear}` : ''}` : '';
+  return [years, c.country].filter(Boolean).join(' · ');
+};

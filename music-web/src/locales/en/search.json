@@ -2,6 +2,7 @@
   "scopes": {
     "all": "All",
     "scores": "Scores",
+    "composers": "Composers",
     "people": "People",
     "teams": "Teams",
     "albums": "Albums",
@@ -18,7 +19,7 @@
     "recent": "Recent searches",
     "removeRecent": "Remove “{query}” from recent searches",
     "startTitle": "What are you looking for?",
-    "startHint": "Pick a topic above, then type a score, person, team, album or forum topic. Press Enter to see every result.",
+    "startHint": "Pick a topic above, then type a score, composer, person, team, album or forum topic. Press Enter to see every result.",
     "noResultsHint": "Try another keyword or the All topic."
   },
   "results": {
@@ -30,14 +31,15 @@
     "myScores": "My scores",
     "publicScores": "Public scores ({count})",
     "startTitle": "Type a keyword to search",
-    "startHint": "Find scores, people, teams, albums and forum topics in one place.",
+    "startHint": "Find scores, composers, people, teams, albums and forum topics in one place.",
     "emptyTitle": "No results found",
     "emptyHint": "Try a shorter keyword or check the spelling.",
     "emptyScores": "No score matches this keyword.",
     "emptyPeople": "No one has a name like that.",
     "emptyTeams": "None of your teams matches this keyword.",
     "emptyAlbums": "No public album matches this keyword.",
-    "emptyTopics": "No forum topic matches this keyword."
+    "emptyTopics": "No forum topic matches this keyword.",
+    "emptyComposers": "No composer matches this keyword."
   },
   "people": {
     "counts": "{scores} public scores · {albums} albums",
@@ -64,5 +66,9 @@
     "replies_one": "{count} reply",
     "replies_other": "{count} replies",
     "member": "Member"
+  },
+  "composers": {
+    "scores_one": "{count} public score",
+    "scores_other": "{count} public scores"
   }
 }

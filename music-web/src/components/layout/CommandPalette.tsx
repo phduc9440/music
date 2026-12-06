@@ -2,8 +2,8 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useNavigate } from '../../routes/useTransitionNavigate';
 import { Icon } from '../ui';
 import type { IconName } from '../ui';
-import { albumApi, forumApi, memberApi, scoreApi, teamApi } from '../../services';
-import type { Album, ForumThread, PublicMember, ScoreSummary, Team } from '../../types';
+import { albumApi, composerApi, forumApi, memberApi, scoreApi, teamApi } from '../../services';
+import type { Album, Composer, ForumThread, PublicMember, ScoreSummary, Team } from '../../types';
 import { t } from '../../i18n/core';
 import { getScorePath } from '../../utils/score';
 import {
@@ -13,6 +13,7 @@ import {
   removeRecentSearch,
   saveRecentSearch,
   searchPath,
+  composerYears,
 } from '../../pages/search/searchScopes';
 import type { RecentSearch, SearchScope } from '../../pages/search/searchScopes';
 import './command-palette.css';
@@ -35,9 +36,10 @@ interface Results {
   people: PublicMember[];
   albums: Album[];
   topics: ForumThread[];
+  composers: Composer[];
 }
 
-const EMPTY: Results = { mine: [], publicScores: [], people: [], albums: [], topics: [] };
+const EMPTY: Results = { mine: [], publicScores: [], people: [], albums: [], topics: [], composers: [] };
 const MIN_QUERY = 2;
 const DEBOUNCE_MS = 300;
 
@@ -91,7 +93,8 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
         want('people') ? memberApi.search({ keyword: trimmed, size: per }) : null,
         want('albums') ? albumApi.publicList({ keyword: trimmed, size: per }) : null,
         want('topics') ? forumApi.threads({ keyword: trimmed, size: per }) : null,
-      ]).then(([own, pub, people, albums, topics]) => {
+        want('composers') ? composerApi.list({ keyword: trimmed, limit: per }) : null,
+      ]).then(([own, pub, people, albums, topics, composers]) => {
         if (cancelled) return;
         const pick = <T,>(r: PromiseSettledResult<{ data: { result: { content: T[] } } } | null>) =>
           r.status === 'fulfilled' && r.value ? r.value.data.result.content : [];
@@ -103,6 +106,7 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
             people: pick(people),
             albums: pick(albums),
             topics: pick(topics),
+            composers: composers.status === 'fulfilled' && composers.value ? composers.value.data.result : [],
           },
         });
       });
@@ -165,6 +169,18 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
           hint: [s.composer, ownIds.has(s.id) ? t('search.palette.mine') : s.ownerName].filter(Boolean).join(' · '),
           icon: ownIds.has(s.id) ? 'music' : 'globe',
           run: () => go(getScorePath(s.id, s.processingStatus), { from: ownIds.has(s.id) ? '/scores' : '/explore' }),
+        })),
+      );
+    }
+    if (want('composers')) {
+      list.push(
+        ...d.composers.map<Entry>((c) => ({
+          id: `composer-${c.id}`,
+          group: t('search.scopes.composers'),
+          label: c.name,
+          hint: [composerYears(c), t('search.composers.scores', { count: c.scoreCount })].filter(Boolean).join(' · '),
+          icon: 'star',
+          run: () => go(`/composers/${c.slug}`),
         })),
       );
     }
