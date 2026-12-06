@@ -101,6 +101,7 @@ export default function StudioPlayer() {
   const [startMeasure, setStartMeasure] = useState(1);
   const [endMeasure, setEndMeasure] = useState(1);
   const [repeatSection, setRepeatSection] = useState(false);
+  const [rangeSelectionTarget, setRangeSelectionTarget] = useState<'start' | 'end'>('start');
   const [session, setSession] = useState<StudioSessionResponse | null>(null);
   const [activeSession, setActiveSession] = useState<StudioSessionResponse | null>(null);
   const computerKeyboardBaseRef = useRef(COMPUTER_KEYBOARD_DEFAULT_BASE_MIDI);
@@ -118,9 +119,10 @@ export default function StudioPlayer() {
   const [lastWrongOctave, setLastWrongOctave] = useState(false);
   const [counts, setCounts] = useState(emptyCounts);
   const [busy, setBusy] = useState(false);
+  const [isPaused, setIsPaused] = useState(false);
   const [showWaterfall, setShowWaterfall] = useState(true);
   const [showScoreSheet, setShowScoreSheet] = useState(true);
-  const [showSessionScore, setShowSessionScore] = useState(false);
+  const [showSessionScore, setShowSessionScore] = useState(true);
   const [showKeyboard, setShowKeyboard] = useState(true);
   const [visualFeedback, setVisualFeedback] = useState<StudioVisualFeedback[]>([]);
   const [loadError, setLoadError] = useState(false);
@@ -156,11 +158,13 @@ export default function StudioPlayer() {
   const pendingEventsRef = useRef<StudioNoteEvent[]>([]);
   const flushPromiseRef = useRef<Promise<void> | null>(null);
   const startedAtRef = useRef(0);
+  const pauseStartedAtRef = useRef<number | null>(null);
   const lastScoredAtRef = useRef(0);
   const elapsedMsRef = useRef(0);
   const scheduledCyclesRef = useRef(0);
   const finalizedEventsRef = useRef<StudioNoteEvent[] | null>(null);
   const inputLockedRef = useRef(false);
+  const isPausedRef = useRef(false);
   const heldNoteDurationsRef = useRef(new Map<string, { midi: number; startedAt: number; expectedDurationMs: number }>());
   const [heldMidis, setHeldMidis] = useState<number[]>([]);
   const finishingRef = useRef(false);
@@ -336,7 +340,10 @@ export default function StudioPlayer() {
       heldNoteDurationsRef.current.clear();
       setBusy(true);
 
-      const elapsed = Math.max(0, Math.round(performance.now() - startedAtRef.current));
+      const elapsed = Math.max(
+        0,
+        Math.round(isPausedRef.current ? elapsedMsRef.current : performance.now() - startedAtRef.current),
+      );
       let practiceDurationMs = elapsed;
       let coveredUntilMs =
         currentSession.mode === 'WAIT'
@@ -374,6 +381,9 @@ export default function StudioPlayer() {
         micInputRef.current = null;
         micDurationRef.current = null;
         sessionRef.current = null;
+        isPausedRef.current = false;
+        setIsPaused(false);
+        pauseStartedAtRef.current = null;
         scorerRef.current = null;
         waitScorerRef.current = null;
         scheduleRef.current = null;
@@ -385,6 +395,9 @@ export default function StudioPlayer() {
           try {
             await studioApi.report(currentSession.sessionId);
             sessionRef.current = null;
+            isPausedRef.current = false;
+            setIsPaused(false);
+            pauseStartedAtRef.current = null;
             scorerRef.current = null;
             waitScorerRef.current = null;
             scheduleRef.current = null;
@@ -427,6 +440,7 @@ export default function StudioPlayer() {
   useEffect(() => {
     if (!session) return;
     const timer = window.setInterval(() => {
+      if (isPausedRef.current) return;
       // âm trong đoạn dẫn nhập của chạy tự do (nốt đang rơi xuống, chưa tới nốt đầu)
       const elapsed = Math.round(performance.now() - startedAtRef.current);
       elapsedMsRef.current = elapsed;
@@ -494,7 +508,7 @@ export default function StudioPlayer() {
       const currentSession = sessionRef.current;
       const scorer = currentSession?.mode === 'WAIT' ? waitScorerRef.current : scorerRef.current;
       // chỉ khóa khi phiên đang lưu / đang hủy; hết phiên rồi vẫn đàn thử được
-      if (currentSession && inputLockedRef.current) return;
+      if (currentSession && (inputLockedRef.current || isPausedRef.current)) return;
       const playedMs = sessionRef.current ? Math.round(at - startedAtRef.current) : 0;
       try {
         // chưa có phiên, hoặc đang đếm ngược trước nốt đầu: chỉ phát tiếng, không chấm
@@ -595,6 +609,7 @@ export default function StudioPlayer() {
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (sessionRef.current && isPausedRef.current) return;
       const target = event.target;
       // radio / checkbox / thanh trượt không nhận chữ: vừa chọn nguồn đàn xong (focus còn ở đó) vẫn đàn được
       const typing = 'input:not([type="radio"], [type="checkbox"], [type="range"]), select, textarea, [role="dialog"]';
@@ -631,9 +646,14 @@ export default function StudioPlayer() {
     setIsPlayingPreview(false);
   }, []);
 
-  const startSession = async () => {
-    if (loadState.phase !== 'ready' || !scoreId || busy || session || activeSession) return;
+  const startSession = async (restarting = false) => {
+    if (loadState.phase !== 'ready' || !scoreId || (busy && !restarting) || (session && !restarting) || activeSession) {
+      return;
+    }
     heldNoteDurationsRef.current.clear();
+    isPausedRef.current = false;
+    setIsPaused(false);
+    pauseStartedAtRef.current = null;
     setBusy(true);
     let micInput: StudioMicInput | null = null;
     let createdSession: StudioSessionResponse | null = null;
@@ -711,6 +731,7 @@ export default function StudioPlayer() {
       // bắt đầu phiên thì dừng nghe thử và trả dải phím máy tính về quãng tự chọn
       stopPreview();
       setOctaveShift(0);
+      setShowSessionScore(true);
       setSession(created.data);
       setElapsedMs(-leadInMs);
       setWaitVisualElapsedMs(0);
@@ -749,6 +770,7 @@ export default function StudioPlayer() {
       } else {
         toast.error(translateError(error, t('studioPlayer.errors.start')));
       }
+      if (restarting) setSession(null);
       try {
         const activeResponse = await studioApi.active();
         setActiveSession(activeResponse.status === 204 ? null : activeResponse.data);
@@ -783,11 +805,12 @@ export default function StudioPlayer() {
     }
   };
 
-  const abortSession = async () => {
+  const abortSession = async (keepSessionVisible = false): Promise<boolean> => {
     const currentSession = sessionRef.current;
-    if (!currentSession || busy) return;
+    if (!currentSession || busy) return false;
     inputLockedRef.current = true;
     setBusy(true);
+    let aborted = false;
     try {
       await micInputRef.current?.dispose();
       micInputRef.current = null;
@@ -800,16 +823,53 @@ export default function StudioPlayer() {
       scheduleRef.current = null;
       setSessionSchedule(null);
       pendingEventsRef.current = [];
-      setSession(null);
+      if (!keepSessionVisible) setSession(null);
       setElapsedMs(0);
       setWaitVisualElapsedMs(0);
       setScoreDuration(0);
+      elapsedMsRef.current = 0;
+      startedAtRef.current = performance.now();
+      isPausedRef.current = false;
+      setIsPaused(false);
+      pauseStartedAtRef.current = null;
+      aborted = true;
     } catch (error) {
       toast.error(translateError(error, t('studioPlayer.errors.abort')));
     } finally {
       if (sessionRef.current) inputLockedRef.current = false;
       setBusy(false);
     }
+    return aborted;
+  };
+
+  const restartSession = async () => {
+    if (await abortSession(true)) await startSession(true);
+  };
+
+  const pauseSession = () => {
+    const currentSession = sessionRef.current;
+    if (!currentSession || busy || isPausedRef.current || elapsedMsRef.current < 0) return;
+    const now = performance.now();
+    const elapsed = Math.round(now - startedAtRef.current);
+    elapsedMsRef.current = elapsed;
+    setElapsedMs(elapsed);
+    isPausedRef.current = true;
+    setIsPaused(true);
+    pauseStartedAtRef.current = now;
+    if (currentSession.inputSource === 'MIC') micInputRef.current?.pause();
+    heldNoteDurationsRef.current.clear();
+  };
+
+  const resumeSession = () => {
+    const currentSession = sessionRef.current;
+    const pauseStartedAt = pauseStartedAtRef.current;
+    if (!currentSession || busy || !isPausedRef.current || pauseStartedAt === null) return;
+    const now = performance.now();
+    startedAtRef.current += now - pauseStartedAt;
+    if (currentSession.inputSource === 'MIC') micInputRef.current?.resume();
+    pauseStartedAtRef.current = null;
+    isPausedRef.current = false;
+    setIsPaused(false);
   };
 
   useEffect(() => {
@@ -893,6 +953,32 @@ export default function StudioPlayer() {
     (sessionSchedule?.notes ?? []).some(
       (note) => note.midi < computerKeyboardBase - 12 || note.midi > computerKeyboardBase + 12,
     );
+  const handleMeasureClick = useCallback(
+    (measure: number, extendRange: boolean) => {
+      if (loadState.phase !== 'ready') return;
+      const selected = Math.min(loadState.timeline.measureCount, Math.max(1, measure));
+      if (extendRange && repeatSection) {
+        setStartMeasure(Math.min(startMeasure, selected));
+        setEndMeasure(Math.max(startMeasure, selected));
+        setRangeSelectionTarget('end');
+      } else if (!repeatSection) {
+        setStartMeasure(selected);
+        setEndMeasure(selected);
+        setRepeatSection(true);
+        setRangeSelectionTarget('end');
+      } else if (rangeSelectionTarget === 'start') {
+        setStartMeasure(selected);
+        setEndMeasure(selected);
+        setRangeSelectionTarget('end');
+      } else if (selected < startMeasure) {
+        setStartMeasure(selected);
+        setEndMeasure(startMeasure);
+      } else {
+        setEndMeasure(selected);
+      }
+    },
+    [loadState, rangeSelectionTarget, repeatSection, startMeasure],
+  );
 
   if (loadState.phase === 'loading') {
     return (
@@ -967,16 +1053,19 @@ export default function StudioPlayer() {
     }));
 
   // Bản nhạc xem trước: lúc thiết lập nằm chung cột trái với thẻ thiết lập (cột tự cuộn), lúc đang luyện ở dưới vùng luyện
+  const selectedMeasureRange = repeatSection ? { start: startMeasure, end: endMeasure } : null;
+  const scoreVisible = session ? showSessionScore : showScoreSheet;
+
   const scorePanel = (
     <section
-      className={`studio-player__score${!session && !showScoreSheet ? ' is-collapsed' : ''}${session && !showSessionScore ? ' is-hidden' : ''}`}
+      className={`studio-player__score${!session && !scoreVisible ? ' is-collapsed' : ''}${session && !scoreVisible ? ' is-hidden' : ''}`}
     >
       <div className="studio-player__section-head">
         <div>
           <h2>{t('studioPlayer.score.title')}</h2>
           <p>{t('studioPlayer.score.subtitle')}</p>
         </div>
-        {repeatSection && !session && showScoreSheet && (
+        {repeatSection && !session && scoreVisible && (
           <span className="sc-chip sc-chip--accent">
             {t('studioPlayer.score.measureRange', { start: startMeasure, end: endMeasure })}
           </span>
@@ -984,20 +1073,25 @@ export default function StudioPlayer() {
         <button
           type="button"
           className="sc-btn sc-btn--sm"
-          aria-pressed={session ? showSessionScore : showScoreSheet}
-          onClick={() => (session ? setShowSessionScore(false) : setShowScoreSheet((value) => !value))}
+          aria-pressed={scoreVisible}
+          onClick={() => (session ? setShowSessionScore((value) => !value) : setShowScoreSheet((value) => !value))}
         >
           <Icon name="eye" size={16} />
-          {session || showScoreSheet ? t('studioPlayer.score.hide') : t('studioPlayer.score.show')}
+          {scoreVisible ? t('studioPlayer.score.hide') : t('studioPlayer.score.show')}
         </button>
       </div>
-      {showScoreSheet && (
+      {scoreVisible && (
         <MusicXmlViewer
           xml={xml}
-          firstMeasure={repeatSection ? startMeasure : undefined}
-          lastMeasure={repeatSection ? endMeasure : undefined}
+          firstMeasure={session && repeatSection ? startMeasure : undefined}
+          lastMeasure={session && repeatSection ? endMeasure : undefined}
           playhead={scorePlayhead}
+          selectedMeasureRange={selectedMeasureRange}
+          onMeasureClick={!session ? handleMeasureClick : undefined}
         />
+      )}
+      {!session && scoreVisible && (
+        <p className="studio-player__score-select-hint">{t('studioPlayer.score.selectHint')}</p>
       )}
     </section>
   );
@@ -1241,16 +1335,40 @@ export default function StudioPlayer() {
                   </div>
                 </div>
               </div>
-              {/* hàng tùy chọn bật / tắt: lặp đoạn và hai lớp hiển thị, dạng nút viên thuốc */}
+              <fieldset className="studio-player__scope">
+                <legend>{t('studioPlayer.setup.practiceScope')}</legend>
+                <div className="studio-player__scope-options">
+                  <label className={`studio-player__scope-card${!repeatSection ? ' is-active' : ''}`}>
+                    <input
+                      type="radio"
+                      name="studio-practice-scope"
+                      checked={!repeatSection}
+                      onChange={() => setRepeatSection(false)}
+                    />
+                    <span>
+                      <strong>{t('studioPlayer.setup.fullScore')}</strong>
+                      <small>{t('studioPlayer.setup.fullScoreHint')}</small>
+                    </span>
+                  </label>
+                  <label className={`studio-player__scope-card${repeatSection ? ' is-active' : ''}`}>
+                    <input
+                      type="radio"
+                      name="studio-practice-scope"
+                      checked={repeatSection}
+                      onChange={() => {
+                        setRepeatSection(true);
+                        setRangeSelectionTarget('start');
+                      }}
+                    />
+                    <span>
+                      <strong>{t('studioPlayer.setup.repeatSection')}</strong>
+                      <small>{t('studioPlayer.setup.repeatSectionHint')}</small>
+                    </span>
+                  </label>
+                </div>
+              </fieldset>
+              {/* tùy chọn hiển thị nốt rơi và piano */}
               <div className="studio-player__options">
-                <label className="studio-player__chip">
-                  <input
-                    type="checkbox"
-                    checked={repeatSection}
-                    onChange={(event) => setRepeatSection(event.target.checked)}
-                  />
-                  <span>{t('studioPlayer.setup.repeatSection')}</span>
-                </label>
                 <label className="studio-player__chip">
                   <input
                     type="checkbox"
@@ -1269,37 +1387,90 @@ export default function StudioPlayer() {
                 </label>
               </div>
               {repeatSection && (
-                <div className="studio-player__range">
-                  <label>
-                    <span>{t('studioPlayer.setup.fromMeasure')}</span>
-                    <input
-                      className="sc-input"
-                      type="number"
-                      min="1"
-                      max={timeline.measureCount}
-                      value={startMeasure}
-                      onChange={(event) => {
-                        const nextStart = Math.min(timeline.measureCount, Math.max(1, Number(event.target.value)));
-                        setStartMeasure(nextStart);
-                        setEndMeasure((current) => Math.max(current, nextStart));
-                      }}
-                    />
-                  </label>
-                  <label>
-                    <span>{t('studioPlayer.setup.toMeasure')}</span>
-                    <input
-                      className="sc-input"
-                      type="number"
-                      min={startMeasure}
-                      max={timeline.measureCount}
-                      value={endMeasure}
-                      onChange={(event) =>
-                        setEndMeasure(
-                          Math.min(timeline.measureCount, Math.max(startMeasure, Number(event.target.value))),
-                        )
-                      }
-                    />
-                  </label>
+                <div
+                  className="studio-player__range"
+                  role="group"
+                  aria-label={t('studioPlayer.setup.repeatSection')}
+                >
+                  <div className="studio-player__range-heading">
+                    <strong>{t('studioPlayer.setup.selectedSection')}</strong>
+                    <span className="sc-chip sc-chip--accent">
+                      {t('studioPlayer.score.measureRange', { start: startMeasure, end: endMeasure })}
+                    </span>
+                  </div>
+                  <div className="studio-player__range-targets">
+                    <button
+                      type="button"
+                      className={`studio-player__range-target${rangeSelectionTarget === 'start' ? ' is-active' : ''}`}
+                      aria-pressed={rangeSelectionTarget === 'start'}
+                      onClick={() => setRangeSelectionTarget('start')}
+                    >
+                      <span>{t('studioPlayer.setup.fromMeasure')}</span>
+                      <strong>{t('studioPlayer.setup.measureShort', { measure: startMeasure })}</strong>
+                      <small>
+                        {t(
+                          rangeSelectionTarget === 'start'
+                            ? 'studioPlayer.setup.selectingOnScore'
+                            : 'studioPlayer.setup.changeOnScore',
+                        )}
+                      </small>
+                    </button>
+                    <button
+                      type="button"
+                      className={`studio-player__range-target${rangeSelectionTarget === 'end' ? ' is-active' : ''}`}
+                      aria-pressed={rangeSelectionTarget === 'end'}
+                      onClick={() => setRangeSelectionTarget('end')}
+                    >
+                      <span>{t('studioPlayer.setup.toMeasure')}</span>
+                      <strong>{t('studioPlayer.setup.measureShort', { measure: endMeasure })}</strong>
+                      <small>
+                        {t(
+                          rangeSelectionTarget === 'end'
+                            ? 'studioPlayer.setup.selectingOnScore'
+                            : 'studioPlayer.setup.changeOnScore',
+                        )}
+                      </small>
+                    </button>
+                  </div>
+                  <p className="studio-player__range-hint" role="status">
+                    {t(
+                      rangeSelectionTarget === 'start'
+                        ? 'studioPlayer.setup.selectStartHint'
+                        : 'studioPlayer.setup.selectEndHint',
+                    )}
+                  </p>
+                  <div className="studio-player__range-inputs">
+                    <label>
+                      <span>{t('studioPlayer.setup.fromMeasure')}</span>
+                      <input
+                        className="sc-input"
+                        type="number"
+                        min="1"
+                        max={timeline.measureCount}
+                        value={startMeasure}
+                        onChange={(event) => {
+                          const nextStart = Math.min(timeline.measureCount, Math.max(1, Number(event.target.value)));
+                          setStartMeasure(nextStart);
+                          setEndMeasure((current) => Math.max(current, nextStart));
+                        }}
+                      />
+                    </label>
+                    <label>
+                      <span>{t('studioPlayer.setup.toMeasure')}</span>
+                      <input
+                        className="sc-input"
+                        type="number"
+                        min={startMeasure}
+                        max={timeline.measureCount}
+                        value={endMeasure}
+                        onChange={(event) =>
+                          setEndMeasure(
+                            Math.min(timeline.measureCount, Math.max(startMeasure, Number(event.target.value))),
+                          )
+                        }
+                      />
+                    </label>
+                  </div>
                 </div>
               )}
               {activeSession && (
@@ -1346,7 +1517,7 @@ export default function StudioPlayer() {
                 type="button"
                 className="sc-btn sc-btn--primary studio-player__start"
                 disabled={busy || Boolean(activeSession) || (inputSource === 'TOUCH' && !showKeyboard)}
-                onClick={startSession}
+                onClick={() => void startSession()}
               >
                 <Icon name="play" size={18} />
                 {activeSession
@@ -1380,7 +1551,27 @@ export default function StudioPlayer() {
                 </span>
               </div>
               <div className="studio-player__session-actions">
-                <button type="button" className="sc-btn sc-btn--danger" disabled={busy} onClick={abortSession}>
+                <button
+                  type="button"
+                  className="sc-btn"
+                  disabled={busy || (!isPaused && elapsedMs < 0)}
+                  aria-pressed={isPaused}
+                  title={!isPaused && elapsedMs < 0 ? t('studioPlayer.session.pauseAfterCountIn') : undefined}
+                  onClick={() => (isPaused ? resumeSession() : pauseSession())}
+                >
+                  <Icon name={isPaused ? 'play' : 'pause'} size={16} />
+                  {isPaused ? t('studioPlayer.session.resume') : t('studioPlayer.session.pause')}
+                </button>
+                <button type="button" className="sc-btn" disabled={busy} onClick={() => void restartSession()}>
+                  <Icon name="refresh" size={16} />
+                  {busy ? t('studioPlayer.session.restarting') : t('studioPlayer.session.restart')}
+                </button>
+                <button
+                  type="button"
+                  className="sc-btn sc-btn--danger"
+                  disabled={busy}
+                  onClick={() => void abortSession()}
+                >
                   <Icon name="x" size={16} />
                   {t('studioPlayer.session.abort')}
                 </button>
@@ -1486,8 +1677,8 @@ export default function StudioPlayer() {
               {showKeyboard && (
                 <StudioVirtualPiano
                   inputSource={inputSource}
-                  active={!busy}
-                  busy={busy}
+                  active={!busy && !isPaused}
+                  busy={busy || isPaused}
                   elapsedMs={elapsedMs}
                   feedback={visualFeedback}
                   onPlayNote={onPlayNote}
@@ -1498,6 +1689,12 @@ export default function StudioPlayer() {
                   computerKeyboardBase={computerKeyboardBase}
                   heldMidis={heldMidis}
                 />
+              )}
+              {isPaused && (
+                <div className="studio-player__paused-overlay" role="status">
+                  <Icon name="pause" size={24} />
+                  <strong>{t('studioPlayer.session.paused')}</strong>
+                </div>
               )}
             </div>
 
@@ -1519,9 +1716,11 @@ export default function StudioPlayer() {
                 </div>
                 {session.inputSource === 'MIC' && (
                   <p className="studio-player__mic-status" role="status">
-                    {t('studioPlayer.session.microphoneStatus', {
-                      latency: micLatencyMs === null ? '—' : `${(micLatencyMs / 1000).toFixed(1)}s`,
-                    })}
+                    {isPaused
+                      ? t('studioPlayer.session.microphonePaused')
+                      : t('studioPlayer.session.microphoneStatus', {
+                          latency: micLatencyMs === null ? '—' : `${(micLatencyMs / 1000).toFixed(1)}s`,
+                        })}
                   </p>
                 )}
                 <div className="studio-player__counts">
