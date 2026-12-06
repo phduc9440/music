@@ -27,6 +27,7 @@ export interface MicAudioWindow {
 export interface WindowPitchNote {
   pitchMidi: number;
   startTimeSeconds: number;
+  amplitude?: number;
 }
 
 /**
@@ -37,16 +38,18 @@ export function ownedNotes(
   window: MicAudioWindow,
   notes: readonly WindowPitchNote[],
   compensationMs: number,
-): { midi: number; playedMs: number }[] {
+): { midi: number; playedMs: number; amplitude?: number }[] {
   return notes
     .map((note) => ({
       midi: note.pitchMidi,
       sample: window.startSample + note.startTimeSeconds * MIC_SAMPLE_RATE,
+      amplitude: note.amplitude,
     }))
     .filter((note) => note.sample >= window.ownedFromSample && note.sample < window.coveredUntilSample)
     .map((note) => ({
       midi: note.midi,
       playedMs: Math.max(0, Math.round((note.sample / MIC_SAMPLE_RATE) * 1000 - compensationMs)),
+      ...(note.amplitude === undefined ? {} : { amplitude: note.amplitude }),
     }))
     .sort((left, right) => left.playedMs - right.playedMs || left.midi - right.midi);
 }
@@ -65,7 +68,7 @@ export class MicNoteTracker {
     window: MicAudioWindow,
     notes: readonly WindowPitchNote[],
     compensationMs: number,
-  ): { midi: number; playedMs: number }[] {
+  ): { midi: number; playedMs: number; amplitude?: number }[] {
     const fresh = ownedNotes(window, notes, compensationMs).filter(
       (note) =>
         !this.recent.some(

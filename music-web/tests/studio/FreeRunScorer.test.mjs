@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { FreeRunScorer } from '../../src/components/player/engine/FreeRunScorer.ts';
+import {
+  DEFAULT_TOLERANCE_WINDOW_MS,
+  FreeRunScorer,
+  hasReachedFreeRunEnd,
+} from '../../src/components/player/engine/FreeRunScorer.ts';
 
 const expected = (noteId, midi, expectedMs, measure = 1, hand = 'RIGHT') => ({
   noteId,
@@ -12,6 +16,14 @@ const expected = (noteId, midi, expectedMs, measure = 1, hand = 'RIGHT') => ({
 });
 
 const NARROW = { perfectWindowMs: 40, toleranceWindowMs: 100 };
+
+test('auto-finishes one-pass free runs at the end tolerance, but keeps loops running', () => {
+  const durationMs = 5000;
+
+  assert.equal(hasReachedFreeRunEnd(durationMs + DEFAULT_TOLERANCE_WINDOW_MS - 1, durationMs, false), false);
+  assert.equal(hasReachedFreeRunEnd(durationMs + DEFAULT_TOLERANCE_WINDOW_MS, durationMs, false), true);
+  assert.equal(hasReachedFreeRunEnd(durationMs + DEFAULT_TOLERANCE_WINDOW_MS, durationMs, true), false);
+});
 
 test('classifies perfect, early, and late hits at configurable boundaries', () => {
   const scorer = new FreeRunScorer(NARROW);

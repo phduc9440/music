@@ -16,11 +16,17 @@ import { t, translateError } from '../../../i18n/core';
 import { useNavigate } from '../../../routes/useTransitionNavigate';
 import { playClick, playPianoNote } from '../../../utils/pianoSynth';
 import { loadStudioSettings, saveStudioSettings } from '../../../components/player/studio/studioSettings';
-import { DEFAULT_TOLERANCE_WINDOW_MS, FreeRunScorer } from '../../../components/player/engine/FreeRunScorer';
+import {
+  DEFAULT_TOLERANCE_WINDOW_MS,
+  FreeRunScorer,
+  hasReachedFreeRunEnd,
+} from '../../../components/player/engine/FreeRunScorer';
 import type { PracticeNoteEvent } from '../../../components/player/engine/FreeRunScorer';
 import { WaitModeScorer } from '../../../components/player/engine/WaitModeScorer';
 import { isWrongOctave } from '../../../components/player/engine/octave';
 import { StudioMicError, StudioMicInput } from '../../../components/player/engine/StudioMicInput';
+import type { RecognizedMicNote } from '../../../components/player/engine/StudioMicInput';
+import { filterMicNotesForScore } from '../../../components/player/engine/micNoteScoring';
 import { STUDIO_KEYBOARD_MAP } from '../../../components/player/engine/studioKeyboardMap';
 import { connectMidi } from '../../../components/player/engine/webMidiInput';
 import type { MidiStatus } from '../../../components/player/engine/webMidiInput';
@@ -229,7 +235,7 @@ export default function StudioPlayer() {
   }, []);
 
   const handleMicUpdate = useCallback(
-    (notes: { midi: number; playedMs: number }[], micCoveredUntilMs: number) => {
+    (notes: RecognizedMicNote[], micCoveredUntilMs: number) => {
       const currentSession = sessionRef.current;
       const scorer = scorerRef.current;
       const schedule = scheduleRef.current;
@@ -254,13 +260,19 @@ export default function StudioPlayer() {
       }
 
       const feedbackAtMs = elapsedMsRef.current;
-      for (const note of notes) {
-        const playedMs = note.playedMs - leadIn;
-        if (playedMs < 0) continue;
-        queueEvents(scorer.play({ midi: note.midi, playedMs }), feedbackAtMs);
+      const scoreNotes = notes
+        .map((note) => ({ ...note, playedMs: note.playedMs - leadIn }))
+        .filter((note) => note.playedMs >= 0);
+      const scoredNotes = filterMicNotesForScore(
+        scoreNotes,
+        schedule.notes,
+        currentSession.loopStartMeasure !== null ? schedule.durationMs : undefined,
+      );
+      for (const note of scoredNotes) {
+        queueEvents(scorer.play({ midi: note.midi, playedMs: note.playedMs }), feedbackAtMs);
       }
       const safeCoverageMs = Math.max(0, coveredUntilMs - DEFAULT_TOLERANCE_WINDOW_MS);
-      const latestNoteMs = notes.reduce((latest, note) => Math.max(latest, note.playedMs - leadIn), 0);
+      const latestNoteMs = scoredNotes.reduce((latest, note) => Math.max(latest, note.playedMs), 0);
       const scorerCoverageMs = Math.max(lastScoredAtRef.current, safeCoverageMs, latestNoteMs);
       if (scorerCoverageMs >= lastScoredAtRef.current) {
         queueEvents(scorer.advanceTo(scorerCoverageMs), feedbackAtMs);
@@ -425,6 +437,9 @@ export default function StudioPlayer() {
             cyclesAdded += 1;
           }
         }
+        if (hasReachedFreeRunEnd(elapsed, schedule.durationMs, repeatSection)) {
+          void finishRef.current(true, elapsed);
+        }
         return;
       }
 
@@ -442,7 +457,7 @@ export default function StudioPlayer() {
 
       queueEvents(scorer.advanceTo(elapsed));
       lastScoredAtRef.current = elapsed;
-      if (!repeatSection && elapsed >= schedule.durationMs + DEFAULT_TOLERANCE_WINDOW_MS) {
+      if (hasReachedFreeRunEnd(elapsed, schedule.durationMs, repeatSection)) {
         void finishRef.current(true, elapsed);
       }
     }, 40);
