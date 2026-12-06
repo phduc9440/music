@@ -54,6 +54,7 @@
     "lastResult": "Latest result",
     "microphonePrompt": "Play your piano; detected notes appear after a short processing delay",
     "microphoneStatus": "Listening and recognizing multiple notes · processing queue {latency}",
+    "earlyRelease": "You released the key early. Hold the note longer to match its written duration.",
     "playPrompt": "Play a note to begin",
     "waitPrompt": "Play the notes waiting at the line to continue",
     "finished": "Practice complete",

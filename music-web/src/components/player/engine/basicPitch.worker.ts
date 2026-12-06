@@ -89,6 +89,7 @@ workerScope.onmessage = async ({ data }) => {
     ).map((note) => ({
       pitchMidi: note.pitchMidi,
       startTimeSeconds: note.startTimeSeconds,
+      durationSeconds: note.durationSeconds,
       amplitude: note.amplitude,
     }));
     workerScope.postMessage({ requestId: data.requestId, notes });
