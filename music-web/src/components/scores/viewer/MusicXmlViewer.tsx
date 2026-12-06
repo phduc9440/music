@@ -13,6 +13,10 @@ interface Props {
   lastMeasure?: number | null;
   /** Vị trí đang chơi: ô nhịp (từ 1) và độ lệch tính theo phách (nốt đen) từ đầu ô nhịp; null thì ẩn con trỏ. */
   playhead?: { measure: number; beatOffset: number } | null;
+  /** Khoảng ô nhịp đang được chọn khi thiết lập đoạn tập. */
+  selectedMeasureRange?: { start: number; end: number } | null;
+  /** Gọi khi người dùng nhấp vào một nốt trong ô nhịp. Shift-click dùng để mở rộng đoạn. */
+  onMeasureClick?: (measure: number, extendRange: boolean) => void;
 }
 
 type ViewState = 'loading' | 'ready' | 'error';
@@ -27,11 +31,46 @@ const RESIZE_DEBOUNCE_MS = 250;
  * Vẽ bản nhạc từ MusicXML bằng OpenSheetMusicDisplay (SVG).
  * Thư viện được nạp theo yêu cầu (lazy) để không làm nặng các trang khác; tự vẽ lại khi đổi độ rộng khung.
  */
-export default function MusicXmlViewer({ xml, firstMeasure, lastMeasure, playhead }: Props) {
+export default function MusicXmlViewer({
+  xml,
+  firstMeasure,
+  lastMeasure,
+  playhead,
+  selectedMeasureRange,
+  onMeasureClick,
+}: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const osmdRef = useRef<OpenSheetMusicDisplay | null>(null);
   const litRef = useRef<SVGElement[]>([]);
+  const litGroupsRef = useRef<SVGGElement[]>([]);
+  const onMeasureClickRef = useRef(onMeasureClick);
+  const selectedMeasureRangeRef = useRef(selectedMeasureRange);
   const [state, setState] = useState<ViewState>('loading');
+
+  useEffect(() => {
+    onMeasureClickRef.current = onMeasureClick;
+    const host = hostRef.current;
+    if (!host) return;
+    for (const noteGroup of host.querySelectorAll<SVGGElement>('[data-studio-measure]')) {
+      noteGroup.classList.toggle('is-measure-selectable', Boolean(onMeasureClick));
+    }
+  }, [onMeasureClick]);
+
+  const selectedStart = selectedMeasureRange?.start;
+  const selectedEnd = selectedMeasureRange?.end;
+  useEffect(() => {
+    selectedMeasureRangeRef.current =
+      selectedStart != null && selectedEnd != null ? { start: selectedStart, end: selectedEnd } : null;
+    const host = hostRef.current;
+    if (!host) return;
+    for (const noteGroup of host.querySelectorAll<SVGGElement>('[data-studio-measure]')) {
+      const measure = Number(noteGroup.dataset.studioMeasure);
+      noteGroup.classList.toggle(
+        'is-measure-selected',
+        Boolean(selectedStart != null && selectedEnd != null && measure >= selectedStart && measure <= selectedEnd),
+      );
+    }
+  }, [selectedStart, selectedEnd, state]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -41,6 +80,42 @@ export default function MusicXmlViewer({ xml, firstMeasure, lastMeasure, playhea
     let observer: ResizeObserver | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
+    const markMeasureNotes = (instance: OpenSheetMusicDisplay) => {
+      const sourceMeasures = instance.Sheet.SourceMeasures;
+      for (const staffMeasures of instance.GraphicSheet.MeasureList) {
+        for (const measure of staffMeasures) {
+          const measureNumber = sourceMeasures.indexOf(measure.parentSourceMeasure) + 1;
+          if (measureNumber < 1) continue;
+          for (const staffEntry of measure.staffEntries) {
+            for (const voiceEntry of staffEntry.graphicalVoiceEntries) {
+              for (const note of voiceEntry.notes) {
+                const noteGroup = (note as VexFlowGraphicalNote).getSVGGElement?.();
+                if (!noteGroup) continue;
+                noteGroup.dataset.studioMeasure = String(measureNumber);
+                noteGroup.classList.toggle('is-measure-selectable', Boolean(onMeasureClickRef.current));
+                const range = selectedMeasureRangeRef.current;
+                noteGroup.classList.toggle(
+                  'is-measure-selected',
+                  Boolean(range && measureNumber >= range.start && measureNumber <= range.end),
+                );
+              }
+            }
+          }
+        }
+      }
+    };
+
+    const handleScoreClick = (event: MouseEvent) => {
+      if (!onMeasureClickRef.current || !(event.target instanceof Element)) return;
+      const noteGroup = event.target.closest<SVGGElement>('[data-studio-measure]');
+      if (!noteGroup || !host.contains(noteGroup)) return;
+      const measure = Number(noteGroup.dataset.studioMeasure);
+      if (Number.isInteger(measure) && measure > 0) {
+        onMeasureClickRef.current(measure, event.shiftKey);
+      }
+    };
+
+    host.addEventListener('click', handleScoreClick);
     (async () => {
       try {
         const { OpenSheetMusicDisplay: Osmd } = await import('opensheetmusicdisplay');
@@ -64,6 +139,7 @@ export default function MusicXmlViewer({ xml, firstMeasure, lastMeasure, playhea
         normalizeNoteSizes(instance);
         instance.zoom = 0.8;
         instance.render();
+        markMeasureNotes(instance);
         const cursorOptions = instance.cursorsOptions?.[0];
         if (cursorOptions) {
           cursorOptions.alpha = 0; // không vẽ thanh con trỏ: chỉ tô sáng chính các nốt đang chơi
@@ -75,7 +151,11 @@ export default function MusicXmlViewer({ xml, firstMeasure, lastMeasure, playhea
           if (host.clientWidth === lastWidth) return; // chỉ vẽ lại khi độ rộng đổi
           lastWidth = host.clientWidth;
           clearTimeout(timer);
-          timer = setTimeout(() => !cancelled && instance.render(), RESIZE_DEBOUNCE_MS);
+          timer = setTimeout(() => {
+            if (cancelled) return;
+            instance.render();
+            markMeasureNotes(instance);
+          }, RESIZE_DEBOUNCE_MS);
         });
         observer.observe(host);
       } catch {
@@ -87,6 +167,7 @@ export default function MusicXmlViewer({ xml, firstMeasure, lastMeasure, playhea
       cancelled = true;
       osmdRef.current = null;
       clearTimeout(timer);
+      host.removeEventListener('click', handleScoreClick);
       observer?.disconnect();
       try {
         osmd?.clear();
@@ -105,13 +186,33 @@ export default function MusicXmlViewer({ xml, firstMeasure, lastMeasure, playhea
       el.style.fill = '';
       el.style.stroke = '';
     }
+    for (const group of litGroupsRef.current) group.classList.remove('is-currently-playing');
     litRef.current = [];
+    litGroupsRef.current = [];
   };
 
   // nốt sáng chạy theo nốt đang chơi: đưa con trỏ OSMD tới mục có mốc thời gian đầu tiên >= mốc đích
   useEffect(() => {
     const osmd = osmdRef.current;
     if (state !== 'ready' || !osmd) return;
+    const revealCurrentNote = (noteGroup: SVGGElement) => {
+      const viewport = hostRef.current?.parentElement;
+      if (!viewport) return;
+      const noteBounds = noteGroup.getBoundingClientRect();
+      const viewportBounds = viewport.getBoundingClientRect();
+      const margin = 12;
+      if (noteBounds.top < viewportBounds.top + margin) {
+        viewport.scrollTo({
+          top: viewport.scrollTop + noteBounds.top - viewportBounds.top - margin,
+          behavior: 'smooth',
+        });
+      } else if (noteBounds.bottom > viewportBounds.bottom - margin) {
+        viewport.scrollTo({
+          top: viewport.scrollTop + noteBounds.bottom - viewportBounds.bottom + margin,
+          behavior: 'smooth',
+        });
+      }
+    };
     try {
       const cursor = osmd.cursor;
       if (playMeasure == null) {
@@ -135,10 +236,17 @@ export default function MusicXmlViewer({ xml, firstMeasure, lastMeasure, playhea
       }
       cursor.update();
       clearLit();
+      let revealedCurrentNote = false;
       for (const note of cursor.GNotesUnderCursor()) {
         // Backend mặc định của OSMD là VexFlow nên nốt thực chất là VexFlowGraphicalNote (có getSVGGElement)
         const group = (note as VexFlowGraphicalNote).getSVGGElement?.();
         if (!group) continue;
+        group.classList.add('is-currently-playing');
+        litGroupsRef.current.push(group);
+        if (!revealedCurrentNote) {
+          revealCurrentNote(group);
+          revealedCurrentNote = true;
+        }
         for (const el of group.querySelectorAll<SVGElement>('path, rect, ellipse')) {
           el.style.fill = LIT_COLOR;
           el.style.stroke = LIT_COLOR;

@@ -331,11 +331,179 @@
 }
 
 /* khoảng ô nhịp khi bật "Lặp một đoạn": ngay dưới hàng tùy chọn */
+.studio-player__scope {
+  min-width: 0;
+  margin: 0 0 1rem;
+  padding: 0;
+  border: 0;
+}
+
+.studio-player__scope legend {
+  margin-bottom: 0.5rem;
+  color: var(--ui-text);
+  font-size: var(--ui-text-sm);
+  font-weight: 700;
+}
+
+.studio-player__scope-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem;
+}
+
+.studio-player__scope-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  min-width: 0;
+  padding: 0.7rem;
+  border: 1px solid var(--ui-border);
+  border-radius: 12px;
+  background: var(--ui-surface);
+  color: var(--ui-text-2);
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.studio-player__scope-card:hover {
+  border-color: var(--ui-border-strong);
+}
+
+.studio-player__scope-card.is-active {
+  border-color: var(--ui-primary);
+  background: color-mix(in srgb, var(--ui-primary) 9%, var(--ui-surface));
+  color: var(--ui-text);
+}
+
+.studio-player__scope-card input {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  margin: 0.15rem 0 0;
+  accent-color: var(--ui-primary);
+}
+
+.studio-player__scope-card span {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.studio-player__scope-card strong {
+  color: var(--ui-text);
+  font-size: var(--ui-text-sm);
+}
+
+.studio-player__scope-card small {
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-xs);
+  line-height: 1.4;
+}
+
+.studio-player__scope-card:has(input:focus-visible) {
+  outline: 2px solid var(--ui-primary);
+  outline-offset: 2px;
+}
+
 .studio-player__range {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 12rem));
-  gap: 0.75rem;
-  margin: -0.5rem 0 1.25rem;
+  gap: 0.7rem;
+  margin: 0 0 1.25rem;
+  padding: 0.85rem;
+  border: 1px solid color-mix(in srgb, var(--ui-primary) 35%, var(--ui-border));
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--ui-primary) 4%, var(--ui-surface));
+}
+
+.studio-player__range-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  color: var(--ui-text);
+  font-size: var(--ui-text-sm);
+}
+
+.studio-player__range-targets,
+.studio-player__range-inputs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem;
+}
+
+.studio-player__range-target {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+  padding: 0.65rem 0.7rem;
+  border: 1px solid var(--ui-border);
+  border-radius: 10px;
+  background: var(--ui-surface);
+  color: var(--ui-text-2);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.studio-player__range-target:hover {
+  border-color: var(--ui-primary);
+}
+
+.studio-player__range-target.is-active {
+  border-color: var(--ui-primary);
+  background: color-mix(in srgb, var(--ui-primary) 12%, var(--ui-surface));
+  box-shadow: inset 0 0 0 1px var(--ui-primary);
+  color: var(--ui-text);
+}
+
+.studio-player__range-target span {
+  font-size: var(--ui-text-xs);
+}
+
+.studio-player__range-target strong {
+  color: var(--ui-primary);
+  font-size: var(--ui-text-md);
+}
+
+.studio-player__range-target small {
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-xs);
+  line-height: 1.35;
+}
+
+.studio-player__range-target:focus-visible {
+  outline: 2px solid var(--ui-cta);
+  outline-offset: 2px;
+}
+
+.studio-player__range-hint {
+  margin: 0;
+  padding: 0.6rem 0.7rem;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ui-primary) 8%, var(--ui-surface));
+  color: var(--ui-text);
+  font-size: var(--ui-text-xs);
+  line-height: 1.45;
+}
+
+.studio-player__range-inputs label {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-xs);
+}
+
+.studio-player__range-inputs .sc-input {
+  min-height: 40px;
+  font-size: var(--ui-text-sm);
 }
 
 .studio-player__note,
@@ -346,7 +514,35 @@
 
 .studio-player__session-actions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 0.5rem;
+}
+
+.studio-player__score-select-hint {
+  margin: 0.5rem 0 0;
+  color: var(--ui-text-2);
+  font-size: var(--ui-text-sm);
+}
+
+.studio-player .sr-score__host [data-studio-measure].is-measure-selectable {
+  cursor: pointer;
+  transition: filter 120ms ease;
+}
+
+.studio-player .sr-score__host [data-studio-measure].is-measure-selectable:hover,
+.studio-player .sr-score__host [data-studio-measure].is-measure-selected {
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--ui-primary) 75%, transparent));
+}
+
+.studio-player .sr-score__host [data-studio-measure].is-currently-playing {
+  filter:
+    drop-shadow(0 0 4px color-mix(in srgb, var(--ui-primary) 90%, transparent))
+    drop-shadow(0 0 9px color-mix(in srgb, var(--ui-primary) 70%, transparent));
+}
+
+.studio-player .sr-score__host [data-studio-measure].is-currently-playing path {
+  stroke-width: 1.7px;
 }
 
 .studio-player__progress {
@@ -1003,21 +1199,33 @@
   overflow: hidden;
 }
 
-/* Khi hiển thị bản nhạc: grid 2 cột */
 .studio-player--fullscreen.has-score-panel .sc-container {
-  grid-template-columns: minmax(0, 1fr) minmax(280px, 38%);
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(110px, 26vh) minmax(0, 1fr);
 }
 
 .studio-player--fullscreen > .sc-container > .studio-player__header {
   display: none;
 }
 
-/* bản nhạc lúc đang luyện: nằm bên phải theo grid split-view, bật/tắt bằng nút trong vùng luyện */
+/* bản nhạc nằm trên vùng luyện, bật/tắt bằng nút trong vùng luyện */
 .studio-player--fullscreen > .sc-container > .studio-player__score {
-  grid-column: 2;
-  grid-row: 1 / -1;
+  grid-column: 1;
+  grid-row: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
   min-height: 0;
   margin: 0;
+  padding: 0.5rem 0.75rem;
+  overflow: hidden;
+}
+
+.studio-player--fullscreen > .sc-container > .studio-player__score .sr-score {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  margin-top: 0;
   overflow: auto;
 }
 
@@ -1102,6 +1310,10 @@
   border-radius: 10px;
 }
 
+.studio-player--fullscreen.has-score-panel .studio-player__practice-board {
+  grid-row: 4;
+}
+
 .studio-player--fullscreen .studio-player__practice-heading {
   flex: 0 0 auto;
   min-height: 0;
@@ -1122,10 +1334,27 @@
 }
 
 .studio-player--fullscreen .studio-player__aligned-pitch {
+  position: relative;
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
   grid-template-rows: minmax(0, 1fr) auto;
+}
+
+.studio-player--fullscreen .studio-player__paused-overlay {
+  position: absolute;
+  z-index: 8;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 0.4rem;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ui-bg) 35%, transparent);
+  color: var(--ui-primary);
+  font-size: clamp(1.1rem, 2vw, 1.7rem);
+  pointer-events: none;
+  backdrop-filter: blur(2px);
 }
 
 .studio-player--fullscreen .studio-player__aligned-pitch.is-keyboard-only {
@@ -1202,6 +1431,10 @@
     flex-direction: column;
   }
 
+  .studio-player__scope-options {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .studio-player__piano-key {
     font-size: 0.68rem;
   }
@@ -1214,7 +1447,7 @@
   }
 
   .studio-player--fullscreen .studio-player__session-actions {
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
   }
 
   .studio-player--fullscreen .studio-player__live-report {
@@ -1517,7 +1750,9 @@
 
 @media (prefers-reduced-motion: reduce) {
   .studio-player .sc-btn,
-  .studio-player__chip input {
+  .studio-player__chip input,
+  .studio-player__scope-card,
+  .studio-player__range-target {
     transition: none;
   }
 
