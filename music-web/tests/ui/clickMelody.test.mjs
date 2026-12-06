@@ -81,7 +81,7 @@ test('pages with their own audio or focused work stay quiet', () => {
     '/scores',
     '/scores/abc',
     '/explore',
-    '/playlists/p1',
+    '/albums/p1',
     '/teams/t1/shows/s1',
     '/admin/scores',
   ])

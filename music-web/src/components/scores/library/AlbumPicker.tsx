@@ -3,11 +3,11 @@ import type { FormEvent } from 'react';
 import { Link } from '../../../routes/transition-nav';
 import { toast } from 'react-toastify';
 import Modal from '../common/Modal';
-import { playlistApi } from '../../../services';
-import type { Playlist, ScoreSummary } from '../../../types';
+import { albumApi } from '../../../services';
+import type { Album, ScoreSummary } from '../../../types';
 import { t } from '../../../i18n/core';
 import { getErrorMessage } from '../../../utils/score';
-import './playlist-picker.css';
+import './album-picker.css';
 import Skeleton from '../../ui/Skeleton';
 
 interface Props {
@@ -15,31 +15,31 @@ interface Props {
   onClose: () => void;
 }
 
-/** Lưu một bản nhạc vào playlist của tôi: chọn playlist có sẵn hoặc tạo nhanh playlist mới. */
-export default function PlaylistPicker({ score, onClose }: Props) {
-  const [playlists, setPlaylists] = useState<Playlist[] | null>(null);
+/** Lưu một bản nhạc vào album của tôi: chọn album có sẵn hoặc tạo nhanh album mới. */
+export default function AlbumPicker({ score, onClose }: Props) {
+  const [albums, setAlbums] = useState<Album[] | null>(null);
   const [added, setAdded] = useState<string[]>([]);
   const [busy, setBusy] = useState('');
   const [newName, setNewName] = useState('');
 
   useEffect(() => {
-    playlistApi
+    albumApi
       .list()
-      .then((res) => setPlaylists(res.data.result))
+      .then((res) => setAlbums(res.data.result))
       .catch(() => {
-        toast.error(t('scores.playlistPicker.loadFailed'));
-        setPlaylists([]);
+        toast.error(t('scores.albumPicker.loadFailed'));
+        setAlbums([]);
       });
   }, []);
 
-  const add = async (playlist: Playlist) => {
-    setBusy(playlist.id);
+  const add = async (album: Album) => {
+    setBusy(album.id);
     try {
-      await playlistApi.addScore(playlist.id, score.id);
-      setAdded((prev) => [...prev, playlist.id]);
-      toast.success(t('scores.playlistPicker.added', { name: playlist.name }));
+      await albumApi.addScore(album.id, score.id);
+      setAdded((prev) => [...prev, album.id]);
+      toast.success(t('scores.albumPicker.added', { name: album.name }));
     } catch (err) {
-      toast.error(getErrorMessage(err, t('scores.playlistPicker.addFailed')));
+      toast.error(getErrorMessage(err, t('scores.albumPicker.addFailed')));
     } finally {
       setBusy('');
     }
@@ -51,31 +51,31 @@ export default function PlaylistPicker({ score, onClose }: Props) {
     if (!name) return;
     setBusy('new');
     try {
-      const res = await playlistApi.create({ name, description: '' });
+      const res = await albumApi.create({ name, description: '' });
       const created = res.data.result;
-      setPlaylists((prev) => [created, ...(prev ?? [])]);
+      setAlbums((prev) => [created, ...(prev ?? [])]);
       setNewName('');
       await add(created);
     } catch (err) {
-      toast.error(getErrorMessage(err, t('scores.playlistPicker.createFailed')));
+      toast.error(getErrorMessage(err, t('scores.albumPicker.createFailed')));
       setBusy('');
     }
   };
 
   return (
-    <Modal title={t('scores.playlistPicker.title')} onClose={onClose}>
+    <Modal title={t('scores.albumPicker.title')} onClose={onClose}>
       <p className="pl-picker__score">{score.title}</p>
-      {playlists === null && <Skeleton lines={3} />}
-      {playlists && playlists.length === 0 && <p className="pl-picker__note">{t('scores.playlistPicker.empty')}</p>}
-      {playlists && playlists.length > 0 && (
+      {albums === null && <Skeleton lines={3} />}
+      {albums && albums.length === 0 && <p className="pl-picker__note">{t('scores.albumPicker.empty')}</p>}
+      {albums && albums.length > 0 && (
         <ul className="pl-picker__list">
-          {playlists.map((p) => {
+          {albums.map((p) => {
             const done = added.includes(p.id);
             return (
               <li key={p.id}>
                 <span>
                   <strong>{p.name}</strong>
-                  <small>{t('scores.playlistPicker.itemCount', { count: p.scoreCount })}</small>
+                  <small>{t('scores.albumPicker.itemCount', { count: p.scoreCount })}</small>
                 </span>
                 <button
                   type="button"
@@ -84,10 +84,10 @@ export default function PlaylistPicker({ score, onClose }: Props) {
                   onClick={() => add(p)}
                 >
                   {done
-                    ? t('scores.playlistPicker.addedShort')
+                    ? t('scores.albumPicker.addedShort')
                     : busy === p.id
-                      ? t('scores.playlistPicker.adding')
-                      : t('scores.playlistPicker.add')}
+                      ? t('scores.albumPicker.adding')
+                      : t('scores.albumPicker.add')}
                 </button>
               </li>
             );
@@ -97,18 +97,18 @@ export default function PlaylistPicker({ score, onClose }: Props) {
       <form className="pl-picker__new" onSubmit={createAndAdd}>
         <input
           className="sc-input"
-          placeholder={t('scores.playlistPicker.newName')}
+          placeholder={t('scores.albumPicker.newName')}
           maxLength={255}
           value={newName}
           onChange={(e) => setNewName(e.target.value)}
         />
         <button type="submit" className="sc-btn" disabled={!newName.trim() || busy !== ''}>
-          {t('scores.playlistPicker.createAndAdd')}
+          {t('scores.albumPicker.createAndAdd')}
         </button>
       </form>
       <div className="sc-modal__actions">
-        <Link to="/playlists" className="sc-btn" onClick={onClose}>
-          {t('scores.playlistPicker.openPlaylists')}
+        <Link to="/albums" className="sc-btn" onClick={onClose}>
+          {t('scores.albumPicker.openAlbums')}
         </Link>
         <button type="button" className="sc-btn sc-btn--primary" onClick={onClose}>
           Xong

@@ -5,13 +5,13 @@ import com.ptit.music_be.dto.enums.score.DifficultyLevel;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 
-/** Một bài trong playlist. */
+/** Một bài trong album. */
 @Data
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
-public class PlaylistItemResponse {
+public class AlbumItemResponse {
     String scoreId;
     String title;
     String composer;

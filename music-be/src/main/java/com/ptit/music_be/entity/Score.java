@@ -184,7 +184,7 @@ public class Score {
 
     @OneToMany(mappedBy = "score", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
-    List<PlaylistItem> playlistItems = new ArrayList<>();
+    List<AlbumItem> albumItems = new ArrayList<>();
 
     @OneToMany(mappedBy = "score", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default

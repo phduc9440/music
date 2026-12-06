@@ -7,7 +7,7 @@ import { isGuest } from '../utils/session';
 
 /**
  * Trang công khai: khách chưa đăng nhập xem được mà không bị bắt đăng nhập (chỉ đọc; việc cần tài khoản như bình chọn,
- * trả lời, lưu playlist, mua gói hiện nút đăng nhập). /forum/new và /forum/threads/:id/edit vẫn cần đăng nhập.
+ * trả lời, lưu album, mua gói hiện nút đăng nhập). /forum/new và /forum/threads/:id/edit vẫn cần đăng nhập.
  */
 const GUEST_PATHS = [/^\/explore$/, /^\/composers(\/[^/]+)?$/, /^\/pricing$/, /^\/forum$/, /^\/forum\/threads\/[^/]+$/];
 

@@ -1,30 +1,30 @@
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'react-toastify';
 import Modal from '../../../components/scores/common/Modal';
-import PlaylistFormModal from '../../../components/scores/playlist/PlaylistFormModal';
-import { playlistApi } from '../../../services';
+import AlbumFormModal from '../../../components/scores/album/AlbumFormModal';
+import { albumApi } from '../../../services';
 import { getErrorMessage } from '../../../utils/score';
-import type { Playlist } from '../../../types';
+import type { Album } from '../../../types';
 import Icon from '../../../components/ui/Icon';
 import { Link } from '../../../routes/transition-nav';
 import '../../../components/scores/scores.css';
-import './playlists.css';
-import { coverHue } from './playlistUtils';
+import './albums.css';
+import { coverHue } from './albumUtils';
 import { t } from '../../../i18n/core';
 import Rich from '../../../i18n/Rich';
 
-/** Trang /playlists: tạo, sửa, xóa playlist luyện tập (bấm Mở để quản lý bài trong playlist, mục 3.10). */
-export default function Playlists() {
-  const [items, setItems] = useState<Playlist[] | null>(null);
-  const [editing, setEditing] = useState<Playlist | 'new' | null>(null);
-  const [deleting, setDeleting] = useState<Playlist | null>(null);
+/** Trang /albums: tạo, sửa, xóa album luyện tập (bấm Mở để quản lý bài trong album, mục 3.10). */
+export default function Albums() {
+  const [items, setItems] = useState<Album[] | null>(null);
+  const [editing, setEditing] = useState<Album | 'new' | null>(null);
+  const [deleting, setDeleting] = useState<Album | null>(null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(() => {
-    playlistApi
+    albumApi
       .list()
       .then((res) => setItems(res.data.result))
-      .catch(() => toast.error(t('playlists.loadFailed')));
+      .catch(() => toast.error(t('albums.loadFailed')));
   }, []);
 
   useEffect(load, [load]);
@@ -33,12 +33,12 @@ export default function Playlists() {
     if (!deleting) return;
     setBusy(true);
     try {
-      await playlistApi.remove(deleting.id);
-      toast.success(t('playlists.deleted'));
+      await albumApi.remove(deleting.id);
+      toast.success(t('albums.deleted'));
       setDeleting(null);
       load();
     } catch (err) {
-      toast.error(getErrorMessage(err, t('playlists.deleteFailed')));
+      toast.error(getErrorMessage(err, t('albums.deleteFailed')));
     } finally {
       setBusy(false);
     }
@@ -49,11 +49,11 @@ export default function Playlists() {
       <main className="sc-container">
         <header className="sc-lib-head">
           <div>
-            <h1>{t('playlists.title')}</h1>
-            <p>{items ? t('playlists.count', { count: items.length }) : t('playlists.subtitle')}</p>
+            <h1>{t('albums.title')}</h1>
+            <p>{items ? t('albums.count', { count: items.length }) : t('albums.subtitle')}</p>
           </div>
           <button className="sc-btn sc-btn--primary" onClick={() => setEditing('new')}>
-            {t('playlists.create')}
+            {t('albums.create')}
           </button>
         </header>
 
@@ -62,10 +62,10 @@ export default function Playlists() {
             <span className="pl-cover pl-cover--lg" style={{ ['--pl-hue' as string]: 30 }} aria-hidden="true">
               <Icon name="music" size={36} />
             </span>
-            <h3>{t('playlists.emptyTitle')}</h3>
-            <p>{t('playlists.emptyHint')}</p>
+            <h3>{t('albums.emptyTitle')}</h3>
+            <p>{t('albums.emptyHint')}</p>
             <button className="sc-btn sc-btn--primary" onClick={() => setEditing('new')}>
-              {t('playlists.create')}
+              {t('albums.create')}
             </button>
           </div>
         )}
@@ -80,23 +80,23 @@ export default function Playlists() {
                   </span>
                   <div className="pl-card__body">
                     <h3 className="pl-card__title">
-                      <Link to={`/playlists/${p.id}`} className="pl-card__link" title={t('playlists.openPlaylist')}>
+                      <Link to={`/albums/${p.id}`} className="pl-card__link" title={t('albums.openAlbum')}>
                         {p.name}
                       </Link>
                     </h3>
                     <p className={`pl-card__desc${p.description ? '' : ' pl-card__desc--empty'}`}>
-                      {p.description || t('playlists.noDescription')}
+                      {p.description || t('albums.noDescription')}
                     </p>
                   </div>
                 </div>
                 <div className="pl-card__foot">
-                  <span className="pl-count">{t('scores.playlistPicker.itemCount', { count: p.scoreCount })}</span>
+                  <span className="pl-count">{t('scores.albumPicker.itemCount', { count: p.scoreCount })}</span>
                   <div className="pl-actions">
                     <button
                       type="button"
                       className="pl-icon-btn"
-                      title={t('playlists.edit')}
-                      aria-label={`${t('playlists.edit')}: ${p.name}`}
+                      title={t('albums.edit')}
+                      aria-label={`${t('albums.edit')}: ${p.name}`}
                       onClick={() => setEditing(p)}
                     >
                       <Icon name="edit" />
@@ -116,15 +116,15 @@ export default function Playlists() {
             ))}
             <button type="button" className="pl-new" onClick={() => setEditing('new')}>
               <Icon name="plus" size={22} />
-              {t('playlists.new')}
+              {t('albums.new')}
             </button>
           </div>
         )}
       </main>
 
       {editing && (
-        <PlaylistFormModal
-          playlist={editing === 'new' ? undefined : editing}
+        <AlbumFormModal
+          album={editing === 'new' ? undefined : editing}
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null);
@@ -134,9 +134,9 @@ export default function Playlists() {
       )}
 
       {deleting && (
-        <Modal title={t('playlists.deleteTitle')} onClose={() => setDeleting(null)}>
+        <Modal title={t('albums.deleteTitle')} onClose={() => setDeleting(null)}>
           <p className="sc-delete__text">
-            <Rich text={t('playlists.deleteText', { name: deleting.name })} />
+            <Rich text={t('albums.deleteText', { name: deleting.name })} />
           </p>
           <div className="sc-modal__actions">
             <button className="sc-btn" onClick={() => setDeleting(null)} disabled={busy}>

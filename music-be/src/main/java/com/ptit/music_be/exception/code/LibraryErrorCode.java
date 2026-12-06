@@ -18,13 +18,13 @@ public enum LibraryErrorCode implements ErrorCode {
     TAG_NAME_INVALID(2303, "Tên thể loại là bắt buộc và tối đa 50 ký tự", HttpStatus.BAD_REQUEST),
     TAG_DUPLICATED(2304, "Thể loại này đã tồn tại", HttpStatus.CONFLICT),
     TOO_MANY_TAGS(2302, "Mỗi bản nhạc tối đa 10 thể loại", HttpStatus.BAD_REQUEST),
-    // Playlists (26xx)
-    PLAYLIST_NOT_EXISTED(2601, "Playlist không tồn tại", HttpStatus.NOT_FOUND),
-    PLAYLIST_NAME_INVALID(2602, "Tên playlist là bắt buộc và tối đa 255 ký tự", HttpStatus.BAD_REQUEST),
-    PLAYLIST_DESCRIPTION_INVALID(2603, "Mô tả playlist tối đa 2000 ký tự", HttpStatus.BAD_REQUEST),
-    PLAYLIST_SCORE_DUPLICATED(2604, "Bản nhạc đã có trong playlist", HttpStatus.CONFLICT),
-    PLAYLIST_SCORE_NOT_IN_PLAYLIST(2605, "Bản nhạc không có trong playlist", HttpStatus.NOT_FOUND),
-    PLAYLIST_ORDER_INVALID(2606, "Danh sách thứ tự không khớp với các bài trong playlist", HttpStatus.BAD_REQUEST),
+    // Albums (26xx)
+    ALBUM_NOT_EXISTED(2601, "Album không tồn tại", HttpStatus.NOT_FOUND),
+    ALBUM_NAME_INVALID(2602, "Tên album là bắt buộc và tối đa 255 ký tự", HttpStatus.BAD_REQUEST),
+    ALBUM_DESCRIPTION_INVALID(2603, "Mô tả album tối đa 2000 ký tự", HttpStatus.BAD_REQUEST),
+    ALBUM_SCORE_DUPLICATED(2604, "Bản nhạc đã có trong album", HttpStatus.CONFLICT),
+    ALBUM_SCORE_NOT_IN_ALBUM(2605, "Bản nhạc không có trong album", HttpStatus.NOT_FOUND),
+    ALBUM_ORDER_INVALID(2606, "Danh sách thứ tự không khớp với các bài trong album", HttpStatus.BAD_REQUEST),
     NOTIFICATION_NOT_EXISTED(2501, "Thông báo không tồn tại", HttpStatus.NOT_FOUND),
     NOTIFICATION_CATEGORY_LOCKED(2502, "Nhóm thông báo này luôn bật, không chỉnh được", HttpStatus.BAD_REQUEST),
     // Practice sessions 30xx

@@ -6,22 +6,22 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 
 @Entity
-@Table(name = "playlist_items")
+@Table(name = "album_items")
 @Getter
 @Setter
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
-public class PlaylistItem {
+public class AlbumItem {
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     String id;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "playlist_id", nullable = false)
-    Playlist playlist;
+    @JoinColumn(name = "album_id", nullable = false)
+    Album album;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "score_id", nullable = false)

@@ -476,16 +476,16 @@ export interface AppNotification {
   createdAt: string;
 }
 
-// Playlist luyện tập, BE: PlaylistResponse
-export interface Playlist {
+// Album luyện tập, BE: AlbumResponse
+export interface Album {
   id: string;
   name: string;
   description?: string | null;
   scoreCount: number;
 }
 
-// Một bài trong playlist, BE: PlaylistItemResponse (position bắt đầu từ 1)
-export interface PlaylistItem {
+// Một bài trong album, BE: AlbumItemResponse (position bắt đầu từ 1)
+export interface AlbumItem {
   scoreId: string;
   title: string;
   composer?: string | null;

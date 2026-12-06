@@ -6,10 +6,10 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
 import com.ptit.music_be.entity.Member;
-import com.ptit.music_be.entity.Playlist;
+import com.ptit.music_be.entity.Album;
 
 @Repository
-public interface PlaylistRepository extends JpaRepository<Playlist, String> {
+public interface AlbumRepository extends JpaRepository<Album, String> {
 
-    List<Playlist> findByMember(Member member);
+    List<Album> findByMember(Member member);
 }

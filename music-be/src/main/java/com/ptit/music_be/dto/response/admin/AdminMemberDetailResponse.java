@@ -20,7 +20,7 @@ public class AdminMemberDetailResponse {
     long scoreCount;
     long publicScores;
     long pendingScores;
-    long playlistCount;
+    long albumCount;
     long reviewCount;
     long practiceSessions;
     double practiceMinutes;

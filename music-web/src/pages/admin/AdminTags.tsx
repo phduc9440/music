@@ -91,7 +91,7 @@ export default function AdminTags() {
               onChange={(e) => setNewName(e.target.value)}
             />
             <Button type="submit" variant="primary" icon="plus" disabled={busy || !newName.trim()}>
-              {t('scores.playlistPicker.add')}
+              {t('scores.albumPicker.add')}
             </Button>
           </form>
         }

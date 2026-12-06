@@ -36,7 +36,7 @@ const QUICK_LINKS: { to: string; labelKey: string; icon: IconName }[] = [
   { to: '/explore', labelKey: 'common.nav.items.publicScores', icon: 'globe' },
   { to: '/scores/official', labelKey: 'common.nav.items.officialLibrary', icon: 'library' },
   { to: '/practice-stats', labelKey: 'common.footer.practiceStats', icon: 'chart' },
-  { to: '/playlists', labelKey: 'common.nav.items.playlists', icon: 'list' },
+  { to: '/albums', labelKey: 'common.nav.items.albums', icon: 'list' },
 ];
 
 const SHOWCASE: { key: string; to: string; icon: IconName }[] = [

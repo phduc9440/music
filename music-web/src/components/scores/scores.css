@@ -857,7 +857,7 @@ select.sc-input {
   margin-top: 0.25rem;
 }
 
-/* Nút thêm ở cuối thẻ bản nhạc (ví dụ "Lưu vào playlist" ở trang Khám phá) */
+/* Nút thêm ở cuối thẻ bản nhạc (ví dụ "Lưu vào album" ở trang Khám phá) */
 .sc-card__actions {
   display: flex;
   flex-wrap: wrap;
