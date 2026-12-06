@@ -63,7 +63,17 @@
     "write": "Write",
     "preview": "Preview",
     "emptyPreview": "Nothing to preview yet.",
-    "hint": "Markdown: **bold**, *italic*, `code`, - list, > quote, [text](https://...)"
+    "hint": "Ctrl+B bold · Ctrl+I italic · Ctrl+K link",
+    "toolbar": "Formatting",
+    "markdown": "Markdown supported",
+    "format": {
+      "bold": "Bold",
+      "italic": "Italic",
+      "code": "Code",
+      "list": "List",
+      "quote": "Quote",
+      "link": "Link"
+    }
   },
   "compose": {
     "newTitle": "Start a new thread",
@@ -82,7 +92,22 @@
     "removeScore": "Remove",
     "publish": "Post thread",
     "save": "Save changes",
-    "failed": "Could not post the thread"
+    "failed": "Could not post the thread",
+    "subtitle": "Ask a question, share practice tips or show off a score you just digitized.",
+    "editSubtitle": "Edit the title, body or attached score of your topic.",
+    "threadCount_one": "{count} topic",
+    "threadCount_other": "{count} topics",
+    "titleHelp": "One short sentence saying what you need, e.g. “How to practice the left hand in Für Elise?”",
+    "postingIn": "Your topic will be posted in {category}.",
+    "steps": "Fill in the {count} sections, then save.",
+    "tipsTitle": "Tips for a good topic",
+    "tip1": "Make the title specific; avoid just “Help”.",
+    "tip2": "Mention the score, measures or passage you're stuck on.",
+    "tip3": "Attach a public score so people can open it right away.",
+    "tip4": "Use Preview to check before posting.",
+    "mdTitle": "Quick formatting",
+    "mdItem": "item",
+    "mdText": "text"
   },
   "replyTo": "Reply",
   "replyingTo": "Replying to {name}",

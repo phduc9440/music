@@ -2,8 +2,8 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useNavigate } from '../../routes/useTransitionNavigate';
 import { Icon } from '../ui';
 import type { IconName } from '../ui';
-import { albumApi, composerApi, forumApi, memberApi, scoreApi, teamApi } from '../../services';
-import type { Album, Composer, ForumThread, PublicMember, ScoreSummary, Team } from '../../types';
+import { albumApi, composerApi, forumApi, memberApi, scoreApi, tagApi, teamApi } from '../../services';
+import type { Album, Composer, ForumThread, PublicMember, ScoreSummary, Tag, Team } from '../../types';
 import { t } from '../../i18n/core';
 import { getScorePath } from '../../utils/score';
 import {
@@ -56,6 +56,7 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
   const [scope, setScope] = useState<SearchScope>('all');
   const [results, setResults] = useState<{ key: string; data: Results } | null>(null);
   const [teams, setTeams] = useState<Team[] | null>(null);
+  const [genres, setGenres] = useState<Tag[] | null>(null);
   const [recent, setRecent] = useState<RecentSearch[]>(() => getRecentSearches());
   const [active, setActive] = useState(0);
 
@@ -79,6 +80,19 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
       cancelled = true;
     };
   }, [scope, teams]);
+
+  // Thể loại ít (vài chục): tải một lần rồi lọc theo tên ngay trên máy, không phân biệt dấu
+  useEffect(() => {
+    if (genres || (scope !== 'all' && scope !== 'genres')) return;
+    let cancelled = false;
+    tagApi
+      .list()
+      .then((res) => !cancelled && setGenres(res.data.result))
+      .catch(() => !cancelled && setGenres([]));
+    return () => {
+      cancelled = true;
+    };
+  }, [scope, genres]);
 
   // Tìm sau khi ngừng gõ một lúc; chỉ gọi các nguồn thuộc chủ đề đang chọn
   useEffect(() => {
@@ -172,6 +186,22 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
         })),
       );
     }
+    if (want('genres')) {
+      const needle = fold(trimmed);
+      list.push(
+        ...(genres ?? [])
+          .filter((g) => fold(g.name).includes(needle))
+          .slice(0, per)
+          .map<Entry>((g) => ({
+            id: `genre-${g.id}`,
+            group: t('search.scopes.genres'),
+            label: g.name,
+            hint: t('search.genres.hint'),
+            icon: 'tag',
+            run: () => go(`/explore?tag=${encodeURIComponent(g.id)}`),
+          })),
+      );
+    }
     if (want('composers')) {
       list.push(
         ...d.composers.map<Entry>((c) => ({
@@ -239,7 +269,7 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
     }
     return list;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- go/openResults chỉ dùng onClose/navigate cố định khi hộp đang mở
-  }, [data, recent, scope, searching, teams, trimmed]);
+  }, [data, genres, recent, scope, searching, teams, trimmed]);
 
   const selected = Math.min(active, Math.max(entries.length - 1, 0));
   const noResults = searching && !loading && entries.length <= 1;

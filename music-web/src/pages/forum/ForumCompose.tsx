@@ -5,7 +5,7 @@ import { toast } from 'react-toastify';
 import { useNavigate } from '../../routes/useTransitionNavigate';
 import MarkdownEditor from '../../components/forum/MarkdownEditor';
 import ScorePicker from '../../components/forum/ScorePicker';
-import { BackLink } from '../../components/ui';
+import { BackLink, Icon } from '../../components/ui';
 import { forumApi } from '../../services';
 import type { ForumCategory } from '../../types';
 import { FORUM_TITLE_MAX, FORUM_TITLE_MIN } from '../../types';
@@ -80,82 +80,177 @@ export default function ForumCompose() {
     }
   };
 
+  const category = categories.find((c) => c.id === categoryId);
+  const backTo = editing && id ? `/forum/threads/${id}` : '/forum';
+  const steps = editing ? 3 : 4;
+  const step = (n: number) => (editing ? n - 1 : n);
+
   return (
     <div className="sc-page">
-      <main className="sc-container sc-container--form">
-        <BackLink label={t('forum.title')} to={editing && id ? `/forum/threads/${id}` : '/forum'} />
-        <h1 className="fm-compose__title">{t(editing ? 'forum.compose.editTitle' : 'forum.compose.newTitle')}</h1>
+      <div className="sc-backbar">
+        <BackLink label={t('forum.title')} to={backTo} />
+      </div>
+      <main className="sc-container fm-compose-page">
+        <header className="sc-lib-head sc-lib-hero fm-compose-hero">
+          <div>
+            <h1>{t(editing ? 'forum.compose.editTitle' : 'forum.compose.newTitle')}</h1>
+            <p>{t(editing ? 'forum.compose.editSubtitle' : 'forum.compose.subtitle')}</p>
+          </div>
+        </header>
 
         {!loaded ? (
           <div className="fm-row fm-row--skeleton" aria-hidden="true" />
         ) : (
-          <form className="fm-compose" onSubmit={submit}>
-            {!editing && (
-              <div>
-                <label className="sc-label" htmlFor="fm-category">
-                  {t('forum.compose.category')}
-                </label>
-                <select
-                  id="fm-category"
-                  className="sc-input"
-                  value={categoryId}
-                  onChange={(e) => setCategoryId(e.target.value)}
-                  required
-                >
-                  {categories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            <div>
-              <label className="sc-label" htmlFor="fm-title">
-                {t('forum.compose.titleLabel')}
-                <span className="sc-counter">
-                  {title.length}/{FORUM_TITLE_MAX}
-                </span>
-              </label>
-              <input
-                id="fm-title"
-                className="sc-input"
-                value={title}
-                maxLength={FORUM_TITLE_MAX}
-                placeholder={t('forum.compose.titlePlaceholder')}
-                onChange={(e) => setTitle(e.target.value)}
-              />
-              {title.length > 0 && !titleOk && (
-                <div className="sc-error">{t('forum.compose.titleShort', { min: FORUM_TITLE_MIN })}</div>
+          <div className="fm-compose-layout">
+            <form className="fm-compose fm-compose-card" onSubmit={submit}>
+              {!editing && (
+                <div className="fm-step">
+                  <div className="fm-step__head" id="fm-cat-label">
+                    <span className="fm-step__no" aria-hidden="true">
+                      1
+                    </span>
+                    {t('forum.compose.category')}
+                  </div>
+                  <div className="fm-cats" role="radiogroup" aria-labelledby="fm-cat-label">
+                    {categories.map((c) => (
+                      <label key={c.id} className={`fm-cat${categoryId === c.id ? ' is-checked' : ''}`}>
+                        <input
+                          type="radio"
+                          name="fm-category"
+                          value={c.id}
+                          checked={categoryId === c.id}
+                          onChange={() => setCategoryId(c.id)}
+                        />
+                        <span className="fm-cat__name">{c.name}</span>
+                        {c.description && <span className="fm-cat__desc">{c.description}</span>}
+                        <span className="fm-cat__count">
+                          {t('forum.compose.threadCount', { count: c.threadCount })}
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
               )}
-            </div>
 
-            <MarkdownEditor
-              label={t('forum.compose.bodyLabel')}
-              value={body}
-              rows={10}
-              placeholder={t('forum.compose.bodyPlaceholder')}
-              onChange={setBody}
-            />
+              <div className="fm-step">
+                <label className="fm-step__head" htmlFor="fm-title">
+                  <span className="fm-step__no" aria-hidden="true">
+                    {step(2)}
+                  </span>
+                  {t('forum.compose.titleLabel')}
+                  <span className="sc-counter fm-step__aside">
+                    {title.length}/{FORUM_TITLE_MAX}
+                  </span>
+                </label>
+                <input
+                  id="fm-title"
+                  className="sc-input fm-title-input"
+                  value={title}
+                  maxLength={FORUM_TITLE_MAX}
+                  placeholder={t('forum.compose.titlePlaceholder')}
+                  aria-invalid={title.length > 0 && !titleOk}
+                  aria-describedby="fm-title-help"
+                  onChange={(e) => setTitle(e.target.value)}
+                />
+                {title.length > 0 && !titleOk ? (
+                  <div id="fm-title-help" className="sc-error">
+                    {t('forum.compose.titleShort', { min: FORUM_TITLE_MIN })}
+                  </div>
+                ) : (
+                  <p id="fm-title-help" className="fm-step__help">
+                    {t('forum.compose.titleHelp')}
+                  </p>
+                )}
+              </div>
 
-            <ScorePicker value={score} onChange={setScore} />
+              <div className="fm-step">
+                <div className="fm-step__head fm-step__head--plain">
+                  <span className="fm-step__no" aria-hidden="true">
+                    {step(3)}
+                  </span>
+                  <MarkdownEditor
+                    label={t('forum.compose.bodyLabel')}
+                    value={body}
+                    rows={12}
+                    placeholder={t('forum.compose.bodyPlaceholder')}
+                    onChange={setBody}
+                  />
+                </div>
+              </div>
 
-            {error && <div className="sc-error">{error}</div>}
-            <div className="fm-actions fm-actions--end">
-              <button
-                type="button"
-                className="sc-btn"
-                disabled={busy}
-                onClick={() => navigate(editing && id ? `/forum/threads/${id}` : '/forum')}
-              >
-                {t('common.cancel')}
-              </button>
-              <button type="submit" className="sc-btn sc-btn--primary" disabled={!valid || busy}>
-                {busy ? t('forum.sending') : t(editing ? 'forum.compose.save' : 'forum.compose.publish')}
-              </button>
-            </div>
-          </form>
+              <div className="fm-step">
+                <div className="fm-step__head fm-step__head--plain">
+                  <span className="fm-step__no" aria-hidden="true">
+                    {step(4)}
+                  </span>
+                  <ScorePicker value={score} onChange={setScore} />
+                </div>
+              </div>
+
+              {error && <div className="sc-error">{error}</div>}
+              <div className="fm-compose-card__foot">
+                <p className="fm-step__help">
+                  {category && !editing
+                    ? t('forum.compose.postingIn', { category: category.name })
+                    : t('forum.compose.steps', { count: steps })}
+                </p>
+                <div className="fm-actions">
+                  <button type="button" className="sc-btn" disabled={busy} onClick={() => navigate(backTo)}>
+                    {t('common.cancel')}
+                  </button>
+                  <button type="submit" className="sc-btn sc-btn--primary" disabled={!valid || busy}>
+                    <Icon name="send" size={16} />
+                    {busy ? t('forum.sending') : t(editing ? 'forum.compose.save' : 'forum.compose.publish')}
+                  </button>
+                </div>
+              </div>
+            </form>
+
+            <aside className="fm-compose-side">
+              <section className="fm-side-card">
+                <h2>
+                  <Icon name="helpCircle" size={18} />
+                  {t('forum.compose.tipsTitle')}
+                </h2>
+                <ul className="fm-tips">
+                  {(['tip1', 'tip2', 'tip3', 'tip4'] as const).map((k) => (
+                    <li key={k}>
+                      <Icon name="check" size={16} />
+                      {t(`forum.compose.${k}`)}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+              <section className="fm-side-card">
+                <h2>
+                  <Icon name="type" size={18} />
+                  {t('forum.compose.mdTitle')}
+                </h2>
+                <dl className="fm-mdref">
+                  <dt>**{t('forum.editor.format.bold')}**</dt>
+                  <dd>
+                    <strong>{t('forum.editor.format.bold')}</strong>
+                  </dd>
+                  <dt>*{t('forum.editor.format.italic')}*</dt>
+                  <dd>
+                    <em>{t('forum.editor.format.italic')}</em>
+                  </dd>
+                  <dt>`code`</dt>
+                  <dd>
+                    <code>code</code>
+                  </dd>
+                  <dt>- {t('forum.compose.mdItem')}</dt>
+                  <dd>• {t('forum.compose.mdItem')}</dd>
+                  <dt>&gt; {t('forum.editor.format.quote')}</dt>
+                  <dd className="fm-mdref__quote">{t('forum.editor.format.quote')}</dd>
+                  <dt>[{t('forum.compose.mdText')}](https://…)</dt>
+                  <dd>
+                    <span className="fm-mdref__link">{t('forum.compose.mdText')}</span>
+                  </dd>
+                </dl>
+              </section>
+            </aside>
+          </div>
         )}
       </main>
     </div>

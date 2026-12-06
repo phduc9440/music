@@ -2,6 +2,7 @@
   "scopes": {
     "all": "Tất cả",
     "scores": "Bản nhạc",
+    "genres": "Thể loại",
     "composers": "Nhạc sĩ",
     "people": "Mọi người",
     "teams": "Nhóm",
@@ -19,7 +20,7 @@
     "recent": "Tìm gần đây",
     "removeRecent": "Xóa “{query}” khỏi tìm gần đây",
     "startTitle": "Bạn muốn tìm gì?",
-    "startHint": "Chọn chủ đề bên trên rồi gõ tên bản nhạc, nhạc sĩ, người dùng, nhóm, album hoặc chủ đề diễn đàn. Nhấn Enter để xem tất cả kết quả.",
+    "startHint": "Chọn chủ đề bên trên rồi gõ tên bản nhạc, thể loại, nhạc sĩ, người dùng, nhóm, album hoặc chủ đề diễn đàn. Nhấn Enter để xem tất cả kết quả.",
     "noResultsHint": "Thử từ khóa khác hoặc chọn chủ đề Tất cả."
   },
   "results": {
@@ -31,7 +32,7 @@
     "myScores": "Bản nhạc của tôi",
     "publicScores": "Bản nhạc công khai ({count})",
     "startTitle": "Nhập từ khóa để tìm",
-    "startHint": "Tìm bản nhạc, nhạc sĩ, người dùng, nhóm, album và chủ đề diễn đàn ở cùng một chỗ.",
+    "startHint": "Tìm bản nhạc, thể loại, nhạc sĩ, người dùng, nhóm, album và chủ đề diễn đàn ở cùng một chỗ.",
     "emptyTitle": "Không tìm thấy kết quả",
     "emptyHint": "Thử từ khóa ngắn hơn hoặc kiểm tra lại chính tả.",
     "emptyScores": "Không có bản nhạc nào khớp từ khóa này.",
@@ -39,7 +40,8 @@
     "emptyTeams": "Không có nhóm nào bạn tham gia khớp từ khóa này.",
     "emptyAlbums": "Không có album công khai nào khớp từ khóa này.",
     "emptyTopics": "Không có chủ đề diễn đàn nào khớp từ khóa này.",
-    "emptyComposers": "Không có nhạc sĩ nào khớp từ khóa này."
+    "emptyComposers": "Không có nhạc sĩ nào khớp từ khóa này.",
+    "emptyGenres": "Không có thể loại nào khớp từ khóa này."
   },
   "people": {
     "counts": "{scores} bản nhạc công khai · {albums} album",
@@ -65,5 +67,10 @@
   },
   "composers": {
     "scores": "{count} bản công khai"
+  },
+  "genres": {
+    "hint": "Thể loại · mở bản nhạc thuộc thể loại này",
+    "title": "Thể loại {name} · {count} bản",
+    "noScores": "Chưa có bản nhạc công khai nào thuộc thể loại này."
   }
 }

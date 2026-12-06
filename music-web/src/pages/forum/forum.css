@@ -799,3 +799,423 @@
   background: var(--ui-surface-muted);
   color: var(--ui-text-2);
 }
+
+/* ==== Đặt / sửa chủ đề (/forum/new): thẻ form chia bước + cột mẹo viết bên phải ==== */
+.fm-compose-hero {
+  margin-bottom: 1.25rem;
+}
+
+.fm-compose-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.fm-compose-card {
+  gap: 0;
+  padding: 0.5rem 1.75rem 0;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-surface);
+  box-shadow: var(--ui-shadow-sm);
+}
+
+/* Mỗi bước: số thứ tự ở cột trái, nội dung thụt vào cùng một lề */
+.fm-step {
+  position: relative;
+  margin: 0;
+  padding: 1.4rem 0 1.4rem 2.75rem;
+  border: 0;
+  border-bottom: 1px solid var(--ui-border);
+  min-width: 0;
+}
+
+.fm-step__head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  margin-bottom: 0.65rem;
+  padding: 0;
+  color: var(--ui-text);
+  font-family: var(--ui-font-display);
+  font-size: 1.02rem;
+  font-weight: 700;
+}
+
+.fm-step__head--plain {
+  display: block;
+  margin: 0;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+/* nhãn trong ô soạn / ô gắn bản nhạc trông như tiêu đề bước */
+.fm-step__head--plain .sc-label {
+  margin: 0;
+  color: var(--ui-text);
+  font-family: var(--ui-font-display);
+  font-size: 1.02rem;
+  font-weight: 700;
+}
+
+.fm-step__no {
+  position: absolute;
+  top: 1.3rem;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--ui-primary-soft);
+  color: var(--ui-primary);
+  font-family: var(--ui-font-body, inherit);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.fm-step__aside {
+  margin-left: auto;
+  font-family: var(--ui-font-body, inherit);
+  font-weight: 500;
+}
+
+.fm-step__help {
+  margin: 0.45rem 0 0;
+  color: var(--ui-text-2);
+  font-size: 0.86rem;
+}
+
+.fm-title-input {
+  min-height: 48px;
+  font-size: 1.05rem;
+}
+
+/* chuyên mục: thẻ chọn thay cho ô chọn thả xuống */
+.fm-cats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 0.6rem;
+}
+
+.fm-cat {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-height: 72px;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius);
+  background: var(--ui-surface);
+  cursor: pointer;
+  transition:
+    border-color var(--ui-motion-fast, 0.15s) var(--ui-ease, ease),
+    background var(--ui-motion-fast, 0.15s) var(--ui-ease, ease);
+}
+
+.fm-cat input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.fm-cat:hover {
+  border-color: var(--ui-primary-border, var(--ui-border-strong));
+}
+
+.fm-cat:focus-within {
+  outline: 2px solid var(--ui-primary);
+  outline-offset: 2px;
+}
+
+.fm-cat.is-checked {
+  border-color: var(--ui-primary);
+  background: var(--ui-primary-soft);
+}
+
+.fm-cat__name {
+  font-weight: 700;
+}
+
+.fm-cat.is-checked .fm-cat__name {
+  color: var(--ui-primary);
+}
+
+.fm-cat__desc {
+  color: var(--ui-text-2);
+  font-size: 0.82rem;
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.fm-cat__count {
+  margin-top: auto;
+  color: var(--ui-text-3, var(--ui-text-2));
+  font-size: 0.78rem;
+}
+
+/* ô soạn: khung chung cho thanh định dạng + vùng gõ */
+.fm-editor__box {
+  overflow: hidden;
+  border: 1px solid var(--ui-border-strong);
+  border-radius: var(--ui-radius);
+  background: var(--ui-surface);
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+
+.fm-editor__box:focus-within {
+  border-color: var(--ui-primary);
+  box-shadow: 0 0 0 3px var(--ui-primary-soft);
+}
+
+.fm-editor__box.is-preview {
+  border: 0;
+  box-shadow: none;
+}
+
+.fm-mdbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.15rem;
+  padding: 0.35rem 0.5rem;
+  border-bottom: 1px solid var(--ui-border);
+  background: var(--ui-surface-muted);
+}
+
+.fm-mdbar__btn {
+  display: grid;
+  place-items: center;
+  min-width: 34px;
+  height: 34px;
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ui-text-2);
+  font: inherit;
+  font-size: 0.92rem;
+  cursor: pointer;
+}
+
+.fm-mdbar__btn:hover:not(:disabled),
+.fm-mdbar__btn:focus-visible {
+  background: var(--ui-surface);
+  color: var(--ui-text);
+}
+
+.fm-mdbar__btn:focus-visible {
+  outline: 2px solid var(--ui-primary);
+  outline-offset: -2px;
+}
+
+.fm-mdbar__btn--bold {
+  font-weight: 800;
+}
+
+.fm-mdbar__btn--italic {
+  font-style: italic;
+  font-family: Georgia, 'Times New Roman', serif;
+}
+
+.fm-mdbar__btn--code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.8rem;
+}
+
+.fm-mdbar__hint {
+  margin-left: auto;
+  padding-right: 0.25rem;
+  color: var(--ui-text-3, var(--ui-text-2));
+  font-size: 0.78rem;
+}
+
+.fm-editor__area {
+  display: block;
+  width: 100%;
+  min-height: 180px;
+  padding: 0.85rem 1rem;
+  border: 0;
+  background: transparent;
+  color: var(--ui-text);
+  font: inherit;
+  font-size: var(--ui-text-md, 1rem);
+  line-height: 1.6;
+  resize: vertical;
+  outline: none;
+}
+
+.fm-compose-card__foot {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 0 -1.75rem;
+  padding: 1rem 1.75rem;
+  border-radius: 0 0 var(--ui-radius-lg) var(--ui-radius-lg);
+  background: color-mix(in oklab, var(--ui-surface) 92%, transparent);
+  backdrop-filter: blur(6px);
+}
+
+.fm-compose-card__foot .fm-step__help {
+  margin: 0;
+}
+
+/* cột mẹo viết */
+.fm-compose-side {
+  position: sticky;
+  top: calc(var(--ui-header-h, 64px) + 1rem);
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.fm-side-card {
+  padding: 1.1rem 1.2rem;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-surface);
+  box-shadow: var(--ui-shadow-sm);
+}
+
+.fm-side-card h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0 0 0.75rem;
+  font-size: 1rem;
+}
+
+.fm-side-card h2 svg {
+  color: var(--ui-primary);
+}
+
+.fm-tips {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ui-text-2);
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+
+.fm-tips li {
+  display: grid;
+  grid-template-columns: 16px 1fr;
+  gap: 0.5rem;
+}
+
+.fm-tips svg {
+  margin-top: 0.15rem;
+  color: var(--ui-success, #15803d);
+}
+
+.fm-mdref {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.45rem 0.9rem;
+  margin: 0;
+  font-size: 0.85rem;
+  align-items: center;
+}
+
+.fm-mdref dt {
+  padding: 0.15rem 0.45rem;
+  border-radius: 6px;
+  background: var(--ui-surface-muted);
+  color: var(--ui-text-2);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+.fm-mdref dd {
+  margin: 0;
+}
+
+.fm-mdref code {
+  padding: 0.05rem 0.3rem;
+  border-radius: 4px;
+  background: var(--ui-surface-muted);
+}
+
+.fm-mdref__quote {
+  padding-left: 0.5rem;
+  border-left: 3px solid var(--ui-border-strong);
+  color: var(--ui-text-2);
+}
+
+.fm-mdref__link {
+  color: var(--ui-primary);
+  text-decoration: underline;
+}
+
+@media (max-width: 1024px) {
+  .fm-compose-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .fm-compose-side {
+    position: static;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .fm-compose-card {
+    padding: 0.25rem 1rem 0;
+  }
+
+  .fm-step {
+    padding: 1.1rem 0 1.1rem 0;
+  }
+
+  /* màn hẹp: bỏ cột số bước để nội dung dùng hết bề ngang */
+  .fm-step__no {
+    display: none;
+  }
+
+  .fm-cats {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .fm-compose-card__foot {
+    margin: 0 -1rem;
+    padding: 0.85rem 1rem;
+  }
+
+  .fm-compose-card__foot .fm-actions {
+    width: 100%;
+  }
+
+  .fm-compose-card__foot .sc-btn {
+    flex: 1;
+    justify-content: center;
+  }
+
+  .fm-mdbar__hint {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fm-cat,
+  .fm-editor__box {
+    transition: none;
+  }
+}
