@@ -5,19 +5,20 @@ import Pagination from '../../components/scores/common/Pagination';
 import ScoreGrid from '../../components/scores/library/ScoreGrid';
 import PublicAlbumCard from '../../components/scores/album/PublicAlbumCard';
 import { Icon } from '../../components/ui';
-import { albumApi, forumApi, memberApi, scoreApi, teamApi } from '../../services';
-import type { Album, ForumThread, PageResult, PublicMember, ScoreSummary, Team } from '../../types';
+import { albumApi, composerApi, forumApi, memberApi, scoreApi, teamApi } from '../../services';
+import type { Album, Composer, ForumThread, PageResult, PublicMember, ScoreSummary, Team } from '../../types';
 import { Link } from '../../routes/transition-nav';
 import MemberAvatar from '../../components/people/MemberAvatar';
 import { t } from '../../i18n/core';
-import { SEARCH_SCOPES, fold, isSearchScope, saveRecentSearch } from './searchScopes';
+import { SEARCH_SCOPES, composerYears, fold, isSearchScope, saveRecentSearch } from './searchScopes';
 import type { SearchScope } from './searchScopes';
 import '../../components/scores/scores.css';
 import '../scores/albums/albums.css';
 import './search.css';
 
 const PAGE_SIZE = 12;
-const PREVIEW = { people: 4, scores: 6, albums: 4, teams: 4, topics: 4 };
+const PREVIEW = { people: 4, scores: 6, albums: 4, teams: 4, topics: 4, composers: 4 };
+const COMPOSER_LIMIT = 48;
 
 interface Data {
   mine: ScoreSummary[];
@@ -26,6 +27,7 @@ interface Data {
   albums: PageResult<Album> | null;
   teams: Team[];
   topics: PageResult<ForumThread> | null;
+  composers: Composer[];
 }
 
 const emptyPage = <T,>(): PageResult<T> => ({
@@ -70,7 +72,8 @@ export default function SearchResults() {
       want('topics')
         ? forumApi.threads({ keyword: query, page: listPage, size: all ? PREVIEW.topics : PAGE_SIZE })
         : null,
-    ]).then(([own, pub, people, albums, teams, topics]) => {
+      want('composers') ? composerApi.list({ keyword: query, limit: all ? PREVIEW.composers : COMPOSER_LIMIT }) : null,
+    ]).then(([own, pub, people, albums, teams, topics, composers]) => {
       if (cancelled) return;
       const ok = <T,>(r: PromiseSettledResult<{ data: { result: T } } | null>) =>
         r.status === 'fulfilled' && r.value ? r.value.data.result : null;
@@ -82,6 +85,7 @@ export default function SearchResults() {
           publicScores: want('scores') ? (ok<PageResult<ScoreSummary>>(pub) ?? emptyPage()) : null,
           people: want('people') ? (ok<PageResult<PublicMember>>(people) ?? emptyPage()) : null,
           albums: want('albums') ? (ok<PageResult<Album>>(albums) ?? emptyPage()) : null,
+          composers: ok<Composer[]>(composers) ?? [],
           topics: want('topics') ? (ok<PageResult<ForumThread>>(topics) ?? emptyPage()) : null,
           teams: (ok<Team[]>(teams) ?? []).filter((team) =>
             fold(`${team.name} ${team.description ?? ''}`).includes(needle),
@@ -156,6 +160,7 @@ export default function SearchResults() {
             </Paged>
           )}
           {query && data && scope === 'teams' && <TeamList teams={data.teams} />}
+          {query && data && scope === 'composers' && <ComposerList composers={data.composers} />}
           {query && data && scope === 'topics' && data.topics && (
             <Paged page={data.topics} onPage={(p) => update({ page: p })} empty={t('search.results.emptyTopics')}>
               <TopicList topics={data.topics.content} />
@@ -209,11 +214,17 @@ function AllResults({ data, onSeeAll }: { data: Data; onSeeAll: (type: SearchSco
   const albums = data.albums?.content ?? [];
   const teams = data.teams.slice(0, PREVIEW.teams);
   const topics = data.topics?.content ?? [];
-  if (!scores.length && !people.length && !albums.length && !teams.length && !topics.length) {
+  const composers = data.composers;
+  if (!scores.length && !people.length && !albums.length && !teams.length && !topics.length && !composers.length) {
     return <Empty title={t('search.results.emptyTitle')} text={t('search.results.emptyHint')} />;
   }
   return (
     <>
+      {composers.length > 0 && (
+        <Section title={t('search.scopes.composers')} onSeeAll={() => onSeeAll('composers')}>
+          <ComposerList composers={composers} />
+        </Section>
+      )}
       {people.length > 0 && (
         <Section title={t('search.scopes.people')} onSeeAll={() => onSeeAll('people')}>
           <PeopleList people={people} />
@@ -336,6 +347,50 @@ function PeopleList({ people }: { people: PublicMember[] }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+/** Nhạc sĩ: ảnh chân dung (hoặc chữ cái đầu), năm sinh – mất, quốc gia, số bản công khai; mở trang nhạc sĩ. */
+function ComposerList({ composers }: { composers: Composer[] }) {
+  if (composers.length === 0)
+    return <Empty title={t('search.results.emptyTitle')} text={t('search.results.emptyComposers')} />;
+  return (
+    <ul className="sr-list">
+      {composers.map((c) => (
+        <li key={c.id}>
+          <Link to={`/composers/${c.slug}`} className="sr-row">
+            <ComposerAvatar composer={c} />
+            <span className="sr-row__main">
+              <span className="sr-row__title">{c.name}</span>
+              <span className="sr-row__sub">
+                {[composerYears(c), t('search.composers.scores', { count: c.scoreCount })].filter(Boolean).join(' · ')}
+              </span>
+            </span>
+            <Icon name="chevronRight" size={18} />
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function ComposerAvatar({ composer }: { composer: Composer }) {
+  const [broken, setBroken] = useState(false);
+  if (composer.imageUrl && !broken) {
+    return (
+      <img
+        className="sr-avatar sr-avatar--md sr-avatar--portrait"
+        src={composer.imageUrl}
+        alt=""
+        loading="lazy"
+        onError={() => setBroken(true)}
+      />
+    );
+  }
+  return (
+    <span className="sr-avatar sr-avatar--md sr-avatar--initial" aria-hidden="true">
+      {composer.name.trim().charAt(0).toUpperCase()}
+    </span>
   );
 }
 

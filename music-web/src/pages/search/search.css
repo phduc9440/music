@@ -394,3 +394,8 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+
+/* chân dung nhạc sĩ: ảnh cũ thường dọc, lấy phần mặt ở trên */
+.sr-avatar--portrait {
+  object-position: center top;
+}
