@@ -142,5 +142,13 @@
     "home": "Back to home",
     "adminHome": "Back to dashboard"
   },
-  "edit": "Edit"
+  "edit": "Edit",
+  "pageError": {
+    "title": "Something went wrong on this page",
+    "description": "The page failed to display. Reloading usually fixes it; your saved data is not affected.",
+    "reload": "Reload page",
+    "home": "Back to home",
+    "adminHome": "Back to dashboard",
+    "details": "Error details"
+  }
 }
