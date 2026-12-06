@@ -110,10 +110,10 @@ export default function AdminMemberDetail() {
           }
         />
         <StatCard
-          label={t('common.nav.items.playlists')}
+          label={t('common.nav.items.albums')}
           icon="library"
           tone="violet"
-          value={detail ? nf.format(detail.playlistCount) : '—'}
+          value={detail ? nf.format(detail.albumCount) : '—'}
         />
         <StatCard
           label={t('admin.members.reviewsWritten')}

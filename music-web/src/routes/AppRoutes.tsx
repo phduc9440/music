@@ -17,8 +17,8 @@ import ScoreImport from '../pages/scores/upload/ScoreImport';
 import ScoreBlank from '../pages/scores/create/ScoreBlank';
 import ScoreRecord from '../pages/scores/create/ScoreRecord';
 import SharedScores from '../pages/scores/library/SharedScores';
-import PlaylistDetail from '../pages/scores/playlists/PlaylistDetail';
-import Playlists from '../pages/scores/playlists/Playlists';
+import AlbumDetail from '../pages/scores/albums/AlbumDetail';
+import Albums from '../pages/scores/albums/Albums';
 import AdminAiTasks from '../pages/admin/AdminAiTasks';
 import AdminAnnouncements from '../pages/admin/AdminAnnouncements';
 import AdminLayout from '../components/admin/AdminLayout';
@@ -115,8 +115,8 @@ const router = createBrowserRouter(
           <Route path="/scores/:id/suggestions/:suggestionId" element={<SuggestionReview />} />
           <Route path="/scores/:id/processing" element={<ScoreProcessing />} />
           <Route path="/scores/:id/review" element={<ScoreReview />} />
-          <Route path="/playlists" element={<Playlists />} />
-          <Route path="/playlists/:id" element={<PlaylistDetail />} />
+          <Route path="/albums" element={<Albums />} />
+          <Route path="/albums/:id" element={<AlbumDetail />} />
           <Route path="/practice-history" element={<PracticeHistory />} />
           <Route path="/practice-stats" element={<PracticeStats />} />
           {/* Lịch sử Studio gộp vào lịch sử luyện tập (ST-11); giữ đường dẫn cũ cho liên kết đã lưu */}

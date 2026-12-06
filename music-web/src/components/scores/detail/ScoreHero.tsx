@@ -24,7 +24,7 @@ import { Icon } from '../../ui';
 import OfficialRequestBanner from './OfficialRequestBanner';
 import ChordSuggestDialog from '../chords/ChordSuggestDialog';
 import { aiChordsEditPath, clearChordsEditPath } from '../suggestions/suggestionUtils';
-import PlaylistPicker from '../library/PlaylistPicker';
+import AlbumPicker from '../library/AlbumPicker';
 import ScoreCover from './ScoreCover';
 import HeroMenu from './HeroMenu';
 import type { HeroMenuItem } from './HeroMenu';
@@ -53,7 +53,7 @@ export default function ScoreHero({ score, onVisibilityChanged }: Props) {
   const [linkCopied, setLinkCopied] = useState(false);
   const [forking, setForking] = useState(false);
   const [suggestingChords, setSuggestingChords] = useState(false);
-  const [savingToPlaylist, setSavingToPlaylist] = useState(false);
+  const [savingToAlbum, setSavingToAlbum] = useState(false);
   const [redoOpen, setRedoOpen] = useState(false);
   // Tạo bản phối riêng tư từ bản công khai chủ cho phép (R4), xong thì mở bản mới
   const fork = async () => {
@@ -168,10 +168,10 @@ export default function ScoreHero({ score, onVisibilityChanged }: Props) {
     ...(!inAdmin
       ? [
           {
-            key: 'playlist',
-            label: t('scores.libMenu.addToPlaylist'),
+            key: 'album',
+            label: t('scores.libMenu.addToAlbum'),
             icon: <Icon name="listPlus" size={16} />,
-            onClick: () => setSavingToPlaylist(true),
+            onClick: () => setSavingToAlbum(true),
           },
         ]
       : []),
@@ -311,7 +311,7 @@ export default function ScoreHero({ score, onVisibilityChanged }: Props) {
           onClearAll={score.canEdit ? () => navigate(clearChordsEditPath(base, score.id)) : undefined}
         />
       )}
-      {savingToPlaylist && <PlaylistPicker score={score} onClose={() => setSavingToPlaylist(false)} />}
+      {savingToAlbum && <AlbumPicker score={score} onClose={() => setSavingToAlbum(false)} />}
       {redoOpen && (
         <OmrRedoDialog
           scoreId={score.id}

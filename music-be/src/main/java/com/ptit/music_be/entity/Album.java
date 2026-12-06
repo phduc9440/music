@@ -9,14 +9,14 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 
 @Entity
-@Table(name = "playlists")
+@Table(name = "albums")
 @Getter
 @Setter
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
-public class Playlist {
+public class Album {
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -32,7 +32,7 @@ public class Playlist {
     @Column(columnDefinition = "TEXT")
     String description;
 
-    @OneToMany(mappedBy = "playlist", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OneToMany(mappedBy = "album", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
-    List<PlaylistItem> playlistItems = new ArrayList<>();
+    List<AlbumItem> albumItems = new ArrayList<>();
 }

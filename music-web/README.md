@@ -66,7 +66,7 @@ src/
 ├── routes/                khai báo route, GuestRoute / ProtectedRoute, layout gốc, tiêu đề tab và favicon theo trang
 ├── pages/                 mỗi trang một file, chia theo khu
 │   ├── home/              trang giới thiệu (khách) và trang làm việc (đã đăng nhập)
-│   ├── scores/            thư viện, nhập file / OMR, xem, chỉnh sửa, phát, luyện tập, playlist, đề xuất sửa
+│   ├── scores/            thư viện, nhập file / OMR, xem, chỉnh sửa, phát, luyện tập, album, đề xuất sửa
 │   ├── teams/             Team, lời mời, bảng Show (Kanban), việc của tôi
 │   ├── forum/, composers/, billing/, notifications/
 │   └── admin/             các trang quản trị

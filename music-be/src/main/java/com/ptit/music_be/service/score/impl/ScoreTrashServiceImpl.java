@@ -110,7 +110,7 @@ public class ScoreTrashServiceImpl implements ScoreTrashService {
     }
 
     /**
-     * Xóa dòng bằng JPA để cascade sang chia sẻ, thể loại, playlist, phiên tập (không có ON DELETE CASCADE ở DB);
+     * Xóa dòng bằng JPA để cascade sang chia sẻ, thể loại, album, phiên tập (không có ON DELETE CASCADE ở DB);
      * score_files, ai_tasks, score_reviews xóa theo bằng ON DELETE CASCADE. File trên đĩa xóa sau khi commit.
      */
     private void removeForGood(Score score) {

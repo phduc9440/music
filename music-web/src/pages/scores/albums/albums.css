@@ -1,9 +1,9 @@
 /*
- * Playlist luyện tập (mục 3.9, 3.10). Tiền tố pl-; màu lấy từ token --ui-* nên tự theo theme sáng/tối. Nút, ô nhập, hộp thoại
+ * Album luyện tập (mục 3.9, 3.10). Tiền tố pl-; màu lấy từ token --ui-* nên tự theo theme sáng/tối. Nút, ô nhập, hộp thoại
  * dùng lại sc-* của các trang bản nhạc.
  */
 
-/* Bìa playlist: ô gradient, màu theo tên (đặt --pl-hue bằng style) nên mỗi playlist một màu cố định */
+/* Bìa album: ô gradient, màu theo tên (đặt --pl-hue bằng style) nên mỗi album một màu cố định */
 .pl-cover {
   --pl-hue: 30;
   position: relative;
@@ -24,7 +24,7 @@
   border-radius: 20px;
 }
 
-/* ---- danh sách playlist */
+/* ---- danh sách album */
 .pl-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
@@ -167,7 +167,7 @@
   cursor: not-allowed;
 }
 
-/* Thẻ "tạo playlist mới" cuối lưới */
+/* Thẻ "tạo album mới" cuối lưới */
 .pl-new {
   display: grid;
   place-items: center;

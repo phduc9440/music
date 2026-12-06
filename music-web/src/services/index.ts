@@ -15,7 +15,7 @@ export * from './score/commentApi';
 export * from './score/suggestionApi';
 export * from './score/chordApi';
 export * from './notification/notificationApi';
-export * from './practice/playlistApi';
+export * from './practice/albumApi';
 export * from './practice/practiceApi';
 export * from './discover/homeApi';
 export * from './discover/composerApi';

@@ -5,7 +5,7 @@
  * đều đúng. Khu admin định kiểu riêng trong components/admin/admin.css.
  */
 
-/* ---- khối đầu trang (Thư viện, Khám phá, Nhạc sĩ, Diễn đàn, Playlist, Hồ sơ, Luyện tập...): khối xanh ngọc chuyển
+/* ---- khối đầu trang (Thư viện, Khám phá, Nhạc sĩ, Diễn đàn, Album, Hồ sơ, Luyện tập...): khối xanh ngọc chuyển
    sắc, bóng cấp 3. Token chữ / viền / bề mặt được khai báo lại trong khối để mọi thứ bên trong (tiêu đề, dòng phụ, nút
    thường, ô tìm kiếm, nhãn) tự sang chữ trắng trên viên trắng mờ; nút chính đảo thành nền trắng ---- */
 .app-shell .sc-lib-head,
@@ -498,7 +498,7 @@
 }
 
 /* ---- khung thẻ: mọi khung nội dung là bề mặt sáng nổi khỏi nền ngà (viền ấm, bóng cấp 2) ----
- * Gồm thẻ bản nhạc, playlist, team, hồ sơ, cài đặt bản nhạc, thùng rác, bộ lọc, diễn đàn, luyện tập, thống kê, gói... */
+ * Gồm thẻ bản nhạc, album, team, hồ sơ, cài đặt bản nhạc, thùng rác, bộ lọc, diễn đàn, luyện tập, thống kê, gói... */
 .app-shell
   :is(
     .sc-card,

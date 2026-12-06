@@ -111,9 +111,9 @@ export const NAV_GROUPS: NavGroup[] = [
         icon: 'share',
       },
       {
-        to: '/playlists',
+        to: '/albums',
         get label() {
-          return t('common.nav.items.playlists');
+          return t('common.nav.items.albums');
         },
         icon: 'list',
       },

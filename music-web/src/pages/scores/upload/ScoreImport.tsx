@@ -4,8 +4,8 @@ import type { FormEvent } from 'react';
 import { useNavigate } from '../../../routes/useTransitionNavigate';
 import { toast } from 'react-toastify';
 import ComposerDatalist from '../../../components/composers/ComposerDatalist';
-import { importApi, playlistApi, showApi, tagApi, teamApi } from '../../../services';
-import type { Playlist, Show, Tag, Team } from '../../../types';
+import { importApi, albumApi, showApi, tagApi, teamApi } from '../../../services';
+import type { Album, Show, Tag, Team } from '../../../types';
 import {
   formatSize,
   getErrorCode,
@@ -59,7 +59,7 @@ interface ImportItem {
   /** Lỗi BE trả về khi nhập file này. */
   error: string;
   scoreId: string | null;
-  inPlaylist: boolean;
+  inAlbum: boolean;
   inShow: boolean;
 }
 
@@ -72,7 +72,7 @@ const makeItem = (file: File): ImportItem => ({
   progress: 0,
   error: '',
   scoreId: null,
-  inPlaylist: false,
+  inAlbum: false,
   inShow: false,
 });
 
@@ -101,8 +101,8 @@ export default function ScoreImport() {
   const [composer, setComposer] = useState('');
   const [allTags, setAllTags] = useState<Tag[]>([]);
   const [tagIds, setTagIds] = useState<string[]>([]);
-  const [playlists, setPlaylists] = useState<Playlist[]>([]);
-  const [playlistId, setPlaylistId] = useState('');
+  const [albums, setAlbums] = useState<Album[]>([]);
+  const [albumId, setAlbumId] = useState('');
   // Thêm vào Show: chỉ nhóm mà tôi vừa thêm được bản nhạc vừa quản lý được show
   const [teams, setTeams] = useState<Team[]>([]);
   const [teamId, setTeamId] = useState('');
@@ -126,10 +126,10 @@ export default function ScoreImport() {
       .list()
       .then((res) => setAllTags(res.data.result))
       .catch(() => setAllTags([]));
-    playlistApi
+    albumApi
       .list()
-      .then((res) => setPlaylists(res.data.result))
-      .catch(() => setPlaylists([]));
+      .then((res) => setAlbums(res.data.result))
+      .catch(() => setAlbums([]));
     teamApi
       .list()
       .then((res) =>
@@ -196,24 +196,24 @@ export default function ScoreImport() {
       }
     });
 
-    // Thêm vào playlist theo thứ tự đã chọn; bản nào lỗi thì chỉ báo, không làm hỏng các bản khác
-    let playlistFailed = 0;
-    if (playlistId) {
-      const target = playlists.find((p) => p.id === playlistId);
+    // Thêm vào album theo thứ tự đã chọn; bản nào lỗi thì chỉ báo, không làm hỏng các bản khác
+    let albumFailed = 0;
+    if (albumId) {
+      const target = albums.find((p) => p.id === albumId);
       let added = 0;
       for (const id of order) {
         const scoreId = imported.get(id);
         if (!scoreId) continue;
         try {
-          await playlistApi.addScore(playlistId, scoreId);
-          patchItem(id, { inPlaylist: true });
+          await albumApi.addScore(albumId, scoreId);
+          patchItem(id, { inAlbum: true });
           added++;
         } catch {
-          playlistFailed++;
+          albumFailed++;
         }
       }
-      if (added > 0) toast.success(t('upload.import.playlistAdded', { count: added, name: target?.name ?? '' }));
-      if (playlistFailed > 0) toast.error(t('upload.import.playlistAddFailed', { count: playlistFailed }));
+      if (added > 0) toast.success(t('upload.import.albumAdded', { count: added, name: target?.name ?? '' }));
+      if (albumFailed > 0) toast.error(t('upload.import.albumAddFailed', { count: albumFailed }));
     }
 
     // Thêm vào show theo thứ tự đã chọn: bản nhạc vào nhóm trước rồi mới thành bài trong show
@@ -262,7 +262,7 @@ export default function ScoreImport() {
     if (it.status === 'done') {
       return [
         t('upload.import.statusDone'),
-        it.inPlaylist && t('upload.import.inPlaylist'),
+        it.inAlbum && t('upload.import.inAlbum'),
         it.inShow && t('upload.import.inShow'),
       ]
         .filter(Boolean)
@@ -408,21 +408,21 @@ export default function ScoreImport() {
             />
             <ComposerDatalist id="im-composer-list" />
 
-            {playlists.length > 0 && (
+            {albums.length > 0 && (
               <>
-                <label className="sc-label sc-upload__field" htmlFor="im-playlist">
-                  {t('upload.import.playlist')}{' '}
+                <label className="sc-label sc-upload__field" htmlFor="im-album">
+                  {t('upload.import.album')}{' '}
                   <span className="sc-upload__optional">({t('scores.request.optional')})</span>
                 </label>
                 <select
-                  id="im-playlist"
+                  id="im-album"
                   className="sc-input"
-                  value={playlistId}
+                  value={albumId}
                   disabled={busy}
-                  onChange={(e) => setPlaylistId(e.target.value)}
+                  onChange={(e) => setAlbumId(e.target.value)}
                 >
-                  <option value="">{t('upload.import.playlistNone')}</option>
-                  {playlists.map((p) => (
+                  <option value="">{t('upload.import.albumNone')}</option>
+                  {albums.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name}
                     </option>
@@ -515,9 +515,9 @@ export default function ScoreImport() {
                 <Link className="sc-btn sc-btn--primary" to="/scores">
                   {t('upload.import.toLibrary')}
                 </Link>
-                {playlistId && (
-                  <Link className="sc-btn" to={`/playlists/${playlistId}`}>
-                    {t('upload.import.toPlaylist')}
+                {albumId && (
+                  <Link className="sc-btn" to={`/albums/${albumId}`}>
+                    {t('upload.import.toAlbum')}
                   </Link>
                 )}
                 {showId && (

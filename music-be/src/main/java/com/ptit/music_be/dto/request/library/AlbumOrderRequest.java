@@ -1,5 +1,7 @@
 package com.ptit.music_be.dto.request.library;
 
+import java.util.List;
+
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 
@@ -8,6 +10,7 @@ import lombok.experimental.FieldDefaults;
 @NoArgsConstructor
 @AllArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
-public class PlaylistAddScoreRequest {
-    String scoreId;
+public class AlbumOrderRequest {
+    /** Thứ tự mới của toàn bộ bài trong album. */
+    List<String> scoreIds;
 }

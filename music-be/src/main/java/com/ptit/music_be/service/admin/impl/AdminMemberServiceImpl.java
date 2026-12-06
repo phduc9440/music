@@ -160,7 +160,7 @@ public class AdminMemberServiceImpl implements AdminMemberService {
                         count("select count(s) from Score s where s.member.id = :id and s.visibility = 'PUBLIC'", id))
                 .pendingScores(
                         count("select count(s) from Score s where s.member.id = :id and s.visibility = 'PENDING'", id))
-                .playlistCount(count("select count(p) from Playlist p where p.member.id = :id", id))
+                .albumCount(count("select count(p) from Album p where p.member.id = :id", id))
                 .reviewCount(count("select count(r) from ScoreReview r where r.member.id = :id", id))
                 .practiceSessions(count("select count(p) from PracticeSession p where p.member.id = :id", id))
                 .practiceMinutes(Math.round(seconds / 6.0) / 10.0)
