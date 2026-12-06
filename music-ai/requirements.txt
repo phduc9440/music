@@ -24,6 +24,7 @@ music21>=9.1               # kiểm tra kern đã ghép đọc được (KERN_PA
 
 # Chỉ để chạy test
 pytest>=8.0
+httpx>=0.27                # TestClient của FastAPI cần (tests/test_*_api.py tự bỏ qua khi thiếu)
 
 # Xuất MusicXML/MIDI (nhánh feature/omr-export-musicxml-midi) dùng music21 ở trên và thư viện chuẩn, không thêm gói nào.
 # verovio (SVG) để nhánh export-format-conversion thêm nếu cần.
