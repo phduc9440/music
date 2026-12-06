@@ -18,7 +18,7 @@ from app import storage
 from app.analysis.diff import diff_files
 from app.chords import ChordError
 from app.chords.generate import generate_file, option_path
-from app.config import get_settings
+from app.config import DEFAULT_INTERNAL_KEY, get_settings
 from app.convert.errors import ConversionError
 from app.convert.kern import kern_file_to_musicxml_file
 from app.convert.midi import musicxml_file_to_midi_file
@@ -49,6 +49,8 @@ manager = JobManager()
 async def lifespan(_: FastAPI):
     settings = get_settings()
     log.info("STORAGE_ROOT = %s, JAVA_BASE_URL = %s", settings.storage_root, settings.java_base_url)
+    if settings.internal_key == DEFAULT_INTERNAL_KEY:
+        log.warning("Đang dùng INTERNAL_KEY mặc định. Hãy đặt INTERNAL_KEY giống AI_INTERNAL_KEY của music-be.")
     # Nạp Transcoda một lần ở luồng nền (đặc tả mục 2.3): dịch vụ lên ngay, /health báo modelLoaded khi xong
     get_recognizer().start_loading()
     manager.start()

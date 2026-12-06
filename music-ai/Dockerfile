@@ -1,4 +1,4 @@
-FROM python:3.11-slim
+FROM python:3.12-slim
 RUN apt-get update && apt-get install -y --no-install-recommends libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
@@ -6,7 +6,7 @@ WORKDIR /app
 ENV PIP_DEFAULT_TIMEOUT=300 PIP_RETRIES=10
 COPY requirements.txt .
 # PyTorch bản CPU (nhỏ hơn nhiều bản CUDA); các gói còn lại theo requirements.txt.
-RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu \
+RUN pip install --no-cache-dir torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu \
     && pip install --no-cache-dir -r requirements.txt
 COPY app app
 COPY scripts/check_env.py scripts/check_env.py

@@ -92,6 +92,24 @@ không đè nhau). A chia sẻ một bản nhạc cho B quyền Sửa, cả hai 
 thêm hiện ngay ở người kia, ô đang được người khác sửa có khung tên và không sửa được, A hạ quyền B xuống Xem thì B được
 báo và chuyển sang chỉ xem, Lưu ở một bên thì bên kia hết "Có thay đổi chưa lưu".
 
+### Chuẩn bị máy demo (làm trước buổi trình bày, khi còn mạng)
+
+Lần chạy đầu `music-ai` tải model Transcoda và encoder ConvNeXt (khoảng 330 MB) từ Hugging Face; `music-be` tải MuseScore lúc build.
+Nếu phòng trình bày không có mạng mà làm việc này tại chỗ thì OMR báo `MODEL_NOT_LOADED` hoặc xuất PDF/MP3 trả 503.
+
+```bash
+docker compose build                       # build một lần, hôm demo không --build lại
+docker compose up -d
+docker compose exec music-ai python -c "import urllib.request,json;print(json.load(urllib.request.urlopen('http://127.0.0.1:8000/health')))"
+```
+
+- Đợi `/health` báo `"modelLoaded": true` (model nằm trong volume `hf-cache`, lần sau không tải lại). Phiên bản thư viện
+  và commit của model đã được ghim (`music-ai/requirements.txt`, `MODEL_REVISION`) nên build lại vẫn ra đúng bản đã test.
+- Log build của `music-be` phải có dòng `MuseScore: da cai`; thử xuất một bản sang PDF và MP3.
+- Chạy thử trọn luồng: tải PDF/ảnh lên → chờ OMR → mở bản nhạc → phát → xuất file.
+- Trong buổi demo không khởi động lại `music-ai` khi đang có bài đang nhận diện. Nếu lỡ khởi động lại, `music-be` tự gửi
+  lại các bài đang xếp hàng sau khoảng 2 phút (`APP_AI_QUEUED_RECHECK_SECONDS`).
+
 ### Tài khoản mẫu
 
 Mọi tài khoản mẫu có mật khẩu `12345678`.

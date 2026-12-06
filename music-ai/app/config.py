@@ -72,6 +72,11 @@ class Settings:
     model_id: str = "btrkeks/transcoda-59M-zeroshot-v1"
     """Tên repo trên Hugging Face, hoặc đường dẫn thư mục model đã tải về (``MODEL_ID=models/transcoda``)."""
 
+    model_revision: str = "b529f8aa5d996d9224df3395b5b92d0867343c91"
+    """Commit của repo model trên Hugging Face (``MODEL_REVISION``). Model chạy bằng ``trust_remote_code`` nên phải ghim:
+    chủ repo đổi code thì dịch vụ không tự chạy code mới, và kết quả OMR tái lập được. Đây là bản đã đo benchmark. Bỏ
+    qua khi ``model_id`` là thư mục trên máy."""
+
     device: str = "auto"
     """``auto`` (cuda nếu có, ngược lại cpu), ``cpu``, ``cuda`` hoặc ``mps``. MPS (Mac Apple Silicon) nhanh hơn CPU
     nhưng chưa được model card xác nhận, hãy thử bằng ``DEVICE=mps``."""
@@ -279,6 +284,7 @@ def get_settings() -> Settings:
         callback_timeout_s=_int_env("CALLBACK_TIMEOUT_S", 10),
         load_model=_bool_env("LOAD_MODEL", True),
         model_id=os.environ.get("MODEL_ID", "").strip() or "btrkeks/transcoda-59M-zeroshot-v1",
+        model_revision=os.environ.get("MODEL_REVISION", "").strip() or "b529f8aa5d996d9224df3395b5b92d0867343c91",
         device=(os.environ.get("DEVICE", "").strip() or "auto").lower(),
         num_beams=max(1, _int_env("NUM_BEAMS", 1)),
         max_tokens=_int_env("MAX_TOKENS", 2048),
