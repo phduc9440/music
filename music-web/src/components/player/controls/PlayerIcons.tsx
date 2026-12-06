@@ -81,3 +81,12 @@ export const IconMore = () => (
     <circle cx="18.5" cy="12" r="1.6" fill="currentColor" />
   </Svg>
 );
+/** Metronome: thân hình thang, quả lắc nghiêng, vạch chia trên thân. */
+export const IconMetronome = () => (
+  <Svg>
+    <path d="M9 3.5h6l3.5 16.5h-13z" />
+    <path d="M12 15.5l5-9" />
+    <circle cx="15.2" cy="9.7" r="1.3" fill="currentColor" />
+    <path d="M7.5 17h9" />
+  </Svg>
+);

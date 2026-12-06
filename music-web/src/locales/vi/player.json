@@ -45,7 +45,10 @@
     "stop": "Dừng",
     "options": "Tùy chọn phát",
     "optionsCustom": "Tùy chọn phát (có cài đặt khác mặc định)",
-    "measureOf": "Ô {current} / {total}"
+    "measureOf": "Ô {current} / {total}",
+    "metronome": "Metronome (gõ nhịp)",
+    "metronomeOnTitle": "Đang gõ nhịp theo phách, phách đầu ô gõ mạnh hơn. Bấm để tắt",
+    "metronomeOffTitle": "Bật metronome: gõ nhịp theo phách khi phát để dễ bám nhịp"
   },
   "tabs": {
     "tempo": "Tốc độ",

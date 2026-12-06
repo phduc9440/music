@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import {
   IconClose,
+  IconMetronome,
   IconMore,
   IconNextMeasure,
   IconPauseBig,
@@ -258,6 +259,17 @@ function BarBody({
           title={t('player.bar.stop')}
         >
           <IconStopSmall />
+        </button>
+        <button
+          type="button"
+          className={`pl-btn pl-btn--metronome${player.metronome ? ' pl-btn--on' : ''}`}
+          onClick={() => player.setMetronome(!player.metronome)}
+          disabled={!player.canPlay}
+          aria-pressed={player.metronome}
+          aria-label={t('player.bar.metronome')}
+          title={player.metronome ? t('player.bar.metronomeOnTitle') : t('player.bar.metronomeOffTitle')}
+        >
+          <IconMetronome />
         </button>
       </div>
       <div className="pl-middle">
