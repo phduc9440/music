@@ -122,7 +122,7 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
       },
     }));
     return [...links, ...themes];
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- palette chỉ sống khi đang mở: onClose/navigate không đổi, t() là hàm toàn cục
   }, [setPreference]);
 
   const trimmed = query.trim();
@@ -179,7 +179,7 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
       })),
       ...matching,
     ];
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- như trên: onClose/navigate cố định khi palette đang mở
   }, [commands, folded, mine, shared, trimmed]);
 
   const selected = Math.min(active, Math.max(entries.length - 1, 0));

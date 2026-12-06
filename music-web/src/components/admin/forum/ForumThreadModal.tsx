@@ -36,7 +36,7 @@ export default function ForumThreadModal({
   }, [threadId, onClose]);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- tải dữ liệu khi mở hộp thoại
     void load();
   }, [load]);
 

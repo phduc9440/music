@@ -218,7 +218,7 @@ export const guessSourceType = (files: File[], pdfKinds: Array<'vector' | 'scan'
 /** Tên file tải về an toàn: bỏ ký tự cấm (\ / : * ? " < > |) và ký tự điều khiển, tối đa 120 ký tự. */
 export function toSafeFileName(name: string | null | undefined, fallback = 'ban-nhac'): string {
   const cleaned = (name ?? '')
-    // eslint-disable-next-line no-control-regex
+    // eslint-disable-next-line no-control-regex -- cố ý loại ký tự điều khiển (\u0000-\u001f) khỏi tên file
     .replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_')
     .trim()
     .slice(0, 120);

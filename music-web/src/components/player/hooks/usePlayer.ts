@@ -438,7 +438,7 @@ export function usePlayer(doc: ScoreDocument, options: UsePlayerOptions): Player
   const startKey = useMemo(
     () => readStartingKey(doc),
     // `revision` báo `doc` (đối tượng giữ nguyên) đã đổi nội dung
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `revision` có chủ ý (xem dòng trên)
     [doc, revision],
   );
 

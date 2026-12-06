@@ -52,7 +52,7 @@ export default function Forum() {
     if (keyword.trim() === keywordParam) return;
     const timer = setTimeout(() => update({ q: keyword.trim() || null }), 350);
     return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- debounce theo ô tìm kiếm; update đổi theo URL, thêm vào sẽ ghi lại vòng lặp
   }, [keyword]);
 
   useEffect(() => {
