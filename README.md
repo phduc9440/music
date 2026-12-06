@@ -21,7 +21,7 @@ mua gói dịch vụ qua VNPay.
 |---|---|---|
 | [`music-web/`](music-web) | Giao diện người dùng và trang quản trị | React 19, TypeScript, Vite, React Router, OpenSheetMusicDisplay, pdf.js, Recharts, STOMP |
 | [`music-be/`](music-be) | API, phân quyền, nghiệp vụ, thanh toán, giao việc cho AI | Java 21, Spring Boot 3.5, Spring Security (JWT, Google), JPA, Flyway, WebSocket, MapStruct |
-| [`music-ai/`](music-ai) | OMR (ảnh/PDF → MusicXML), chuyển đổi định dạng, so sánh bản, gợi ý hợp âm | Python 3.11, FastAPI, PyTorch (model Transcoda), music21, OpenCV |
+| [`music-ai/`](music-ai) | OMR (ảnh/PDF → MusicXML), chuyển đổi định dạng, so sánh bản, gợi ý hợp âm | Python 3.12, FastAPI, PyTorch (model Transcoda), music21, OpenCV |
 | [`tools/`](tools) | Script phụ: tạo dữ liệu demo, render mẫu âm piano | Python |
 
 `music-ai` không kết nối MySQL: nó đọc và ghi file trong thư mục storage dùng chung với `music-be`, rồi báo tiến độ
@@ -128,7 +128,7 @@ Mọi tài khoản mẫu có mật khẩu `12345678`.
 |---|---|
 | Java | 21 |
 | Node.js | 22 |
-| Python | 3.11 hoặc 3.12 |
+| Python | 3.12 |
 | MySQL | 8.x |
 
 ### 1. MySQL
