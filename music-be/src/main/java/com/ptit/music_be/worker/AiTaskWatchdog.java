@@ -2,6 +2,10 @@ package com.ptit.music_be.worker;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -29,6 +33,9 @@ import lombok.extern.slf4j.Slf4j;
  *   <li>Task đã được music-ai nhận nhưng mãi chưa chạy (QUEUED) quá hạn: FAILED TASK_TIMEOUT (thường do music-ai khởi
  *       động lại và mất hàng đợi). Hạn = queued-timeout-minutes cộng hai lần thời gian chờ ước lượng theo số trang đứng
  *       trước (OMR-10), để lúc đông người task đang chờ đúng lượt không bị báo lỗi.
+ *   <li>Task QUEUED chờ quá queued-recheck-seconds: gửi lại để hỏi music-ai còn giữ job không. Còn thì music-ai trả
+ *       "duplicate" và không có gì đổi; mất (music-ai khởi động lại) thì job được xếp hàng lại ngay, không phải đợi
+ *       tới hạn queued-timeout-minutes. Mỗi task kiểm lại nhiều nhất một lần trong mỗi queued-recheck-seconds.
  *   <li>music-ai đầy hàng (step BUSY): gửi lại sau mỗi pendingResendSeconds, không tính vào số lần gửi lỗi; chờ quá hạn
  *       như trên thì TASK_TIMEOUT.
  * </ol>
@@ -46,6 +53,9 @@ public class AiTaskWatchdog {
     private final AiServiceProperties properties;
     private final OmrQueueEstimator queueEstimator;
 
+    /** Lần kiểm lại gần nhất của từng task QUEUED (chỉ trong bộ nhớ: BE khởi động lại thì kiểm lại từ đầu là đủ). */
+    private final Map<String, LocalDateTime> lastRecheck = new ConcurrentHashMap<>();
+
     @Scheduled(
             fixedDelayString = "${app.ai.watchdog-interval-ms:30000}",
             initialDelayString = "${app.ai.watchdog-initial-delay-ms:30000}")
@@ -53,6 +63,7 @@ public class AiTaskWatchdog {
         try {
             resendUnsent();
             expireStuck();
+            recheckQueued();
         } catch (RuntimeException e) {
             log.error("Job quét task OMR gặp lỗi", e);
         }
@@ -112,6 +123,32 @@ public class AiTaskWatchdog {
             // Hàng dài (buổi demo, lớp học): còn trong thời gian chờ ước lượng thì chưa phải treo
             if (waitedTooLong(task, task.getUpdatedAt())) {
                 timeout(task);
+            }
+        }
+    }
+
+    private void recheckQueued() {
+        int interval = properties.getQueuedRecheckSeconds();
+        if (interval <= 0) {
+            lastRecheck.clear();
+            return;
+        }
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime before = now.minusSeconds(interval);
+        List<AiTask> queued = aiTaskRepository.findByTaskTypeAndStatusAndStepAndUpdatedAtBefore(
+                AiTaskType.OMR_CONVERSION, AiTaskStatus.PENDING, AiTaskStep.QUEUED.name(), before);
+        Set<String> ids = queued.stream().map(AiTask::getId).collect(Collectors.toSet());
+        lastRecheck.keySet().retainAll(ids);
+        for (AiTask task : queued) {
+            LocalDateTime last = lastRecheck.get(task.getId());
+            if (last != null && last.isAfter(before)) {
+                continue;
+            }
+            lastRecheck.put(task.getId(), now);
+            try {
+                aiTaskDispatcher.recheckQueued(task.getId());
+            } catch (RuntimeException e) {
+                log.warn("Không kiểm lại được task {} đang chờ ở music-ai: {}", task.getId(), e.getMessage());
             }
         }
     }

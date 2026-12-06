@@ -58,6 +58,13 @@ public class AiServiceProperties {
     /** Task đã được music-ai nhận nhưng chưa chạy, quá bấy nhiêu phút không có tin gì thì báo TASK_TIMEOUT. */
     private final int queuedTimeoutMinutes;
 
+    /**
+     * Task QUEUED chưa chạy quá bấy nhiêu giây thì job quét gửi lại sang music-ai để kiểm tra music-ai còn giữ job không
+     * (gửi trùng trả "duplicate", không chạy lần hai). music-ai khởi động lại làm mất hàng đợi thì job được xếp hàng lại
+     * ngay thay vì treo tới queued-timeout-minutes. Đặt 0 để tắt.
+     */
+    private final int queuedRecheckSeconds;
+
     public AiServiceProperties(
             @Value("${app.ai.base-url:${AI_BASE_URL:http://localhost:8000}}") String baseUrl,
             @Value("${app.ai.internal-key:${AI_INTERNAL_KEY:" + DEFAULT_INTERNAL_KEY + "}}") String internalKey,
@@ -69,7 +76,8 @@ public class AiServiceProperties {
             @Value("${app.ai.max-resends:2}") int maxResends,
             @Value("${app.ai.processing-timeout-minutes:10}") int processingTimeoutMinutes,
             @Value("${app.ai.queued-timeout-minutes:120}") int queuedTimeoutMinutes,
-            @Value("${app.ai.chord-timeout-ms:90000}") int chordTimeoutMs) {
+            @Value("${app.ai.chord-timeout-ms:90000}") int chordTimeoutMs,
+            @Value("${app.ai.queued-recheck-seconds:120}") int queuedRecheckSeconds) {
         this.baseUrl = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
         this.internalKey = internalKey;
         this.connectTimeoutMs = connectTimeoutMs;
@@ -81,6 +89,7 @@ public class AiServiceProperties {
         this.processingTimeoutMinutes = processingTimeoutMinutes;
         this.queuedTimeoutMinutes = queuedTimeoutMinutes;
         this.chordTimeoutMs = chordTimeoutMs;
+        this.queuedRecheckSeconds = queuedRecheckSeconds;
     }
 
     @PostConstruct

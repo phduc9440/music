@@ -96,8 +96,9 @@ public class InternalAiTaskServiceImpl implements InternalAiTaskService {
         if (task.getStartedAt() == null) {
             task.setStartedAt(LocalDateTime.now());
         }
-        // The heartbeat from music-ai re-sends the same progress and step. Without a changed field Hibernate skips the
-        // UPDATE and @UpdateTimestamp never runs, so the watchdog would time out a job that is still alive.
+        // Nhịp tim của music-ai gửi lại đúng tiến độ và bước cũ. Không trường nào đổi thì Hibernate bỏ qua UPDATE,
+        // @UpdateTimestamp không chạy và job quét báo TASK_TIMEOUT cho job vẫn đang chạy. Ghi rõ để updated_at luôn
+        // mới.
         task.setUpdatedAt(LocalDateTime.now());
         aiTaskRepository.save(task);
         syncScoreStatus(task, ProcessingStatus.PROCESSING);
@@ -280,6 +281,16 @@ public class InternalAiTaskServiceImpl implements InternalAiTaskService {
                 && (task.getStep() == null || AiTaskStep.BUSY.name().equals(task.getStep()))) {
             task.setStep(AiTaskStep.BUSY.name());
             // Ghi lại để updated_at đổi: job quét chờ thêm pendingResendSeconds rồi mới gửi lại
+            task.setUpdatedAt(LocalDateTime.now());
+            aiTaskRepository.save(task);
+        }
+    }
+
+    @Override
+    @Transactional
+    public void markRequeued(String taskId) {
+        AiTask task = lockTask(taskId);
+        if (task.getStatus() == AiTaskStatus.PENDING && AiTaskStep.QUEUED.name().equals(task.getStep())) {
             task.setUpdatedAt(LocalDateTime.now());
             aiTaskRepository.save(task);
         }
