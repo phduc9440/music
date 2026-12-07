@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useNavigate } from '../../routes/useTransitionNavigate';
 import { Icon } from '../ui';
+import Highlight from '../search/Highlight';
 import type { IconName } from '../ui';
 import { albumApi, composerApi, forumApi, memberApi, scoreApi, tagApi, teamApi } from '../../services';
 import type { Album, Composer, ForumThread, PublicMember, ScoreSummary, Tag, Team } from '../../types';
@@ -26,6 +27,8 @@ interface Entry {
   icon: IconName;
   /** Chữ cái đầu thay cho icon (kết quả "Mọi người"). */
   initial?: string;
+  /** Không tô sáng từ khóa trong nhãn (dòng "Tìm …", lần tìm gần đây). */
+  plain?: boolean;
   run: () => void;
   onRemove?: () => void;
 }
@@ -48,19 +51,32 @@ const DEBOUNCE_MS = 300;
  * rồi gõ: kết quả hiện ngay bên dưới; Enter ở dòng đầu mở trang kết quả đầy đủ /search có cột lọc bên cạnh.
  * Chưa gõ gì thì hiện các lần tìm gần đây. Mũi tên để chọn, Enter để mở, Esc để đóng.
  */
-export default function CommandPalette({ onClose }: { onClose: () => void }) {
+export default function CommandPalette({
+  onClose,
+  initialQuery = '',
+  initialScope = 'all',
+}: {
+  onClose: () => void;
+  /** Từ khóa và chủ đề đang tìm ở trang kết quả: mở hộp ra là sửa tiếp được ngay. */
+  initialQuery?: string;
+  initialScope?: SearchScope;
+}) {
   const navigate = useNavigate();
   const listId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
-  const [query, setQuery] = useState('');
-  const [scope, setScope] = useState<SearchScope>('all');
+  const [query, setQuery] = useState(initialQuery);
+  const [scope, setScope] = useState<SearchScope>(initialScope);
   const [results, setResults] = useState<{ key: string; data: Results } | null>(null);
   const [teams, setTeams] = useState<Team[] | null>(null);
   const [genres, setGenres] = useState<Tag[] | null>(null);
   const [recent, setRecent] = useState<RecentSearch[]>(() => getRecentSearches());
   const [active, setActive] = useState(0);
 
-  useEffect(() => inputRef.current?.focus(), []);
+  // Chọn sẵn toàn bộ chữ cũ để gõ đè luôn, hoặc bấm mũi tên để sửa
+  useEffect(() => {
+    inputRef.current?.focus();
+    inputRef.current?.select();
+  }, []);
 
   const trimmed = query.trim();
   const searching = trimmed.length >= MIN_QUERY;
@@ -103,9 +119,9 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
     const timer = setTimeout(() => {
       Promise.allSettled([
         want('scores') ? scoreApi.list({ keyword: trimmed, size: per }) : null,
-        want('scores') ? scoreApi.explore({ keyword: trimmed, size: per }) : null,
+        want('scores') ? scoreApi.explore({ keyword: trimmed, size: per, sort: 'BEST' }) : null,
         want('people') ? memberApi.search({ keyword: trimmed, size: per }) : null,
-        want('albums') ? albumApi.publicList({ keyword: trimmed, size: per }) : null,
+        want('albums') ? albumApi.publicList({ keyword: trimmed, size: per, sort: 'MOST_LIKED' }) : null,
         want('topics') ? forumApi.threads({ keyword: trimmed, size: per }) : null,
         want('composers') ? composerApi.list({ keyword: trimmed, limit: per }) : null,
       ]).then(([own, pub, people, albums, topics, composers]) => {
@@ -147,6 +163,7 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
     if (!trimmed) {
       return recent.map<Entry>((r) => ({
         id: `recent-${r.scope}-${r.query}`,
+        plain: true,
         group: t('search.palette.recent'),
         label: r.query,
         hint: r.scope === 'all' ? undefined : scopeLabel(r.scope),
@@ -161,6 +178,7 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
     const list: Entry[] = [
       {
         id: 'search-all',
+        plain: true,
         group: t('search.palette.searchGroup'),
         label: t('search.palette.searchFor', { query: trimmed }),
         hint: scope === 'all' ? t('search.palette.seeAll') : t('search.palette.inScope', { scope: scopeLabel(scope) }),
@@ -374,7 +392,9 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
                     {entry.initial ?? <Icon name={entry.icon} size={18} />}
                   </span>
                   <span className="cmdk__text">
-                    <span className="cmdk__label">{entry.label}</span>
+                    <span className="cmdk__label">
+                      {entry.plain ? entry.label : <Highlight text={entry.label} query={trimmed} />}
+                    </span>
                     {entry.hint && <span className="cmdk__hint">{entry.hint}</span>}
                   </span>
                   {index === selected && !entry.onRemove && (

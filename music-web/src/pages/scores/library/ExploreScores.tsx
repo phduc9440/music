@@ -16,10 +16,16 @@ import './explore.css';
 
 const PAGE_SIZE = 12;
 
-type ExploreSort = 'NEWEST' | 'VIEWS' | 'RATING';
+type ExploreSort = 'NEWEST' | 'VIEWS' | 'RATING' | 'BEST' | 'CONTRIBUTORS';
 type Staffs = 1 | 2 | 3;
 
-const SORT_LABELS: Record<ExploreSort, string> = labelMap('scores.explore.sort', ['NEWEST', 'VIEWS', 'RATING']);
+const SORT_LABELS: Record<ExploreSort, string> = labelMap('scores.explore.sort', [
+  'NEWEST',
+  'BEST',
+  'VIEWS',
+  'RATING',
+  'CONTRIBUTORS',
+]);
 
 const STAFF_LABELS: Record<Staffs, string> = labelMap('scores.explore.staffs', [1, 2, 3]);
 

@@ -505,6 +505,8 @@ export interface PublicMember {
   avatarUrl?: string | null;
   publicScoreCount: number;
   publicAlbumCount: number;
+  /** Điểm đóng góp = XP + 10 điểm mỗi bản nhạc công khai; "Mọi người" được xếp theo số này. */
+  contributionPoints?: number;
   joinedAt?: string | null;
 }
 

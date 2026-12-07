@@ -8,6 +8,7 @@ import { Link } from '../../routes/transition-nav';
 import { useNavigate } from '../../routes/useTransitionNavigate';
 import ChangePasswordModal from '../ChangePasswordModal';
 import CommandPalette from './CommandPalette';
+import { SEARCH_SCOPES, isSearchScope } from '../../pages/search/searchScopes';
 import MobileTabBar from './MobileTabBar';
 import NavDropdown from './NavDropdown';
 import NotificationBell from '../NotificationBell';
@@ -35,7 +36,13 @@ import BrandMark from '../ui/BrandMark';
 export default function UserLayout() {
   const { t } = useI18n();
   const navigate = useNavigate();
-  const { pathname, state } = useLocation();
+  const { pathname, state, search } = useLocation();
+  // Đang ở trang kết quả: ô tìm trên thanh trên hiện từ khóa và loại đã chọn (như Facebook), bấm vào để sửa tiếp
+  const searchParams = new URLSearchParams(search);
+  const searchQuery = pathname === '/search' ? (searchParams.get('q') ?? '').trim() : '';
+  const typeParam = searchParams.get('type');
+  const searchScope = pathname === '/search' && isSearchScope(typeParam) ? typeParam : 'all';
+  const searchScopeLabel = searchScope === 'all' ? '' : (SEARCH_SCOPES.find((s) => s.id === searchScope)?.label ?? '');
   // Bản nhạc mở từ Khám phá, Kho bản nhạc mẫu... vẫn tô sáng mục đó thay vì nhảy về Thư viện
   const navPath = navContextPath(pathname, state);
   const [me, setMe] = useState<Member | null>(null);
@@ -127,13 +134,16 @@ export default function UserLayout() {
 
             <button
               type="button"
-              className="app-search"
+              className={`app-search${searchQuery ? ' app-search--filled' : ''}`}
               aria-label={t('common.header.searchHint')}
               title={t('common.header.searchHint')}
               onClick={() => setSearchOpen(true)}
             >
               <Icon name="search" size={16} />
-              <span className="app-search__text">{t('common.header.search')}</span>
+              <span className={`app-search__text${searchQuery ? ' has-value' : ''}`}>
+                {searchQuery || t('common.header.search')}
+              </span>
+              {searchQuery && searchScopeLabel && <span className="app-search__scope">{searchScopeLabel}</span>}
               <kbd className="app-search__kbd">Ctrl K</kbd>
             </button>
           </div>
@@ -235,7 +245,9 @@ export default function UserLayout() {
 
       <MobileTabBar activePath={navPath} />
       <SoundFab />
-      {searchOpen && <CommandPalette onClose={() => setSearchOpen(false)} />}
+      {searchOpen && (
+        <CommandPalette onClose={() => setSearchOpen(false)} initialQuery={searchQuery} initialScope={searchScope} />
+      )}
       <ChangePasswordModal isOpen={passwordOpen} onClose={() => setPasswordOpen(false)} />
     </div>
   );

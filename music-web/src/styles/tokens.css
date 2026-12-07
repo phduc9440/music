@@ -179,7 +179,7 @@
   --ui-tint-lime: color-mix(in srgb, var(--ui-fx-3) 34%, var(--ui-tint-base));
   --ui-tint-lime-2: color-mix(in srgb, var(--ui-fx-3) 50%, var(--ui-tint-base));
   --ui-header-h: 60px;
-  --ui-content-max: 1200px; /* bề ngang tối đa của phần nội dung chính (thanh trên thì tràn hết màn hình) */
+  --ui-content-max: 1440px; /* bề ngang tối đa của phần nội dung chính, dùng chung mọi trang (thanh trên thì tràn hết màn hình) */
 
   /* chữ: tiêu đề khổ rộng ở độ đậm trung gian 480 (Lexend, font biến thiên), thân bài Be Vietnam Pro 400; cả hai có tiếng Việt */
   --ui-font: 'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;

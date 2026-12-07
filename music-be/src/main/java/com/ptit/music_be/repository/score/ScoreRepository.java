@@ -145,6 +145,11 @@ public interface ScoreRepository extends JpaRepository<Score, String> {
 			""")
     Page<Score> findPublicByMember(@Param("memberId") String memberId, Pageable pageable);
 
+    /** Số bản công khai của nhiều người một lượt: mỗi dòng [memberId, số bản]. */
+    @Query("select s.member.id, count(s) from Score s where s.member.id in :memberIds and s.visibility = 'PUBLIC'"
+            + " and s.originalScoreId is null group by s.member.id")
+    List<Object[]> countPublicByMembers(@Param("memberIds") java.util.Collection<String> memberIds);
+
     @Query("select count(s) from Score s where s.member.id = :memberId and s.visibility = 'PUBLIC'"
             + " and s.originalScoreId is null")
     long countPublicByMember(@Param("memberId") String memberId);

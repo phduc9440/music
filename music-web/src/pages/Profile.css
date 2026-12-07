@@ -1,7 +1,7 @@
 /* Trang hồ sơ (/profile). Dùng chung nút, ô nhập, nhãn của scores.css; màu lấy từ styles/tokens.css. */
 /* Trang hồ sơ rộng hơn các trang biểu mẫu khác (960px): đủ chỗ cho cột thông tin và các thẻ cài đặt hai cột */
 .sc-container--form.pf-page {
-  max-width: 1280px;
+  max-width: var(--ui-content-max);
 }
 
 .pf-grid {

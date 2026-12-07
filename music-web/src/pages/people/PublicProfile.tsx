@@ -5,6 +5,7 @@ import ScoreGrid from '../../components/scores/library/ScoreGrid';
 import PublicAlbumCard from '../../components/scores/album/PublicAlbumCard';
 import MemberAvatar from '../../components/people/MemberAvatar';
 import { BackLink, Icon } from '../../components/ui';
+import type { IconName } from '../../components/ui';
 import { memberApi } from '../../services';
 import type { PageResult, PublicProfile as Profile, ScoreSummary } from '../../types';
 import { t } from '../../i18n/core';
@@ -63,84 +64,196 @@ export default function PublicProfile() {
 
   const member = current?.data?.member;
   const albums = current?.data?.albums ?? [];
+  const tabParam = params.get('tab');
+  const tab: ProfileTab = tabParam === 'albums' || tabParam === 'about' ? tabParam : 'scores';
+  const switchTab = (next: ProfileTab) => {
+    const q = new URLSearchParams();
+    if (next !== 'scores') q.set('tab', next);
+    setParams(q, { replace: true });
+  };
+  const joined = member?.joinedAt
+    ? new Date(member.joinedAt).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
+    : '';
+  const scoreCount = member?.publicScoreCount ?? 0;
+
   return (
     <div className="sc-page">
       <div className="sc-backbar">
         <BackLink label={t('search.profile.back')} onClick={() => navigate(-1)} />
       </div>
       <main className="sc-container">
-        <header className="pp-hero" aria-busy={!member}>
+        <header className="pp-head" aria-busy={!member}>
+          <div className="pp-cover" aria-hidden="true" />
           {member ? (
-            <>
+            <div className="pp-head__row">
               <MemberAvatar member={member} size="lg" />
-              <div className="pp-hero__body">
+              <div className="pp-head__id">
                 <h1>{member.fullName}</h1>
-                <p className="pp-hero__meta">
+                <p className="pp-head__meta">
                   <span>
                     <Icon name="music" size={15} />
-                    {t('search.profile.scores', { count: member.publicScoreCount })}
+                    {t('search.profile.scores', { count: scoreCount })}
                   </span>
                   <span>
                     <Icon name="layers" size={15} />
                     {t('search.profile.albums', { count: albums.length })}
                   </span>
-                  {member.joinedAt && (
-                    <span>
-                      <Icon name="calendar" size={15} />
-                      {t('search.profile.joined', {
-                        date: new Date(member.joinedAt).toLocaleDateString(undefined, {
-                          month: 'long',
-                          year: 'numeric',
-                        }),
-                      })}
-                    </span>
-                  )}
                 </p>
               </div>
-            </>
+            </div>
           ) : (
-            <div className="sr-skeleton" aria-hidden="true" />
+            <div className="pp-head__row pp-head__row--loading" aria-hidden="true">
+              <span className="sx-skeleton pp-head__ghost" />
+            </div>
           )}
+          <nav className="pp-tabs" role="tablist" aria-label={t('search.profile.tabsLabel')}>
+            {TABS.map(({ id, icon, label }) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={tab === id}
+                className={`pp-tab${tab === id ? ' is-active' : ''}`}
+                onClick={() => switchTab(id)}
+              >
+                <Icon name={icon} size={17} />
+                {label}
+                {id !== 'about' && (
+                  <span className="pp-tab__count">{id === 'scores' ? scoreCount : albums.length}</span>
+                )}
+              </button>
+            ))}
+          </nav>
         </header>
 
-        {albums.length > 0 && (
-          <section className="sr-section">
-            <div className="sr-section__head">
-              <h2>{t('search.profile.albumsTitle')}</h2>
-            </div>
-            <div className="pa-grid">
-              {albums.map((a) => (
-                <PublicAlbumCard key={a.id} album={a} />
-              ))}
-            </div>
+        <div className="pp-layout">
+          <section className="pp-content" role="tabpanel">
+            {tab === 'about' && member && (
+              <div className="pp-aboutpanel">
+                <h2>{t('search.profile.about')}</h2>
+                <dl className="pp-facts">
+                  {joined && (
+                    <div>
+                      <dt>
+                        <Icon name="calendar" size={18} />
+                        {t('search.profile.joinedLabel')}
+                      </dt>
+                      <dd>{joined}</dd>
+                    </div>
+                  )}
+                  <div>
+                    <dt>
+                      <Icon name="music" size={18} />
+                      {t('search.profile.scoresLabel')}
+                    </dt>
+                    <dd>{scoreCount}</dd>
+                  </div>
+                  <div>
+                    <dt>
+                      <Icon name="layers" size={18} />
+                      {t('search.profile.albumsLabel')}
+                    </dt>
+                    <dd>{albums.length}</dd>
+                  </div>
+                </dl>
+                <div className="pp-aboutpanel__actions">
+                  <button type="button" className="sc-btn" onClick={() => switchTab('scores')}>
+                    <Icon name="music" size={16} />
+                    {t('search.profile.seeScores')}
+                  </button>
+                  <button type="button" className="sc-btn" onClick={() => switchTab('albums')}>
+                    <Icon name="layers" size={16} />
+                    {t('search.profile.seeAlbums')}
+                  </button>
+                </div>
+              </div>
+            )}
+            {tab === 'albums' && (
+              <>
+                {member && albums.length === 0 && (
+                  <ProfileEmpty
+                    icon="layers"
+                    title={t('search.profile.albumsTitle')}
+                    text={t('search.profile.noAlbums')}
+                  />
+                )}
+                {albums.length > 0 && (
+                  <div className="pa-grid">
+                    {albums.map((a) => (
+                      <PublicAlbumCard key={a.id} album={a} />
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+            {tab === 'scores' && (
+              <>
+                {scorePage && scorePage.content.length === 0 && (
+                  <ProfileEmpty
+                    icon="music"
+                    title={t('search.profile.scoresTitle')}
+                    text={t('search.profile.noScores')}
+                  />
+                )}
+                {scorePage && scorePage.content.length > 0 && (
+                  <>
+                    <ScoreGrid scores={scorePage.content} />
+                    <Pagination
+                      page={scorePage.pageNumber}
+                      totalPages={scorePage.totalPages}
+                      totalElements={scorePage.totalElements}
+                      onChange={(p) => {
+                        const next = new URLSearchParams(params);
+                        if (p) next.set('page', String(p));
+                        else next.delete('page');
+                        setParams(next);
+                      }}
+                    />
+                  </>
+                )}
+              </>
+            )}
           </section>
-        )}
-
-        <section className="sr-section">
-          <div className="sr-section__head">
-            <h2>{t('search.profile.scoresTitle')}</h2>
-          </div>
-          {scorePage && scorePage.content.length === 0 && (
-            <p className="pl-liked__empty">{t('search.profile.noScores')}</p>
-          )}
-          {scorePage && scorePage.content.length > 0 && (
-            <>
-              <ScoreGrid scores={scorePage.content} />
-              <Pagination
-                page={scorePage.pageNumber}
-                totalPages={scorePage.totalPages}
-                totalElements={scorePage.totalElements}
-                onChange={(p) => {
-                  const next = new URLSearchParams(params);
-                  if (p) next.set('page', String(p));
-                  else next.delete('page');
-                  setParams(next);
-                }}
-              />
-            </>
-          )}
-        </section>
+        </div>
       </main>
+    </div>
+  );
+}
+
+type ProfileTab = 'scores' | 'albums' | 'about';
+
+const TABS: { id: ProfileTab; icon: IconName; readonly label: string }[] = [
+  {
+    id: 'scores',
+    icon: 'music',
+    get label() {
+      return t('search.profile.tabScores');
+    },
+  },
+  {
+    id: 'albums',
+    icon: 'layers',
+    get label() {
+      return t('search.profile.tabAlbums');
+    },
+  },
+  {
+    id: 'about',
+    icon: 'user',
+    get label() {
+      return t('search.profile.about');
+    },
+  },
+];
+
+function ProfileEmpty({ icon, title, text }: { icon: IconName; title: string; text: string }) {
+  return (
+    <div className="sx-empty">
+      <span className="sx-empty__icon" aria-hidden="true">
+        <Icon name={icon} size={28} />
+      </span>
+      <h3>{title}</h3>
+      <p>{text}</p>
     </div>
   );
 }

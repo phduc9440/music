@@ -30,6 +30,7 @@ import com.ptit.music_be.exception.AppException;
 import com.ptit.music_be.exception.code.AccountErrorCode;
 import com.ptit.music_be.repository.auth.MemberRepository;
 import com.ptit.music_be.repository.library.AlbumRepository;
+import com.ptit.music_be.repository.reward.PointsLedgerRepository;
 import com.ptit.music_be.repository.score.ScoreRepository;
 import com.ptit.music_be.service.library.AlbumService;
 import com.ptit.music_be.service.score.ScoreService;
@@ -47,6 +48,9 @@ class MemberDirectoryServiceImplTest {
 
     @Mock
     AlbumRepository albumRepository;
+
+    @Mock
+    PointsLedgerRepository pointsLedgerRepository;
 
     @Mock
     ScoreService scoreService;
@@ -68,7 +72,7 @@ class MemberDirectoryServiceImplTest {
 
     @Test
     void searchMatchesNameCaseInsensitivelyAndNeverReturnsEmail() {
-        when(memberRepository.searchByName(eq("%lan%"), any(Pageable.class)))
+        when(memberRepository.searchByName(eq("%lan%"), eq("lan%"), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(member("m1", MemberStatus.ACTIVE))));
         when(scoreRepository.countPublicByMember("m1")).thenReturn(3L);
 
@@ -84,7 +88,7 @@ class MemberDirectoryServiceImplTest {
     @Test
     void blankKeywordReturnsNothingWithoutQuerying() {
         assertThat(service.search("   ", 0, 12).getContent()).isEmpty();
-        verify(memberRepository, never()).searchByName(anyString(), any(Pageable.class));
+        verify(memberRepository, never()).searchByName(anyString(), anyString(), any(Pageable.class));
     }
 
     @Test
@@ -94,5 +98,22 @@ class MemberDirectoryServiceImplTest {
         AppException ex = catchThrowableOfType(AppException.class, () -> service.getProfile("m2"));
 
         assertThat(ex.getErrorCode()).isEqualTo(AccountErrorCode.USER_NOT_EXISTED);
+    }
+
+    @Test
+    void searchReportsContributionAsXpPlusPointsPerPublicScore() {
+        when(memberRepository.searchByName(eq("%lan%"), eq("lan%"), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(member("m1", MemberStatus.ACTIVE))));
+        when(scoreRepository.countPublicByMember("m1")).thenReturn(3L);
+        when(pointsLedgerRepository.sumXpByMembers(any()))
+                .thenReturn(java.util.Collections.singletonList(new Object[] {"m1", 120L}));
+
+        PageResponse<PublicMemberResponse> res = service.search("lan", 0, 12);
+
+        // 120 XP + 3 bản công khai x 10 điểm
+        assertThat(res.getContent())
+                .singleElement()
+                .extracting(PublicMemberResponse::getContributionPoints)
+                .isEqualTo(150L);
     }
 }

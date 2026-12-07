@@ -68,6 +68,7 @@ import com.ptit.music_be.service.score.CopyOptions;
 import com.ptit.music_be.service.score.PublicScoreFilter;
 import com.ptit.music_be.service.score.ScoreCopyService;
 import com.ptit.music_be.service.score.ScoreFileService;
+import com.ptit.music_be.service.score.ScoreRanker;
 import com.ptit.music_be.service.score.ScoreService;
 import com.ptit.music_be.utils.ScoreTitles;
 import com.ptit.music_be.utils.SecurityUtils;
@@ -97,6 +98,7 @@ public class ScoreServiceImpl implements ScoreService {
     TagRepository tagRepository;
     MemberScoreRepository memberScoreRepository;
     ScoreReviewRepository scoreReviewRepository;
+    ScoreRanker scoreRanker;
     OfficialRequestRepository officialRequestRepository;
     ScoreTagRepository scoreTagRepository;
     ScoreFileService scoreFileService;
@@ -444,6 +446,29 @@ public class ScoreServiceImpl implements ScoreService {
             }
         }
         String key = sort == null ? "" : sort.trim().toUpperCase(Locale.ROOT);
+        if ("BEST".equals(key) || "CONTRIBUTORS".equals(key)) {
+            // Xếp hạng nhiều yếu tố (khớp từ khóa, lượt xem, điểm sao, đóng góp của người đăng): lấy ứng viên nhiều
+            // lượt xem
+            // nhất rồi xếp lại, xem ScoreRanking
+            Page<Score> candidates = scoreRepository.searchPublic(
+                    safeKeyword,
+                    safeDifficulty,
+                    safeTagId,
+                    safeComposerId,
+                    staffMin,
+                    staffMax,
+                    safeKey,
+                    PageRequest.of(0, RANK_CANDIDATES, Sort.by(Sort.Order.desc("viewCount"), Sort.Order.asc("id"))));
+            List<Score> ranked = scoreRanker.rank(
+                    candidates.getContent(),
+                    filter.keyword(),
+                    "BEST".equals(key) ? ScoreRanker.Mode.BEST : ScoreRanker.Mode.CONTRIBUTORS);
+            int from = Math.min(safePage * safeSize, ranked.size());
+            int to = Math.min(from + safeSize, ranked.size());
+            long total = Math.min(candidates.getTotalElements(), RANK_CANDIDATES);
+            return toExplorePage(new org.springframework.data.domain.PageImpl<>(
+                    ranked.subList(from, to), PageRequest.of(safePage, safeSize), total));
+        }
         Page<Score> result =
                 switch (key) {
                     case "", "NEWEST" ->
@@ -507,6 +532,9 @@ public class ScoreServiceImpl implements ScoreService {
         return toExplorePage(scoreRepository.findPublicByMember(
                 memberId == null ? "" : memberId, PageRequest.of(Math.max(page, 0), safeSize)));
     }
+
+    /** Số ứng viên tối đa được xếp hạng lại khi sắp xếp BEST / CONTRIBUTORS (lấy theo lượt xem giảm dần). */
+    private static final int RANK_CANDIDATES = 500;
 
     private PageResponse<ScoreSummaryResponse> toExplorePage(Page<Score> result) {
         PageResponse<ScoreSummaryResponse> page = toSummaryPage(result, false);

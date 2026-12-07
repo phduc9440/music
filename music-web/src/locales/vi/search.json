@@ -41,11 +41,29 @@
     "emptyAlbums": "Không có album công khai nào khớp từ khóa này.",
     "emptyTopics": "Không có chủ đề diễn đàn nào khớp từ khóa này.",
     "emptyComposers": "Không có nhạc sĩ nào khớp từ khóa này.",
-    "emptyGenres": "Không có thể loại nào khớp từ khóa này."
+    "emptyGenres": "Không có thể loại nào khớp từ khóa này.",
+    "clear": "Xóa từ khóa",
+    "searchAll": "Tìm trong tất cả",
+    "sortBy": "Sắp xếp theo",
+    "sort": {
+      "BEST": "Phù hợp nhất",
+      "VIEWS": "Xem nhiều nhất",
+      "RATING": "Đánh giá cao nhất",
+      "CONTRIBUTORS": "Người đóng góp nhiều",
+      "NEWEST": "Mới nhất"
+    },
+    "sortHint": {
+      "BEST": "Xếp theo độ khớp từ khóa, lượt xem, điểm đánh giá và mức đóng góp của người đăng. Bản của người đóng góp nhiều được đẩy lên.",
+      "VIEWS": "Bản nhạc được xem nhiều nhất lên trước.",
+      "RATING": "Bản nhạc có điểm sao cao nhất lên trước.",
+      "CONTRIBUTORS": "Bản nhạc của người đóng góp nhiều (công khai bản nhạc, đề xuất sửa được nhận, trả lời diễn đàn) lên trước.",
+      "NEWEST": "Bản nhạc mới đăng lên trước."
+    }
   },
   "people": {
     "counts": "{scores} bản nhạc công khai · {albums} album",
-    "viewProfile": "Xem trang cá nhân"
+    "viewProfile": "Xem trang cá nhân",
+    "contribution": "{points} điểm đóng góp"
   },
   "teams": {
     "members": "{count} thành viên"
@@ -59,7 +77,17 @@
     "scoresTitle": "Bản nhạc công khai",
     "noScores": "Người này chưa có bản nhạc công khai nào.",
     "notFoundTitle": "Không tìm thấy người dùng",
-    "notFoundText": "Tài khoản này không tồn tại hoặc đã bị khóa."
+    "notFoundText": "Tài khoản này không tồn tại hoặc đã bị khóa.",
+    "tabsLabel": "Nội dung trang cá nhân",
+    "tabScores": "Bản nhạc",
+    "tabAlbums": "Album",
+    "about": "Giới thiệu",
+    "noAlbums": "Người này chưa có album công khai nào.",
+    "joinedLabel": "Tham gia",
+    "scoresLabel": "Bản nhạc công khai",
+    "albumsLabel": "Album công khai",
+    "seeScores": "Xem bản nhạc",
+    "seeAlbums": "Xem album"
   },
   "topics": {
     "replies": "{count} trả lời",

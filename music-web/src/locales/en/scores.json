@@ -115,7 +115,9 @@
     "sort": {
       "NEWEST": "Newest",
       "VIEWS": "Most viewed",
-      "RATING": "Top rated"
+      "RATING": "Top rated",
+      "BEST": "Best match",
+      "CONTRIBUTORS": "Top contributors"
     },
     "staffsTitle": "Instrument / staves",
     "staffs": {

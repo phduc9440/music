@@ -1,5 +1,9 @@
 package com.ptit.music_be.service.member.impl;
 
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -17,9 +21,11 @@ import com.ptit.music_be.exception.AppException;
 import com.ptit.music_be.exception.code.AccountErrorCode;
 import com.ptit.music_be.repository.auth.MemberRepository;
 import com.ptit.music_be.repository.library.AlbumRepository;
+import com.ptit.music_be.repository.reward.PointsLedgerRepository;
 import com.ptit.music_be.repository.score.ScoreRepository;
 import com.ptit.music_be.service.library.AlbumService;
 import com.ptit.music_be.service.member.MemberDirectoryService;
+import com.ptit.music_be.service.score.ScoreRanking;
 import com.ptit.music_be.service.score.ScoreService;
 
 import lombok.AccessLevel;
@@ -36,6 +42,7 @@ public class MemberDirectoryServiceImpl implements MemberDirectoryService {
     MemberRepository memberRepository;
     ScoreRepository scoreRepository;
     AlbumRepository albumRepository;
+    PointsLedgerRepository pointsLedgerRepository;
     ScoreService scoreService;
     AlbumService albumService;
 
@@ -50,10 +57,14 @@ public class MemberDirectoryServiceImpl implements MemberDirectoryService {
                     .pageSize(pageSize)
                     .build();
         }
-        String kw = "%" + keyword.trim().toLowerCase() + "%";
-        Page<Member> result = memberRepository.searchByName(kw, PageRequest.of(Math.max(page, 0), pageSize));
+        String word = keyword.trim().toLowerCase();
+        Page<Member> result = memberRepository.searchByName(
+                "%" + word + "%", word + "%", PageRequest.of(Math.max(page, 0), pageSize));
+        Map<String, Long> xp = sums(pointsLedgerRepository.sumXpByMembers(ids(result.getContent())));
         return PageResponse.<PublicMemberResponse>builder()
-                .content(result.getContent().stream().map(this::toResponse).toList())
+                .content(result.getContent().stream()
+                        .map(m -> toResponse(m, xp.getOrDefault(m.getId(), 0L)))
+                        .toList())
                 .pageNumber(result.getNumber())
                 .pageSize(result.getSize())
                 .totalElements(result.getTotalElements())
@@ -66,7 +77,10 @@ public class MemberDirectoryServiceImpl implements MemberDirectoryService {
     public PublicProfileResponse getProfile(String memberId) {
         Member member = findActive(memberId);
         return PublicProfileResponse.builder()
-                .member(toResponse(member))
+                .member(toResponse(
+                        member,
+                        sums(pointsLedgerRepository.sumXpByMembers(List.of(member.getId())))
+                                .getOrDefault(member.getId(), 0L)))
                 .albums(albumService.getPublicAlbumsOfMember(member.getId()))
                 .build();
     }
@@ -85,15 +99,31 @@ public class MemberDirectoryServiceImpl implements MemberDirectoryService {
                 .orElseThrow(() -> new AppException(AccountErrorCode.USER_NOT_EXISTED));
     }
 
-    private PublicMemberResponse toResponse(Member m) {
+    private static List<String> ids(List<Member> members) {
+        return members.isEmpty()
+                ? List.of("")
+                : members.stream().map(Member::getId).toList();
+    }
+
+    private static Map<String, Long> sums(List<Object[]> rows) {
+        Map<String, Long> map = new HashMap<>();
+        for (Object[] row : rows) {
+            map.put((String) row[0], row[1] == null ? 0L : ((Number) row[1]).longValue());
+        }
+        return map;
+    }
+
+    private PublicMemberResponse toResponse(Member m, long xp) {
         long albums = albumRepository
                 .findByMemberIdAndVisibilityOrderByUpdatedAtDesc(m.getId(), AlbumVisibility.PUBLIC)
                 .size();
+        long publicScores = scoreRepository.countPublicByMember(m.getId());
         return PublicMemberResponse.builder()
                 .id(m.getId())
                 .fullName(m.getFullName())
                 .avatarUrl(m.getAvatarUrl())
-                .publicScoreCount(scoreRepository.countPublicByMember(m.getId()))
+                .publicScoreCount(publicScores)
+                .contributionPoints(ScoreRanking.contribution(xp, publicScores))
                 .publicAlbumCount(albums)
                 .joinedAt(m.getCreatedAt())
                 .build();

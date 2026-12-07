@@ -279,6 +279,25 @@
   color: var(--ui-primary);
 }
 
+.app-search__text.has-value {
+  color: var(--ui-text);
+  font-weight: 600;
+}
+
+.app-search__scope {
+  flex: none;
+  max-width: 40%;
+  padding: 0.1rem 0.6rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--ui-primary-soft);
+  color: var(--ui-primary);
+  font-size: var(--ui-text-xs);
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .app-search__text {
   flex: 1;
   min-width: 0;
@@ -467,6 +486,23 @@
     width: 40px;
     padding: 0;
     justify-content: center;
+  }
+}
+
+/* Đang xem kết quả tìm kiếm: ô tìm mở rộng vừa đủ để thấy từ khóa đã gõ (nhãn loại chỉ hiện khi đủ rộng, từ 1441px) */
+@media (min-width: 1181px) and (max-width: 1440px) {
+  .app-search--filled {
+    width: 190px;
+    padding: 0 0.85rem;
+    justify-content: flex-start;
+  }
+
+  .app-search--filled .app-search__text {
+    display: block;
+  }
+
+  .app-search__scope {
+    display: none;
   }
 }
 

@@ -111,7 +111,7 @@ public class ScoreController {
     @GetMapping("/public")
     @Operation(
             summary = "Explore: scores that are PUBLIC; keyword (title/composer), difficulty, tagId, composerId, "
-                    + "staffs (1 | 2 | 3 = three or more), key (e.g. G, Am); sort: NEWEST (default) | VIEWS | RATING",
+                    + "staffs (1 | 2 | 3 = three or more), key (e.g. G, Am); sort: NEWEST (default) | VIEWS | RATING | BEST (keyword match + views + rating + author contribution) | CONTRIBUTORS",
             description = "Cards carry ownerName (never the owner's email), viewCount, ratingAverage and ratingCount.",
             security = @SecurityRequirement(name = "bearerAuth"))
     public ApiResponse<PageResponse<ScoreSummaryResponse>> getPublicScores(
