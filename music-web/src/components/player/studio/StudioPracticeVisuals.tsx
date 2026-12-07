@@ -3,6 +3,7 @@ import type { CSSProperties, PointerEvent } from 'react';
 import type { StudioEventResult, StudioInputSource } from '../../../types';
 import type { StudioVisualNote } from '../engine/studioSchedule';
 import { STUDIO_KEYBOARD_MAP } from '../engine/studioKeyboardMap';
+import { visibleStudioNoteOccurrences } from './studioVisualNoteWindow';
 import { t } from '../../../i18n/core';
 
 const SEMITONE_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
@@ -155,14 +156,12 @@ export function StudioWaterfall({
   feedback,
   waitForInput = false,
 }: VisualNoteProps) {
-  const cycles = visibleCycleOffsets(elapsedMs, durationMs, loop);
-  const visibleNotes = cycles.flatMap((cycleOffset) =>
-    notes
-      .filter((note) => {
-        const untilHit = note.expectedMs + cycleOffset - elapsedMs;
-        return untilHit >= -180 && untilHit <= WATERFALL_WINDOW_MS;
-      })
-      .map((note) => ({ ...note, expectedMs: note.expectedMs + cycleOffset })),
+  const visibleNotes = visibleStudioNoteOccurrences(
+    notes,
+    elapsedMs,
+    durationMs,
+    loop,
+    WATERFALL_WINDOW_MS,
   );
   const visibleFeedback = feedback.filter(
     (event) => feedbackElapsedMs - event.atMs >= 0 && feedbackElapsedMs - event.atMs <= FEEDBACK_LIFETIME_MS,

@@ -23,8 +23,8 @@
     "practiceScope": "Practice range",
     "fullScore": "Entire score",
     "fullScoreHint": "Play once from the beginning to the end.",
-    "repeatSection": "Repeat a passage",
-    "repeatSectionHint": "Choose the first and last measures; the passage will repeat during practice.",
+    "practiceSection": "Practice a passage",
+    "practiceSectionHint": "Choose the first and last measures; the session ends when the passage is complete.",
     "selectedSection": "Selected range",
     "fromMeasure": "From measure",
     "toMeasure": "To measure",
@@ -77,6 +77,12 @@
     "playPrompt": "Play a note to begin",
     "waitPrompt": "Play the notes waiting at the line to continue",
     "finished": "Practice complete",
+    "startingAgain": "Preparing your next practice session…",
+    "completedTitle": "Practice session complete",
+    "completedMessage": "View your evaluation or start practicing again now.",
+    "viewEvaluation": "View evaluation",
+    "viewEvaluationCountdown": "Automatically opening the evaluation in {seconds} seconds.",
+    "practiceAgain": "Practice again now",
     "getReady": "Get ready"
   },
   "micTest": {

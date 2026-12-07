@@ -13,7 +13,7 @@
     "lint:i18n": "node scripts/check-i18n.mjs",
     "test:editor": "node --experimental-strip-types --import ./tests/editor/support/setup.mjs --test tests/editor/*.test.mjs tests/record/*.test.mjs",
     "eval:record": "node --experimental-strip-types --import ./tests/editor/support/setup.mjs ../tools/eval_record.mjs",
-    "test:studio": "node --experimental-strip-types --test tests/studio/FreeRunScorer.test.mjs tests/studio/WaitModeScorer.test.mjs tests/studio/StudioSchedule.test.mjs tests/studio/MicAudioWindowBuffer.test.mjs tests/studio/MicResampler.test.mjs tests/studio/StudioKeyboardMap.test.mjs tests/studio/WebMidiInput.test.mjs tests/studio/MicNoteScoring.test.mjs tests/studio/EarlyRelease.test.mjs tests/studio/StudioPauseTiming.test.mjs",
+    "test:studio": "node --experimental-strip-types --test tests/studio/FreeRunScorer.test.mjs tests/studio/WaitModeScorer.test.mjs tests/studio/StudioSchedule.test.mjs tests/studio/MicAudioWindowBuffer.test.mjs tests/studio/MicResampler.test.mjs tests/studio/StudioKeyboardMap.test.mjs tests/studio/WebMidiInput.test.mjs tests/studio/MicNoteScoring.test.mjs tests/studio/EarlyRelease.test.mjs tests/studio/StudioPauseTiming.test.mjs tests/studio/StudioVisualNoteWindow.test.mjs",
     "format": "prettier --write \"src/**/*.{ts,tsx,css,json}\"",
     "preview": "vite preview",
     "check:contrast": "node scripts/check-contrast.mjs"

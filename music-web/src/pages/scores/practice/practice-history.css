@@ -465,22 +465,14 @@
 .pr-dial[data-tone='low'] {
   --pr-tone: var(--pr-low);
 }
-.pr-dial__grade,
 .pr-dial__pct {
   position: relative;
   line-height: 1;
 }
-.pr-dial__grade {
-  font-family: var(--ui-font-display);
-  font-size: 1.35rem;
-  font-weight: 700;
-  color: var(--pr-tone);
-}
 .pr-dial__pct {
-  margin-top: 0.15rem;
-  color: var(--ui-text-2);
-  font-size: 0.62rem;
-  font-weight: 600;
+  color: var(--pr-tone);
+  font-size: 0.76rem;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 .pr-dial--lg {
@@ -490,11 +482,8 @@
 .pr-dial--lg::before {
   inset: 9px;
 }
-.pr-dial--lg .pr-dial__grade {
-  font-size: 2.1rem;
-}
 .pr-dial--lg .pr-dial__pct {
-  font-size: 0.8rem;
+  font-size: 1rem;
 }
 @keyframes pr-dial-in {
   from {

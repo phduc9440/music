@@ -52,17 +52,14 @@ export default function StudioSessionReport() {
                   {report.title}
                 </p>
               </div>
-              {/* điểm của phiên và hai lối đi tiếp: luyện lại ngay bài này, hoặc về trang bản nhạc */}
+              {/* hai lối đi tiếp từ báo cáo */}
               <div className="studio-report__head-side">
-                <strong className="studio-report__grade">
-                  {report.grade} · {report.scorePoints}
-                </strong>
                 <div className="studio-report__actions">
                   <Link className="sc-btn" to={`/scores/${report.scoreId}`}>
                     <Icon name="music" size={16} />
                     {t('studioReport.report.openScore')}
                   </Link>
-                  <Link className="sc-btn sc-btn--primary" to={`/studio/scores/${report.scoreId}/play`}>
+                  <Link className="sc-btn sc-btn--primary" to={`/studio/scores/${report.scoreId}/play?autostart=1`}>
                     <Icon name="refresh" size={16} />
                     {t('studioReport.report.practiceAgain')}
                   </Link>
@@ -114,11 +111,7 @@ export default function StudioSessionReport() {
             </section>
 
             <section className="studio-report__section">
-              <h2>{t('studioReport.report.comparison')}</h2>
-              <p>
-                {t('studioReport.report.previous')}: {report.comparison.previousScorePoints ?? '—'} ·{' '}
-                {t('studioReport.report.best')}: {report.comparison.bestScorePoints ?? '—'}
-              </p>
+              <h2>{t('studioReport.report.status')}</h2>
               {report.comparison.isNewBest && <strong>{t('studioReport.report.newBest')}</strong>}
               <p>
                 {t('studioReport.report.completed')}: {report.isCompleted ? t('common.yes') : t('common.no')}
