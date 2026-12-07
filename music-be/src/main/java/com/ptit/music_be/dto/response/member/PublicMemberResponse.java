@@ -17,5 +17,8 @@ public class PublicMemberResponse {
     String avatarUrl;
     long publicScoreCount;
     long publicAlbumCount;
+    /** Điểm đóng góp = tổng XP + 10 điểm mỗi bản nhạc công khai; người tìm "Mọi người" được xếp theo số này. */
+    long contributionPoints;
+
     LocalDateTime joinedAt;
 }

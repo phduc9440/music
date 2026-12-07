@@ -41,11 +41,29 @@
     "emptyAlbums": "No public album matches this keyword.",
     "emptyTopics": "No forum topic matches this keyword.",
     "emptyComposers": "No composer matches this keyword.",
-    "emptyGenres": "No genre matches this keyword."
+    "emptyGenres": "No genre matches this keyword.",
+    "clear": "Clear search",
+    "searchAll": "Search everything",
+    "sortBy": "Sort by",
+    "sort": {
+      "BEST": "Best match",
+      "VIEWS": "Most viewed",
+      "RATING": "Top rated",
+      "CONTRIBUTORS": "Top contributors",
+      "NEWEST": "Newest"
+    },
+    "sortHint": {
+      "BEST": "Ranked by keyword match, views, rating and the author's contribution. Scores from top contributors are pushed up.",
+      "VIEWS": "Most viewed scores first.",
+      "RATING": "Highest rated scores first.",
+      "CONTRIBUTORS": "Scores from top contributors (published scores, accepted suggestions, forum answers) first.",
+      "NEWEST": "Newest scores first."
+    }
   },
   "people": {
     "counts": "{scores} public scores · {albums} albums",
-    "viewProfile": "View profile"
+    "viewProfile": "View profile",
+    "contribution": "{points} contribution points"
   },
   "teams": {
     "members_one": "{count} member",
@@ -62,7 +80,17 @@
     "scoresTitle": "Public scores",
     "noScores": "This person has no public scores yet.",
     "notFoundTitle": "User not found",
-    "notFoundText": "This account doesn't exist or has been locked."
+    "notFoundText": "This account doesn't exist or has been locked.",
+    "tabsLabel": "Profile content",
+    "tabScores": "Scores",
+    "tabAlbums": "Albums",
+    "about": "About",
+    "noAlbums": "This person has no public albums yet.",
+    "joinedLabel": "Joined",
+    "scoresLabel": "Public scores",
+    "albumsLabel": "Public albums",
+    "seeScores": "See scores",
+    "seeAlbums": "See albums"
   },
   "topics": {
     "replies_one": "{count} reply",

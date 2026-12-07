@@ -80,6 +80,29 @@ export const fold = (text: string) =>
     .replace(/đ/gi, 'd')
     .toLowerCase(); // i18n-ignore: bỏ dấu
 
+/**
+ * Các đoạn [từ, đến) của `text` khớp `query` khi bỏ dấu và hoa thường. Bỏ dấu có thể đổi độ dài chuỗi nên dựng bản đồ
+ * từ vị trí trong chuỗi đã bỏ dấu về vị trí trong chuỗi gốc.
+ */
+export function matchRanges(text: string, query: string): [number, number][] {
+  const needle = fold(query.trim());
+  if (!needle || !text) return [];
+  let folded = '';
+  const origin: number[] = [];
+  for (let i = 0; i < text.length; i++) {
+    const piece = fold(text[i]);
+    for (let k = 0; k < piece.length; k++) origin.push(i);
+    folded += piece;
+  }
+  const ranges: [number, number][] = [];
+  let at = folded.indexOf(needle);
+  while (at !== -1) {
+    ranges.push([origin[at], origin[at + needle.length - 1] + 1]);
+    at = folded.indexOf(needle, at + needle.length);
+  }
+  return ranges;
+}
+
 // ---- Tìm gần đây (lưu trên máy, giống ô tìm của Facebook)
 const RECENT_KEY = 'recentSearches';
 const RECENT_MAX = 6;

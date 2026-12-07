@@ -111,7 +111,9 @@
     "sort": {
       "NEWEST": "Mới nhất",
       "VIEWS": "Xem nhiều",
-      "RATING": "Đánh giá cao"
+      "RATING": "Đánh giá cao",
+      "BEST": "Phù hợp nhất",
+      "CONTRIBUTORS": "Người đóng góp nhiều"
     },
     "staffsTitle": "Nhạc cụ / số khuông",
     "staffs": {

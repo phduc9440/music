@@ -8,7 +8,7 @@ export default function MemberAvatar({ member, size = 'md' }: { member: PublicMe
   if (member.avatarUrl && !broken) {
     return (
       <img
-        className={`sr-avatar sr-avatar--${size}`}
+        className={`sx-avatar sx-avatar--${size}`}
         src={member.avatarUrl}
         alt=""
         loading="lazy"
@@ -17,7 +17,7 @@ export default function MemberAvatar({ member, size = 'md' }: { member: PublicMe
     );
   }
   return (
-    <span className={`sr-avatar sr-avatar--${size} sr-avatar--initial`} aria-hidden="true">
+    <span className={`sx-avatar sx-avatar--${size} sx-avatar--initial`} aria-hidden="true">
       {member.fullName.trim().charAt(0).toUpperCase()}
     </span>
   );

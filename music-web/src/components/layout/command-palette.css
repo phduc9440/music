@@ -354,3 +354,11 @@
     font-size: 0.82rem;
   }
 }
+
+/* chữ khớp từ khóa trong kết quả: nền nhấn nhạt, không đổi độ đậm để dòng không nhảy */
+.cmdk__label .sx-mark {
+  padding: 0 0.1em;
+  border-radius: 4px;
+  background: color-mix(in oklab, var(--ui-primary) 22%, transparent);
+  color: inherit;
+}

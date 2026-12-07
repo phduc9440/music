@@ -23,16 +23,21 @@ public interface MemberRepository extends JpaRepository<Member, String> {
     /**
      * Tìm người dùng theo tên hiển thị (không tìm theo email để không lộ email), chỉ tài khoản đang hoạt động và
      * không phải tài khoản quản trị (có vai trò nào khác USER: ADMIN, SUPER_ADMIN hay vai trò nhân viên tự tạo).
-     * {@code keyword} đã viết thường và bọc %...%. Người có nhiều bản nhạc công khai lên trước.
+     * {@code keyword} đã viết thường và bọc %...%, {@code prefix} là cùng từ khóa dạng bắt đầu bằng (...%). Xếp hạng: tên
+     * bắt đầu bằng từ khóa trước, rồi người đóng góp nhiều (XP trong sổ điểm + 10 điểm mỗi bản nhạc công khai) lên trước.
      */
     @Query("""
 			select m from Member m
 			where m.status = com.ptit.music_be.dto.enums.auth.MemberStatus.ACTIVE
 			and lower(m.fullName) like :keyword
 			and not exists (select 1 from MemberRole mr where mr.member = m and mr.role.name <> 'USER')
-			order by (select count(s) from Score s where s.member = m and s.visibility = 'PUBLIC') desc, m.fullName
+			order by case when lower(m.fullName) like :prefix then 0 else 1 end,
+			(coalesce((select sum(p.xp) from PointsLedgerEntry p where p.memberId = m.id), 0)
+				+ 10 * (select count(s) from Score s where s.member = m and s.visibility = 'PUBLIC'
+					and s.originalScoreId is null)) desc,
+			m.fullName
 			""")
-    Page<Member> searchByName(@Param("keyword") String keyword, Pageable pageable);
+    Page<Member> searchByName(@Param("keyword") String keyword, @Param("prefix") String prefix, Pageable pageable);
 
     /**
      * Khóa dòng thành viên (trong transaction) để các lần upload/chạy lại song song của cùng một người được xếp hàng,

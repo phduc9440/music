@@ -39,7 +39,8 @@ export const scoreApi = {
     staffs?: 1 | 2 | 3;
     /** Khóa nhạc, ví dụ "G", "Am". */
     key?: string;
-    sort?: 'NEWEST' | 'VIEWS' | 'RATING';
+    /** BEST: khớp từ khóa + lượt xem + điểm sao + đóng góp của người đăng. CONTRIBUTORS: người đóng góp nhiều lên trước. */
+    sort?: 'NEWEST' | 'VIEWS' | 'RATING' | 'BEST' | 'CONTRIBUTORS';
   }) =>
     // Khách chưa đăng nhập xem Khám phá qua API công khai (cùng bộ lọc, cùng kết quả)
     apiClient.get<ApiResponse<PageResult<ScoreSummary>>>(isGuest() ? '/public/scores' : '/scores/public', { params }),
