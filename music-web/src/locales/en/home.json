@@ -244,5 +244,24 @@
     "viewAll": "Open the forum",
     "title": "Ask the community",
     "lead": "Latest threads from fellow musicians"
+  },
+  "top": {
+    "scoresTitle": "Top scores",
+    "usersTitle": "Top contributors",
+    "albumsTitle": "Top albums",
+    "viewAll": "See more",
+    "rank": "Rank {n}",
+    "views": "Views in the period",
+    "rating": "Rating",
+    "likes": "Likes",
+    "periodLabel": "Time range",
+    "period": {
+      "WEEK": "Week",
+      "MONTH": "Month",
+      "YEAR": "Year"
+    },
+    "empty": "No data in this period yet",
+    "pointsHint": "Contribution points = XP earned in the period from published scores, accepted suggestions, forum answers…",
+    "pointsUnit": "points"
   }
 }

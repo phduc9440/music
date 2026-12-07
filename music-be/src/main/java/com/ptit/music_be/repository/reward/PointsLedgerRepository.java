@@ -25,6 +25,12 @@ public interface PointsLedgerRepository extends JpaRepository<PointsLedgerEntry,
 
     List<PointsLedgerEntry> findTop20ByMemberIdOrderByCreatedAtDesc(String memberId);
 
+    /** Tổng XP của nhiều người trong khoảng từ {@code since}: mỗi dòng [memberId, tổng xp]. */
+    @Query("select p.memberId, sum(p.xp) from PointsLedgerEntry p where p.memberId in :memberIds"
+            + " and p.createdAt >= :since group by p.memberId")
+    List<Object[]> sumXpByMembersSince(
+            @Param("memberIds") java.util.Collection<String> memberIds, @Param("since") java.time.LocalDateTime since);
+
     /** Tổng XP của nhiều người một lượt: mỗi dòng [memberId, tổng xp] (người chưa có điểm thì không có dòng). */
     @Query("select p.memberId, sum(p.xp) from PointsLedgerEntry p where p.memberId in :memberIds group by p.memberId")
     List<Object[]> sumXpByMembers(@Param("memberIds") java.util.Collection<String> memberIds);

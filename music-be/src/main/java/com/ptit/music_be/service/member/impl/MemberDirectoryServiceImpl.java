@@ -38,6 +38,7 @@ import lombok.experimental.FieldDefaults;
 public class MemberDirectoryServiceImpl implements MemberDirectoryService {
 
     static int MAX_PAGE_SIZE = 48;
+    static int MAX_TOP = 20;
 
     MemberRepository memberRepository;
     ScoreRepository scoreRepository;
@@ -70,6 +71,23 @@ public class MemberDirectoryServiceImpl implements MemberDirectoryService {
                 .totalElements(result.getTotalElements())
                 .totalPages(result.getTotalPages())
                 .build();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<PublicMemberResponse> topContributors(java.time.LocalDateTime since, int limit) {
+        List<Member> top =
+                memberRepository.topContributorsSince(since, PageRequest.of(0, Math.min(Math.max(limit, 1), MAX_TOP)));
+        Map<String, Long> xp = sums(pointsLedgerRepository.sumXpByMembersSince(ids(top), since));
+        return top.stream()
+                .map(m -> {
+                    PublicMemberResponse r = toResponse(m, xp.getOrDefault(m.getId(), 0L));
+                    // Điểm hiển thị là XP kiếm được trong khoảng (toResponse mặc định tính tổng XP + 10 điểm mỗi bản
+                    // công khai)
+                    r.setContributionPoints(xp.getOrDefault(m.getId(), 0L));
+                    return r;
+                })
+                .toList();
     }
 
     @Override

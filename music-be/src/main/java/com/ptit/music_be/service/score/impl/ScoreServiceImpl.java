@@ -56,6 +56,7 @@ import com.ptit.music_be.repository.auth.MemberRepository;
 import com.ptit.music_be.repository.library.TagRepository;
 import com.ptit.music_be.repository.score.MemberScoreRepository;
 import com.ptit.music_be.repository.score.OfficialRequestRepository;
+import com.ptit.music_be.repository.score.ScoreCounterRepository;
 import com.ptit.music_be.repository.score.ScoreFileRepository;
 import com.ptit.music_be.repository.score.ScoreRepository;
 import com.ptit.music_be.repository.score.ScoreReviewRepository;
@@ -99,6 +100,7 @@ public class ScoreServiceImpl implements ScoreService {
     MemberScoreRepository memberScoreRepository;
     ScoreReviewRepository scoreReviewRepository;
     ScoreRanker scoreRanker;
+    ScoreCounterRepository scoreCounterRepository;
     OfficialRequestRepository officialRequestRepository;
     ScoreTagRepository scoreTagRepository;
     ScoreFileService scoreFileService;
@@ -525,6 +527,31 @@ public class ScoreServiceImpl implements ScoreService {
     }
 
     /** Thẻ ở trang Khám phá: thêm tên người chia sẻ, lượt xem và điểm sao; không lộ email chủ sở hữu. */
+    @Override
+    @Transactional(readOnly = true)
+    public List<ScoreSummaryResponse> getTopScoresSince(java.time.LocalDate since, int limit) {
+        int size = Math.min(Math.max(limit, 1), MAX_PAGE_SIZE);
+        // Lấy dư ứng viên theo lượt xem trong khoảng rồi xếp lại có tính điểm sao và đóng góp của người đăng
+        List<Object[]> rows = scoreCounterRepository.topViewedSince(since, size * 5);
+        Map<String, Long> views = new LinkedHashMap<>();
+        for (Object[] row : rows) {
+            views.put((String) row[0], ((Number) row[1]).longValue());
+        }
+        if (views.isEmpty()) {
+            return List.of();
+        }
+        List<Score> candidates = scoreRepository.findAllById(views.keySet()).stream()
+                .filter(s -> Visibility.PUBLIC.name().equals(s.getVisibility()) && s.getOriginalScoreId() == null)
+                .toList();
+        List<Score> top = scoreRanker.rank(candidates, "", ScoreRanker.Mode.BEST, views).stream()
+                .limit(size)
+                .toList();
+        List<ScoreSummaryResponse> cards = toExplorePage(new org.springframework.data.domain.PageImpl<>(top))
+                .getContent();
+        cards.forEach(card -> card.setViewCount(views.getOrDefault(card.getId(), 0L)));
+        return cards;
+    }
+
     @Override
     @Transactional(readOnly = true)
     public PageResponse<ScoreSummaryResponse> getPublicScoresOfMember(String memberId, int page, int size) {

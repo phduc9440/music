@@ -41,6 +41,14 @@ public class ScoreRanker {
 
     @Transactional(readOnly = true)
     public List<Score> rank(List<Score> candidates, String keyword, Mode mode) {
+        return rank(candidates, keyword, mode, null);
+    }
+
+    /**
+     * Như {@link #rank(List, String, Mode)} nhưng lượt xem lấy từ {@code viewsOverride} (id bản nhạc -> lượt xem trong một
+     * khoảng, dùng cho "Top" theo tuần / tháng / năm); null hoặc thiếu id thì dùng tổng lượt xem của bản nhạc.
+     */
+    public List<Score> rank(List<Score> candidates, String keyword, Mode mode, Map<String, Long> viewsOverride) {
         if (candidates.size() < 2) {
             return candidates;
         }
@@ -57,7 +65,9 @@ public class ScoreRanker {
             ScoreReviewRepository.ScoreRatingStats stats = ratings.get(s.getId());
             double avg = stats == null || stats.getAverage() == null ? 0 : stats.getAverage();
             long count = stats == null || stats.getRatingCount() == null ? 0 : stats.getRatingCount();
-            long views = s.getViewCount() == null ? 0 : s.getViewCount();
+            long views = viewsOverride != null && viewsOverride.containsKey(s.getId())
+                    ? viewsOverride.get(s.getId())
+                    : s.getViewCount() == null ? 0 : s.getViewCount();
             author.put(s.getId(), contrib);
             relevance.put(
                     s.getId(),

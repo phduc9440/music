@@ -48,7 +48,7 @@
 }
 
 /* ---- chuyên mục ---- */
-.fm-cats {
+.fm-catbar {
   display: flex;
   gap: 0.25rem;
   margin-bottom: 1rem;
@@ -56,10 +56,11 @@
   overflow-x: auto;
 }
 
-.fm-cat {
+.fm-catbar__tab {
   flex: none;
-  min-height: 44px;
-  padding: 0.55rem 0.9rem;
+  min-height: 36px;
+  padding: 0.3rem 0.75rem;
+  font-size: 0.875rem;
   border: 0;
   border-bottom: 2px solid transparent;
   background: none;
@@ -69,28 +70,28 @@
   cursor: pointer;
 }
 
-.fm-cat span {
+.fm-catbar__tab span {
   margin-left: 0.25rem;
   color: var(--ui-text-3);
   font-weight: 500;
   font-size: var(--ui-text-sm);
 }
 
-.fm-cat:hover {
+.fm-catbar__tab:hover {
   color: var(--ui-text);
 }
 
 /* chuyên mục đang chọn: gạch chân vàng ô liu (điểm nhấn của bảng màu), chữ đậm */
-.fm-cat--on {
+.fm-catbar__tab.is-on {
   border-bottom: 3px solid var(--ui-highlight);
   color: var(--ui-text);
 }
 
-.fm-cat--on span {
+.fm-catbar__tab.is-on span {
   color: var(--ui-highlight-ink);
 }
 
-.fm-cat:focus-visible,
+.fm-catbar__tab:focus-visible,
 .fm-chip:focus-visible,
 .fm-tab:focus-visible,
 .fm-react__btn:focus-visible,
@@ -114,9 +115,10 @@
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  width: min(100%, 360px);
-  min-height: 44px;
-  padding: 0 0.85rem;
+  width: min(100%, 320px);
+  min-height: 36px;
+  padding: 0 0.75rem;
+  font-size: 0.875rem;
   border: 1px solid var(--ui-border-strong);
   border-radius: 999px;
   background: var(--ui-surface);
@@ -146,8 +148,9 @@
 }
 
 .fm-chip {
-  min-height: 44px;
-  padding: 0 0.9rem;
+  min-height: 34px;
+  padding: 0 0.75rem;
+  font-size: 0.85rem;
   border: 1px solid var(--ui-border-strong);
   border-radius: 999px;
   background: var(--ui-surface);
@@ -170,7 +173,9 @@
 }
 
 .fm-sort select {
-  min-height: 44px;
+  min-height: 34px;
+  padding-block: 0.15rem;
+  font-size: 0.85rem;
   width: auto;
 }
 

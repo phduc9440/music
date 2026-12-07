@@ -74,6 +74,12 @@ public interface ScoreService {
     /** Trang Khám phá với đủ bộ lọc (nhạc sĩ, số khuông, khóa nhạc; mục 5.4). */
     PageResponse<ScoreSummaryResponse> getPublicScores(int page, int size, PublicScoreFilter filter, String sort);
 
+    /**
+     * Top bản nhạc công khai theo lượt xem từ ngày {@code since} (kết hợp điểm sao và đóng góp của người đăng, xem
+     * ScoreRanking). {@code viewCount} của mỗi thẻ là lượt xem trong khoảng, không phải tổng.
+     */
+    List<ScoreSummaryResponse> getTopScoresSince(java.time.LocalDate since, int limit);
+
     /** Bản nhạc công khai của một người (trang hồ sơ công khai), mới nhất trước. */
     PageResponse<ScoreSummaryResponse> getPublicScoresOfMember(String memberId, int page, int size);
 

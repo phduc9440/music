@@ -1,0 +1,390 @@
+/* Một phần của trang chủ cho "Top": tiêu đề giữa trang, rồi tab Tuần/Tháng/Năm và danh sách. Dùng chung hai trang chủ. */
+.ht-section {
+  display: grid;
+  gap: 32px;
+  justify-items: center;
+  width: 100%;
+  max-width: 1240px;
+  margin-inline: auto;
+  padding-inline: clamp(1rem, 3vw, 2rem);
+}
+
+.ht-section__title {
+  min-width: 0;
+  margin: 0;
+  font-family: var(--ui-font-display);
+  font-size: clamp(2rem, 3.2vw, 2.625rem);
+  line-height: 1.15;
+  letter-spacing: 0.01em;
+  text-align: center;
+  text-wrap: balance;
+}
+
+/* "Top" ở hai trang chủ (tiền tố ht-). Màu lấy từ token --ui-* nên theo theme sáng/tối. */
+.ht {
+  display: grid;
+  gap: 1.25rem;
+  justify-items: center;
+}
+
+/* mỗi thẻ là một hạng; nhiều cột khi đủ rộng nên danh sách 6 hạng không bị kéo dài thành một cột dài */
+.ht__list {
+  display: grid;
+  /* hai cột dọc ở cả trang khách và trang đã đăng nhập: hạng 1-5 ở cột trái, 6-10 ở cột phải (điền theo cột, 1 cột khi màn hẹp) */
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(5, auto);
+  grid-auto-flow: column;
+  gap: 0.75rem 1rem;
+  width: min(100%, 1180px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ht__list li {
+  min-width: 0;
+}
+
+.ht__all {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  min-height: 44px;
+  padding: 0 0.5rem 0 1.1rem;
+  border: 1px solid var(--ui-border);
+  border-radius: 999px;
+  background: var(--ui-surface);
+  color: var(--ui-primary);
+  font-size: 0.92rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.ht__all:hover,
+.ht__all:focus-visible {
+  background: var(--ui-primary-soft);
+}
+
+.ht__row {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  min-height: 76px;
+  padding: 0.6rem 0.9rem;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-surface);
+  box-shadow: var(--ui-shadow-sm);
+  color: inherit;
+  text-decoration: none;
+  transition: background var(--ui-motion-fast, 0.15s) var(--ui-ease, ease);
+}
+
+.ht__row:hover {
+  border-color: var(--ui-primary-border, var(--ui-border-strong));
+  background: var(--ui-surface-muted);
+}
+
+.ht__row:focus-visible {
+  outline: 2px solid var(--ui-primary);
+  outline-offset: -2px;
+}
+
+/* hạng: huy chương cho ba hạng đầu */
+.ht__rank {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--ui-surface-muted);
+  color: var(--ui-text-2);
+  font-size: 0.9rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.ht__rank--1 {
+  background: #f6c343;
+  color: #4a3500;
+}
+
+.ht__rank--2 {
+  background: #cfd5dd;
+  color: #2f3742;
+}
+
+.ht__rank--3 {
+  background: #d9a06b;
+  color: #4a2b0d;
+}
+
+.ht__thumb {
+  display: block;
+  flex: none;
+  width: 52px;
+  height: 52px;
+  overflow: hidden;
+  border: 1px solid var(--ui-border);
+  border-radius: 10px;
+  background: var(--ui-surface-muted);
+}
+
+.ht__thumb--round {
+  border: 0;
+  border-radius: 50%;
+}
+
+.ht__thumb .ht__img,
+.ht__thumb .sc-thumb {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: cover;
+  object-position: top center;
+}
+
+.ht__thumb .sx-avatar {
+  width: 100%;
+  height: 100%;
+  font-size: 1.1rem;
+}
+
+.ht__main {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.ht__main strong {
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ht__sub {
+  overflow: hidden;
+  color: var(--ui-text-2);
+  font-size: 0.86rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ht__stats {
+  display: flex;
+  flex: none;
+  gap: 0.75rem;
+  color: var(--ui-text-2);
+  font-size: 0.86rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.ht__stats span,
+.ht__points {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.ht__points {
+  flex: none;
+  padding: 0.15rem 0.65rem;
+  border-radius: 999px;
+  background: var(--ui-primary-soft);
+  color: var(--ui-primary);
+  font-size: 0.86rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 480px) {
+  /* hẹp: giữ lượt xem, bỏ điểm sao để tên bài không bị cắt quá ngắn */
+  .ht__stats span:nth-child(2) {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ht__row {
+    transition: none;
+  }
+}
+
+/* điểm đóng góp: rê chuột để xem cách tính (chú thích bằng title) */
+.ht__points {
+  cursor: help;
+}
+
+/* ---- chọn tuần / tháng / năm ---- */
+.ht__tabs {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--ui-border);
+  border-radius: 999px;
+  background: var(--ui-surface);
+}
+
+.ht__tab {
+  min-height: 36px;
+  padding: 0 1.1rem;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--ui-text-2);
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    background var(--ui-motion-fast, 0.15s) var(--ui-ease, ease),
+    color var(--ui-motion-fast, 0.15s) var(--ui-ease, ease);
+}
+
+.ht__tab:hover {
+  color: var(--ui-text);
+}
+
+.ht__tab:focus-visible {
+  outline: 2px solid var(--ui-primary);
+  outline-offset: 2px;
+}
+
+.ht__tab.is-active {
+  background: var(--ui-primary);
+  color: var(--ui-on-primary, #fff);
+}
+
+.ht__skeleton {
+  width: min(100%, 1180px);
+  min-height: 430px;
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-surface-muted);
+  animation: ht-pulse 1.4s ease-in-out infinite;
+}
+
+.ht__skeleton--card {
+  min-height: 140px;
+}
+
+@keyframes ht-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+.ht__empty {
+  margin: 0;
+  padding: 2rem 1rem;
+  color: var(--ui-text-2);
+  text-align: center;
+}
+
+/* hạng nhất của danh sách: viền và nền ấm để nổi lên */
+.ht__list li:first-child .ht__row {
+  border-color: color-mix(in oklab, #f6c343 70%, var(--ui-border));
+  background: color-mix(in oklab, #f6c343 9%, var(--ui-surface));
+}
+
+.ht__thumb--cover {
+  width: 56px;
+  height: 56px;
+  border: 0;
+  background: none;
+}
+
+.ht__thumb--cover .pl-cover {
+  width: 100%;
+  height: 100%;
+  border-radius: 10px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ht__tab {
+    transition: none;
+  }
+
+  .ht__skeleton {
+    animation: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .ht__list {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-auto-flow: row;
+  }
+}
+
+/* vương miện phía trên ảnh người đứng đầu */
+.ht__crowned {
+  position: relative;
+  display: flex;
+  flex: none;
+}
+
+.ht__crown {
+  position: absolute;
+  top: -17px;
+  left: 50%;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  color: #e5a400;
+  transform: translateX(-50%) rotate(-10deg);
+  filter: drop-shadow(0 1px 1px rgb(120 80 0 / 0.35));
+  pointer-events: none;
+}
+
+.ht__crown svg {
+  fill: #f6c343;
+  stroke: #b57d00;
+  stroke-width: 1.5;
+}
+
+/* chừa chỗ phía trên cho vương miện ở hàng đầu để nó không chạm viền thẻ */
+.ht__list li:first-child .ht__crowned + .ht__main {
+  align-self: center;
+}
+
+/* hạng 2 và 3: huy chương bạc / đồng, viền thẻ ngả màu tương ứng như hạng nhất ngả vàng */
+.ht__crown--2 {
+  top: -15px;
+  color: #8a96a6;
+  transform: translateX(-50%) rotate(8deg);
+}
+
+.ht__crown--2 svg {
+  fill: #dfe3e8;
+  stroke: #7b8794;
+  stroke-width: 1.5;
+}
+
+.ht__crown--3 {
+  top: -15px;
+  color: #a8662e;
+  transform: translateX(-50%) rotate(8deg);
+}
+
+.ht__crown--3 svg {
+  fill: #e0a56f;
+  stroke: #8a5222;
+  stroke-width: 1.5;
+}
+
+.ht__list li:nth-child(2) .ht__row {
+  border-color: color-mix(in oklab, #b8c1cc 80%, var(--ui-border));
+}
+
+.ht__list li:nth-child(3) .ht__row {
+  border-color: color-mix(in oklab, #d9a06b 70%, var(--ui-border));
+}
+
+/* đang tải khoảng thời gian mới: giữ nguyên chiều cao, chỉ làm mờ nhẹ */
+.ht__list.is-loading {
+  opacity: 0.55;
+  transition: opacity 120ms ease-out;
+  pointer-events: none;
+}
