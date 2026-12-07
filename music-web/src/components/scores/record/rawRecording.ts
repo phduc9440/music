@@ -82,7 +82,9 @@ const readPedal = (value: unknown): PedalEvent[] =>
 
 const readSettings = (value: unknown): RawRecording['settings'] => {
   const s = (value ?? {}) as Partial<RecordSettings>;
-  const timeOk = TIMES.includes(`${s.beats}/${s.beatType}`);
+  const timeOk =
+    TIMES.includes(`${s.beats}/${s.beatType}`) ||
+    (Number.isInteger(s.beats) && s.beats! >= 1 && s.beats! <= 12 && [2, 4, 8, 16].includes(s.beatType ?? 0));
   return {
     keyFifths: Number.isInteger(s.keyFifths) && Math.abs(s.keyFifths!) <= 7 ? s.keyFifths! : 0,
     mode: s.mode === 'MINOR' ? 'MINOR' : 'MAJOR',

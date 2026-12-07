@@ -27,6 +27,24 @@ public interface AlbumRepository extends JpaRepository<Album, String> {
     int addLikes(@Param("id") String id, @Param("delta") int delta);
 
     /**
+     * Album công khai (có ít nhất một bài đã công khai) được thích nhiều nhất từ {@code since}; chỉ tính album có ít nhất
+     * một lượt thích trong khoảng, cùng số lượt thì theo tổng lượt thích rồi cập nhật gần nhất.
+     */
+    @Query("""
+			select a from Album a
+			where a.visibility = :visibility
+			and exists (select 1 from AlbumItem i join i.score s
+						where i.album = a and s.visibility = 'PUBLIC' and s.deletedAt is null)
+			and (select count(l) from AlbumLike l where l.album = a and l.createdAt >= :since) > 0
+			order by (select count(l) from AlbumLike l where l.album = a and l.createdAt >= :since) desc,
+					a.likeCount desc, a.updatedAt desc
+			""")
+    List<Album> topLikedSince(
+            @Param("visibility") AlbumVisibility visibility,
+            @Param("since") java.time.LocalDateTime since,
+            Pageable pageable);
+
+    /**
      * Album công khai có ít nhất một bài đã công khai (album rỗng với người ngoài thì không hiện), tìm theo tên album
      * hoặc tên chủ album. {@code keyword} đã viết thường và bọc %...%, null là không lọc.
      */

@@ -616,7 +616,6 @@
     "save": "Lưu và mở trình chỉnh sửa",
     "saving": "Đang lưu…",
     "failed": "Không lưu được bản nhạc",
-    "needTitle": "Nhập tiêu đề để lưu.",
     "leave": {
       "title": "Bỏ phần đã ghi?",
       "message": "Phần ghi từ đàn chưa được lưu sẽ mất nếu rời trang này.",
@@ -681,6 +680,26 @@
     "keyGuess": {
       "text": "Phần đã ghi giống giọng {key} ({accidentals}).",
       "apply": "Đổi khóa nhạc"
-    }
-  }
+    },
+    "summary": "Đang ghi · {tempo} BPM · nhịp {meter}",
+    "summaryIdle": "{tempo} BPM · nhịp {meter}",
+    "cut": {
+      "end": "Từ ô {n} — bấm ô kết thúc",
+      "open": "Xóa đoạn",
+      "title": "Xóa các ô nhịp",
+      "hint": "Bấm ô nhịp bắt đầu, rồi bấm ô nhịp kết thúc trên bản nhạc",
+      "pick": "Bấm ô nhịp bắt đầu trên bản nhạc",
+      "one": "Đã chọn ô {n}",
+      "many": "Đã chọn ô {from}–{to}",
+      "apply": "Xóa và dồn lại",
+      "cancel": "Hủy",
+      "undo": "Hoàn tác"
+    },
+    "hideSetup": "Thu gọn thiết lập",
+    "showSetup": "Mở thiết lập",
+    "customTime": "Tùy chỉnh",
+    "customBeats": "Số phách mỗi ô nhịp (1-12)",
+    "customBeatType": "Nốt tính một phách"
+  },
+  "tagsFailed": "Không gán được thể loại cho bản nhạc, bạn có thể gán lại trong trang chi tiết"
 }

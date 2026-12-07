@@ -279,7 +279,7 @@ export default function ScoreImport() {
 
   return (
     <div className="sc-page">
-      <main className="sc-container sc-container--form">
+      <main className="sc-container">
         <header className="sc-lib-head">
           <div>
             <h1>{t('upload.import.title')}</h1>

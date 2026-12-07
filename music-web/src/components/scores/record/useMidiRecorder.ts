@@ -18,7 +18,16 @@ import {
   unitMs,
   unitsOf,
 } from './recording';
-import type { DurationChoice, DurationType, QuantizeGrid, RecordSettings, StepEntry, Tracks } from './recording';
+import type {
+  DurationChoice,
+  DurationType,
+  PlayedNote,
+  QuantizeGrid,
+  RecordSettings,
+  StepEntry,
+  StepStaff,
+  Tracks,
+} from './recording';
 import { LiveQuantizer } from './liveQuantizer';
 import type { RawRecording } from './rawRecording';
 import {
@@ -614,6 +623,66 @@ export function useMidiRecorder(baseSettings: RecordSettings, onTempo: (bpm: num
     setBook({ ...bookRef.current, lanes: bookRef.current.lanes.map(() => []) });
   }, [phase, setBook]);
 
+  /** Bản chụp trước lần xóa đoạn gần nhất, để hoàn tác; hết hiệu lực khi nội dung đổi tiếp. */
+  const [cutUndo, setCutUndo] = useState<{
+    takes: Take[];
+    book: StepBook;
+    afterTakes: Take[];
+    afterBook: StepBook;
+  } | null>(null);
+
+  /** Xóa các ô nhịp từ `from` đến `to` (tính từ 1, gồm cả hai đầu) và dồn phần sau lại. */
+  const deleteMeasures = useCallback(
+    (from: number, to: number) => {
+      if (phase !== 'idle') return;
+      const first = Math.max(1, Math.min(from, to));
+      const last = Math.max(first, Math.max(from, to));
+      const s = live.current.settings;
+      const before = { takes, book: bookRef.current };
+      stepInputRef.current.reset();
+      setLimitReached(false);
+      if (mode === 'step') {
+        const units = measureUnits(s.beats, s.beatType);
+        const next = {
+          ...bookRef.current,
+          lanes: bookRef.current.lanes.map((lane) => cutEntries(lane, (first - 1) * units, last * units)),
+        };
+        setBook(next);
+        setCutUndo({ ...before, afterTakes: takes, afterBook: next });
+        return;
+      }
+      const measureMs = measureUnits(s.beats, s.beatType) * unitMs(s.tempoBpm);
+      const a = (first - 1) * measureMs;
+      const b = last * measureMs;
+      const gap = b - a;
+      const lead = s.pickup ? measureMs : 0; // lượt gộp bên dưới tính từ ô sau ô lấy đà
+      const notes: PlayedNote[] = [];
+      for (const n of collected.notes) {
+        if (n.on >= b) notes.push({ ...n, on: n.on - gap - lead, off: n.off === null ? null : n.off - gap - lead });
+        else if (n.on < a) {
+          const off = n.off === null ? null : Math.min(n.off, a);
+          notes.push({ ...n, on: n.on - lead, off: off === null ? null : off - lead });
+        }
+      }
+      const pedal = collected.pedal
+        .filter((e) => e.at < a || e.at >= b)
+        .map((e) => ({ ...e, at: (e.at >= b ? e.at - gap : e.at) - lead }));
+      const nextTakes: Take[] = notes.length > 0 ? [{ startMeasure: 0, latencyMs: 0, notes, pedal }] : [];
+      setTakes(nextTakes);
+      setCutUndo({ ...before, afterTakes: nextTakes, afterBook: bookRef.current });
+    },
+    [phase, mode, takes, collected, setBook],
+  );
+
+  const canUndoCut = cutUndo !== null && cutUndo.afterTakes === takes && cutUndo.afterBook === book;
+  const undoCut = useCallback(() => {
+    if (!cutUndo || phase !== 'idle') return;
+    stepInputRef.current.reset();
+    setTakes(cutUndo.takes);
+    setBook(cutUndo.book);
+    setCutUndo(null);
+  }, [cutUndo, phase, setBook]);
+
   /** Mở bản ghi thô đã tải về hoặc đã lưu kèm bản nhạc (thay phần đang có). */
   const load = useCallback(
     (raw: RawRecording) => {
@@ -739,7 +808,39 @@ export function useMidiRecorder(baseSettings: RecordSettings, onTempo: (bpm: num
     toggleTriplet,
     undoStep,
     clear,
+    deleteMeasures,
+    canUndoCut,
+    undoCut,
   };
+}
+
+/** Cắt khoảng [from, to) (đơn vị) khỏi dãy bước và dồn phần sau lại; bước vắt qua mép khoảng được rút ngắn. */
+export function cutEntries(entries: readonly StepEntry[], from: number, to: number): StepEntry[] {
+  const gap = to - from;
+  const out: StepEntry[] = [];
+  // Khuông đã mất nốt gốc của 'hold': phần kéo dài còn lại sau chỗ cắt thành dấu lặng
+  let orphan = false;
+  let pos = 0;
+  for (const e of entries) {
+    const start = pos;
+    const end = pos + e.length;
+    pos = end;
+    if (end <= from) {
+      out.push(e);
+    } else if (start >= to) {
+      const staves = e.staves.map((st): StepStaff => (orphan && st === 'hold' ? 'rest' : st));
+      if (orphan && e.staves.every((st) => st !== 'hold')) orphan = false;
+      out.push({ ...e, staves });
+    } else if (start < from && end > to) {
+      out.push({ ...e, length: e.length - gap });
+    } else if (start < from) {
+      out.push({ ...e, length: from - start });
+    } else {
+      orphan = true;
+      if (end > to) out.push({ length: end - to, staves: e.staves.map((): StepStaff => 'rest') });
+    }
+  }
+  return out;
 }
 
 interface ReplayTarget {

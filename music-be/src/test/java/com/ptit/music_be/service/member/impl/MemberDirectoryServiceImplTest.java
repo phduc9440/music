@@ -116,4 +116,35 @@ class MemberDirectoryServiceImplTest {
                 .extracting(PublicMemberResponse::getContributionPoints)
                 .isEqualTo(150L);
     }
+
+    @Test
+    void topContributorsShowTheXpEarnedInThePeriod() {
+        java.time.LocalDateTime since = java.time.LocalDateTime.now().minusDays(7);
+        Member first = member("m1", MemberStatus.ACTIVE);
+        Member second = member("m2", MemberStatus.ACTIVE);
+        when(memberRepository.topContributorsSince(eq(since), any(Pageable.class)))
+                .thenReturn(List.of(first, second));
+        when(scoreRepository.countPublicByMember("m1")).thenReturn(3L);
+        when(scoreRepository.countPublicByMember("m2")).thenReturn(1L);
+        when(pointsLedgerRepository.sumXpByMembersSince(any(), eq(since)))
+                .thenReturn(List.of(new Object[] {"m1", 45L}, new Object[] {"m2", 15L}));
+
+        List<PublicMemberResponse> top = service.topContributors(since, 6);
+
+        assertThat(top).extracting(PublicMemberResponse::getId).containsExactly("m1", "m2");
+        // điểm là XP trong khoảng, không cộng thêm điểm theo số bản công khai
+        assertThat(top).extracting(PublicMemberResponse::getContributionPoints).containsExactly(45L, 15L);
+        assertThat(top.toString()).doesNotContain("@secret.com");
+    }
+
+    @Test
+    void topContributorsRequestIsCappedAtTwenty() {
+        when(memberRepository.topContributorsSince(any(), any(Pageable.class))).thenReturn(List.of());
+
+        service.topContributors(java.time.LocalDateTime.now(), 999);
+
+        org.mockito.ArgumentCaptor<Pageable> page = org.mockito.ArgumentCaptor.forClass(Pageable.class);
+        verify(memberRepository).topContributorsSince(any(), page.capture());
+        assertThat(page.getValue().getPageSize()).isEqualTo(20);
+    }
 }

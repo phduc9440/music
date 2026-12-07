@@ -88,6 +88,17 @@ class ScoreRankerTest {
     }
 
     @Test
+    void viewsInThePeriodReplaceTotalViewsWhenRanking() {
+        // tổng lượt xem: newcomer nhiều hơn; nhưng trong khoảng đang xét thì bản của người kỳ cựu được xem nhiều hơn
+        // hẳn
+        java.util.Map<String, Long> inPeriod = java.util.Map.of("s-pop", 5L, "s-vet", 900L);
+
+        List<Score> ranked = ranker.rank(List.of(popularNewcomer, quietVeteran), "", ScoreRanker.Mode.BEST, inPeriod);
+
+        assertThat(ranked).extracting(Score::getId).containsExactly("s-vet", "s-pop");
+    }
+
+    @Test
     void singleCandidateIsReturnedUntouched() {
         assertThat(ranker.rank(List.of(quietVeteran), "canon", ScoreRanker.Mode.BEST))
                 .containsExactly(quietVeteran);

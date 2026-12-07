@@ -56,6 +56,9 @@ public interface AlbumService {
     /** Các bài ĐÃ CÔNG KHAI trong album công khai, theo thứ tự của chủ album (bài riêng tư bị ẩn). */
     List<AlbumItemResponse> getPublicItems(String id);
 
+    /** Top album công khai theo lượt thích từ {@code since} (giới hạn 1..20), chỉ album có lượt thích trong khoảng. */
+    List<AlbumResponse> getTopAlbums(java.time.LocalDateTime since, int limit);
+
     /** Album công khai của một người (trang hồ sơ công khai), chỉ album có bài công khai. */
     List<AlbumResponse> getPublicAlbumsOfMember(String memberId);
 

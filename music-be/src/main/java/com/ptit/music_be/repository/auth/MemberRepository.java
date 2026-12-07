@@ -1,5 +1,6 @@
 package com.ptit.music_be.repository.auth;
 
+import java.util.List;
 import java.util.Optional;
 
 import jakarta.persistence.LockModeType;
@@ -19,6 +20,22 @@ import com.ptit.music_be.entity.Member;
 public interface MemberRepository extends JpaRepository<Member, String> {
 
     Optional<Member> findByEmail(String email);
+
+    /**
+     * Người đóng góp nhiều nhất trong khoảng từ {@code since} (tổng XP trong sổ điểm: công khai bản nhạc, đề xuất sửa được
+     * nhận, trả lời diễn đàn...), chỉ tài khoản đang hoạt động, không phải tài khoản quản trị và có ít nhất một điểm trong
+     * khoảng; cùng điểm thì theo tên. Dùng cho "Top người dùng" ở trang chủ.
+     */
+    @Query("""
+			select m from Member m
+			where m.status = com.ptit.music_be.dto.enums.auth.MemberStatus.ACTIVE
+			and not exists (select 1 from MemberRole mr where mr.member = m and mr.role.name <> 'USER')
+			and coalesce((select sum(p.xp) from PointsLedgerEntry p
+				where p.memberId = m.id and p.createdAt >= :since), 0) > 0
+			order by coalesce((select sum(p.xp) from PointsLedgerEntry p
+				where p.memberId = m.id and p.createdAt >= :since), 0) desc, m.fullName
+			""")
+    List<Member> topContributorsSince(@Param("since") java.time.LocalDateTime since, Pageable pageable);
 
     /**
      * Tìm người dùng theo tên hiển thị (không tìm theo email để không lộ email), chỉ tài khoản đang hoạt động và

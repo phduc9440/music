@@ -5,22 +5,17 @@ import ThemeToggle from '../../theme/ThemeToggle';
 import { t } from '../../i18n/core';
 import SiteFooter from './SiteFooter';
 import BrandMark from '../ui/BrandMark';
+import { GUEST_NAV, activeGuestNav } from './guestNav';
 
 /** Các trang khách xem được không cần đăng nhập (cùng dữ liệu công khai với người đã đăng nhập, chỉ đọc). */
-const GUEST_NAV: { to: string; labelKey: string }[] = [
-  { to: '/explore', labelKey: 'common.nav.items.publicScores' },
-  { to: '/composers', labelKey: 'common.nav.items.composers' },
-  { to: '/forum', labelKey: 'common.nav.items.forum' },
-  { to: '/pricing', labelKey: 'common.nav.items.pricing' },
-];
-
 /**
  * Khung cho khách chưa đăng nhập (mục 5.2): thanh trên cùng kiểu với khu người dùng nhưng chỉ có các trang công khai
  * (Khám phá, Nhạc sĩ, Diễn đàn, Bảng giá), nút ngôn ngữ, giao diện và Đăng nhập. Đăng nhập xong quay về đúng trang đang xem.
  */
 export default function GuestLayout() {
   const { pathname, search } = useLocation();
-  const active = (to: string) => pathname === to || pathname.startsWith(`${to}/`);
+  const current = activeGuestNav(pathname);
+  const active = (to: string) => to === current;
 
   return (
     <div className="app-shell">

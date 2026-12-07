@@ -374,6 +374,17 @@ public class AlbumServiceImpl implements AlbumService {
 
     @Override
     @Transactional(readOnly = true)
+    public List<AlbumResponse> getTopAlbums(java.time.LocalDateTime since, int limit) {
+        List<Album> albums = albumRepository.topLikedSince(
+                AlbumVisibility.PUBLIC, since, PageRequest.of(0, Math.min(Math.max(limit, 1), 20)));
+        Set<String> liked = likedIds(albums);
+        return albums.stream()
+                .map(a -> toPublicResponse(a, liked.contains(a.getId())))
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<AlbumResponse> getPublicAlbumsOfMember(String memberId) {
         List<Album> albums = albumRepository
                 .findByMemberIdAndVisibilityOrderByUpdatedAtDesc(

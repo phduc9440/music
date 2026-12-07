@@ -620,7 +620,6 @@
     "save": "Save and open the editor",
     "saving": "Saving…",
     "failed": "Could not save the score",
-    "needTitle": "Enter a title to save.",
     "leave": {
       "title": "Discard the recording?",
       "message": "What you recorded from the keyboard has not been saved and will be lost if you leave this page.",
@@ -685,6 +684,26 @@
     "keyGuess": {
       "text": "This recording sounds like {key} ({accidentals}).",
       "apply": "Change key signature"
-    }
-  }
+    },
+    "summary": "Recording · {tempo} BPM · {meter} time",
+    "summaryIdle": "{tempo} BPM · {meter} time",
+    "cut": {
+      "end": "From measure {n} — click the last one",
+      "open": "Delete section",
+      "title": "Delete measures",
+      "hint": "Click the first measure, then the last measure in the score",
+      "pick": "Click the first measure in the score",
+      "one": "Measure {n} selected",
+      "many": "Measures {from}–{to} selected",
+      "apply": "Delete and close gap",
+      "cancel": "Cancel",
+      "undo": "Undo"
+    },
+    "hideSetup": "Collapse settings",
+    "showSetup": "Show settings",
+    "customTime": "Custom",
+    "customBeats": "Beats per measure (1-12)",
+    "customBeatType": "Note value of one beat"
+  },
+  "tagsFailed": "Couldn't set the genres on the score; you can set them again on its detail page"
 }
