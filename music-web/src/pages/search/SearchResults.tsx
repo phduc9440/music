@@ -18,6 +18,7 @@ import type { SearchScope } from './searchScopes';
 import '../../components/scores/scores.css';
 import '../scores/albums/albums.css';
 import './search.css';
+import InfoHint from '../../components/ui/InfoHint';
 
 const PAGE_SIZE = 12;
 const PREVIEW = { people: 6, scores: 10, albums: 5, teams: 4, topics: 4, composers: 6 };
@@ -364,7 +365,7 @@ function ScoreResults({
             ))}
           </select>
         </label>
-        <p className="sx-sortbar__hint">{t(`search.results.sortHint.${sort}`)}</p>
+        <InfoHint text={t(`search.results.sortHint.${sort}`)} />
       </div>
       {data.mine.length > 0 && pub.pageNumber === 0 && (
         <Section icon="user" title={t('search.results.myScores')}>

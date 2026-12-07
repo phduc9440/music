@@ -4,6 +4,7 @@ import { PlayerPopover } from './PlayerPopover';
 import { isLoopComplete } from '../state/loop';
 import type { LoopSettings } from '../state/loop';
 import { t } from '../../../i18n/core';
+import InfoHint from '../../ui/InfoHint';
 
 interface Props {
   loop: LoopSettings;
@@ -159,13 +160,18 @@ export function LoopControl({
             {t('player.loop.speedUp')}
           </button>
         </div>
-        {!complete && <p className="pl-loop__note">{t('player.loop.needBothNote')}</p>}
         {unreachable && (
           <p className="pl-loop__note pl-loop__note--warn" role="status">
             {t('player.loop.unreachable')}
           </p>
         )}
-        {showDragHint && <p className="pl-loop__note">{t('player.loop.dragHint')}</p>}
+        {(!complete || showDragHint) && (
+          <InfoHint
+            text={[!complete && t('player.loop.needBothNote'), showDragHint && t('player.loop.dragHint')]
+              .filter(Boolean)
+              .join(' ')}
+          />
+        )}
         <button type="button" className="pl-link pl-loop__clear" onClick={onClear} disabled={!hasAny}>
           {t('player.loop.clear')}
         </button>

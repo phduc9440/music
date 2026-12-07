@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import InfoHint from '../../ui/InfoHint';
 import type { FormEvent } from 'react';
 import { toast } from 'react-toastify';
 import { sharingApi } from '../../../services';
@@ -77,9 +78,10 @@ export default function ShareModal({ scoreId, onClose }: Props) {
       {sharing && (
         <>
           <section>
-            <p className="sc-upload__hint">
-              {VISIBILITY_HINTS[sharing.visibility]} {t('scores.share.changeHint')}
-            </p>
+            <span className="sc-label">
+              {t('scores.edit.visibility')}
+              <InfoHint text={`${VISIBILITY_HINTS[sharing.visibility]} ${t('scores.share.changeHint')}`} />
+            </span>
           </section>
 
           {requests.length > 0 && (

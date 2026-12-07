@@ -7,6 +7,7 @@ import { DEFAULT_TRACK_MIX, hasSolo, mixOf, silentTracks } from '../state/mixer'
 import type { MixerState, TrackMix } from '../state/mixer';
 import type { TimelineTrack } from '../engine/timeline';
 import { t } from '../../../i18n/core';
+import InfoHint from '../../ui/InfoHint';
 
 interface Props {
   tracks: readonly TimelineTrack[];
@@ -110,8 +111,10 @@ export function MixerPopover({ tracks, mixer, onChange, onReset, disabled, inlin
         {chordStyle && (
           <label className="pl-mix__style">
             <span className="pl-switch__text">
-              <span className="pl-switch__label">{t('player.chords.style.label')}</span>
-              <span className="pl-switch__hint">{t('player.chords.style.hint')}</span>
+              <span className="pl-switch__label">
+                {t('player.chords.style.label')}
+                <InfoHint text={t('player.chords.style.hint')} />
+              </span>
             </span>
             <select
               className="pl-mix__select"

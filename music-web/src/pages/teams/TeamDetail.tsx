@@ -31,6 +31,7 @@ import { ShowFormModal } from './ShowBoard';
 import '../../components/scores/scores.css';
 import './teams.css';
 import { BackLink } from '../../components/ui';
+import InfoHint from '../../components/ui/InfoHint';
 
 type Tab = 'tasks' | 'scores' | 'shows' | 'members' | 'activity';
 const TABS: Tab[] = ['tasks', 'scores', 'shows', 'members', 'activity'];
@@ -330,10 +331,10 @@ function AddScoresModal({ teamId, onClose, onAdded }: { teamId: string; onClose:
 
   return (
     <Modal title={t('teams.scores.addTitle')} onClose={onClose}>
-      <p className="tm-muted">{t('teams.scores.addHint')}</p>
       <input
         className="sc-input"
         placeholder={t('teams.scores.search')}
+        title={t('teams.scores.addHint')}
         value={keyword}
         onChange={(e) => setKeyword(e.target.value)}
         autoFocus
@@ -630,15 +631,13 @@ function MembersTab({ team, meId, onChanged }: { team: Team; meId: string | null
               {t('teams.members.createLink')}
             </button>
           </form>
-          <p className="tm-muted">
-            {t(`teams.roleHint.${role}`)} {t('teams.members.roleHint')}
-          </p>
+          <InfoHint text={`${t(`teams.roleHint.${role}`)} ${t('teams.members.roleHint')}`} />
           {link && (
             <div className="tm-note">
-              <strong>{t('teams.members.linkTitle')}</strong>
-              <p className="tm-muted" style={{ margin: '0.25rem 0 0' }}>
-                {t('teams.members.linkHint')}
-              </p>
+              <strong>
+                {t('teams.members.linkTitle')}
+                <InfoHint text={t('teams.members.linkHint')} />
+              </strong>
               <div className="tm-link">
                 <input className="sc-input" readOnly value={link} onFocus={(e) => e.target.select()} />
                 <button type="button" className="sc-btn" onClick={copyLink}>
@@ -736,7 +735,7 @@ function TeamTasksTab({ tasks, now }: { tasks: TeamTask[] | null; now: number })
   return (
     <>
       <div className="tm-section__head">
-        <p className="tm-muted">{t('tasks.teamHint')}</p>
+        <InfoHint text={t('tasks.teamHint')} />
         <Link to="/my-tasks" className="sc-btn sc-btn--sm">
           {t('tasks.allTeamsLink')}
         </Link>

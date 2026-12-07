@@ -13,6 +13,7 @@ import { maxYearlyPercent, yearlySaving } from './yearlySaving';
 import { useCheckoutRedirect } from './useCheckoutRedirect';
 import '../../components/scores/scores.css';
 import './billing.css';
+import InfoHint from '../../components/ui/InfoHint';
 
 type Period = 'MONTH' | 'YEAR';
 
@@ -159,8 +160,8 @@ export default function Pricing() {
               <section key={audience} className="bl-group" aria-labelledby={`bl-group-${audience}`}>
                 <h2 id={`bl-group-${audience}`} className="bl-group__title">
                   {t(`billing.audience.${audience}`)}
+                  <InfoHint text={t(`billing.audienceDesc.${audience}`)} />
                 </h2>
-                <p className="bl-group__desc">{t(`billing.audienceDesc.${audience}`)}</p>
                 <div className="bl-grid">
                   {group.map((plan) => {
                     const price = period === 'MONTH' ? plan.priceMonth : plan.priceYear;
@@ -170,7 +171,11 @@ export default function Pricing() {
                     // Mua gói khác trong nhóm đang có gói thì gói cũ của nhóm đó dừng ngay (gói nhóm kia giữ nguyên)
                     const replaces = current ? null : heldInGroup(plan.audience);
                     return (
-                      <section key={plan.code} className={`bl-card${current ? ' is-current' : ''}`}>
+                      <section
+                        key={plan.code}
+                        data-plan={plan.code}
+                        className={`bl-card${current ? ' is-current' : ''}`}
+                      >
                         <div className="bl-card__head">
                           <h3>{plan.name}</h3>
                           {current && <span className="bl-badge">{t('billing.pricing.current')}</span>}

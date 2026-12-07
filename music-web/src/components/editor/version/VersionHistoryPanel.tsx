@@ -10,6 +10,7 @@ import { formatVersionSize, getVersionErrorMessage, versionSourceLabel } from '.
 import './version.css';
 import { useDialog } from '../../ui/dialog-context';
 import { t } from '../../../i18n/core';
+import InfoHint from '../../ui/InfoHint';
 
 interface Props {
   scoreId: string;
@@ -137,7 +138,7 @@ export default function VersionHistoryPanel({
         <p className="vh-empty">{t('editor.version.panel.empty')}</p>
       ) : (
         <>
-          <p className="vh-hint">{t('editor.version.panel.hint')}</p>
+          <InfoHint text={t('editor.version.panel.hint')} />
           <ul className="vh-list">
             {versions.map((v, index) => {
               const previous = versions[index + 1]; // danh sách mới nhất trước nên bản kế tiếp là bản trước đó

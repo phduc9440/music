@@ -7,6 +7,7 @@ import Modal from '../common/Modal';
 import type { Album, AlbumVisibility } from '../../../types';
 import Icon from '../../ui/Icon';
 import { t } from '../../../i18n/core';
+import InfoHint from '../../ui/InfoHint';
 
 const MAX_NAME = 255; // khớp BE (mã lỗi 2602)
 const MAX_DESCRIPTION = 2000; // khớp BE (mã lỗi 2603)
@@ -86,8 +87,10 @@ export default function AlbumFormModal({ album, onClose, onSaved }: Props) {
               />
               <Icon name={v === 'PUBLIC' ? 'globe' : 'lock'} size={18} />
               <span>
-                <strong>{t(`albums.visibility.${v}`)}</strong>
-                <small>{t(`albums.visibility.${v}_hint`)}</small>
+                <strong>
+                  {t(`albums.visibility.${v}`)}
+                  <InfoHint text={t(`albums.visibility.${v}_hint`)} />
+                </strong>
               </span>
             </label>
           ))}

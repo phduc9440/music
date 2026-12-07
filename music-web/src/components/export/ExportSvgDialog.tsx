@@ -13,6 +13,7 @@ import { useClickPreview } from './local/useClickPreview';
 import { loadScoreXml, makeLocalSvgPages, safeBaseName, svgBlob, zipSvgPages } from './local/localExport';
 import { t } from '../../i18n/core';
 import './export.css';
+import InfoHint from '../ui/InfoHint';
 
 interface Props {
   scoreId: string;
@@ -132,10 +133,10 @@ function SvgForm({
 
   return (
     <div className="ex-body">
-      <p className="ex-hint">{t('export.svg.hint')}</p>
       <label className="ex-radio">
         <input type="radio" name="svg-scope" checked={all} onChange={() => setAll(true)} />
         {t('export.svg.all')}
+        <InfoHint text={t('export.svg.hint')} />
       </label>
       <label className="ex-radio">
         <input type="radio" name="svg-scope" checked={!all} onChange={() => setAll(false)} />

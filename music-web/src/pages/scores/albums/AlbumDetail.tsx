@@ -354,11 +354,7 @@ export default function AlbumDetail() {
             <button className="sc-btn" onClick={() => setDeletingAlbum(false)} disabled={busy}>
               {t('common.cancel')}
             </button>
-            <button
-              className="sc-btn sc-btn--danger-solid"
-              onClick={() => void confirmDeleteAlbum()}
-              disabled={busy}
-            >
+            <button className="sc-btn sc-btn--danger-solid" onClick={() => void confirmDeleteAlbum()} disabled={busy}>
               {busy ? t('scores.trash.deleting') : t('common.delete')}
             </button>
           </div>

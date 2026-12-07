@@ -34,7 +34,6 @@
 /* ---------- khung kính chung ---------- */
 .studio-player
   :is(
-    .studio-player__header,
     .studio-player__setup,
     .studio-player__score,
     .studio-player__practice-board,

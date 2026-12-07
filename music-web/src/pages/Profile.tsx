@@ -13,6 +13,7 @@ import './scores/library/ScoreLibrary.css';
 import './Profile.css';
 import { t } from '../i18n/core';
 import { announceMemberUpdated } from '../utils/memberEvents';
+import InfoHint from '../components/ui/InfoHint';
 
 interface ProfileProps {
   /** Mở trong khu quản trị (/admin/profile): ẩn phần chỉ dành cho người dùng như giới thiệu bạn bè. */
@@ -146,7 +147,10 @@ export default function UserProfile({ admin = false }: ProfileProps) {
                 onChange={handleAvatarChange}
                 style={{ display: 'none' }}
               />
-              <h2 className="pf-name">{displayName}</h2>
+              <h2 className="pf-name">
+                {displayName}
+                <InfoHint text={t('profile.avatarHint')} />
+              </h2>
               <p className="pf-email">{user?.email}</p>
               {user && <span className="sc-chip sc-chip--accent">{roleLabel(user)}</span>}
               <div className="pf-actions">
@@ -169,7 +173,6 @@ export default function UserProfile({ admin = false }: ProfileProps) {
                   </button>
                 )}
               </div>
-              <p className="pf-hint">{t('profile.avatarHint')}</p>
             </section>
 
             {!admin && <PointsCard />}

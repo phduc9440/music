@@ -26,6 +26,7 @@ import '../library/ScoreLibrary.css';
 import './ScoreProcessing.css';
 import { t } from '../../../i18n/core';
 import { BackLink } from '../../../components/ui';
+import InfoHint from '../../../components/ui/InfoHint';
 
 /** forbidden: bản nhạc có nhưng người này không được xem tiến độ (khác "không tồn tại", OMR-08). */
 type LoadState = 'loading' | 'ready' | 'notFound' | 'forbidden' | 'error';
@@ -389,8 +390,10 @@ export default function ScoreProcessing() {
 
         {(pages.length > 0 || (running && totalPages > 0)) && (
           <section className="sp-pages">
-            <h2>{t('upload.processing.pages')}</h2>
-            <p className="sp-pages__hint">{t('upload.processing.pagesHint')}</p>
+            <h2>
+              {t('upload.processing.pages')}
+              <InfoHint text={t('upload.processing.pagesHint')} />
+            </h2>
             <PageStrip pages={pages} total={running ? totalPages : 0} onSelect={setCompare} />
           </section>
         )}
