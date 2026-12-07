@@ -11,6 +11,7 @@ import { useCheckoutRedirect } from './useCheckoutRedirect';
 import PaymentCountdown from './PaymentCountdown';
 import '../../components/scores/scores.css';
 import './billing.css';
+import InfoHint from '../../components/ui/InfoHint';
 
 const PERIODS: BillingPeriod[] = ['MONTH', 'YEAR'];
 /** Còn từ chừng này ngày trở xuống thì nhắc gói sắp hết hạn. */
@@ -206,8 +207,8 @@ export default function MyPlan() {
             <section className="bl-group" aria-labelledby="bl-held-title">
               <h2 id="bl-held-title" className="bl-group__title">
                 {t('billing.myPlan.heldTitle')}
+                <InfoHint text={t('billing.myPlan.heldDesc')} />
               </h2>
-              <p className="bl-group__desc">{t('billing.myPlan.heldDesc')}</p>
               <div className="bl-grid">
                 {roleOrFree && (
                   <section className="bl-card">

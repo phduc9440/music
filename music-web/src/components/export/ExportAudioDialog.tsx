@@ -27,6 +27,7 @@ import { loadScoreXml } from './local/localExport';
 import { AudioTooLongError, renderScoreWav } from './local/offlineAudio';
 import { t } from '../../i18n/core';
 import './export.css';
+import InfoHint from '../ui/InfoHint';
 
 interface Props {
   scoreId: string;
@@ -246,9 +247,10 @@ function ExportForm({
 
   return (
     <div className="ex-body">
-      <p className="ex-hint">{t('export.audio.hint')}</p>
-
-      <span className="sc-label">{t('export.audio.format')}</span>
+      <span className="sc-label">
+        {t('export.audio.format')}
+        <InfoHint text={t('export.audio.hint')} />
+      </span>
       <div className="ex-segment" role="group" aria-label={t('export.audio.format')}>
         {(['MP3', 'WAV'] as const).map((f) => (
           <button key={f} type="button" aria-pressed={format === f} onClick={() => setFormat(f)}>

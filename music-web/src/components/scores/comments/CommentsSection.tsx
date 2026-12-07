@@ -13,6 +13,7 @@ import CommentCompareModal from './CommentCompareModal';
 import { measureLabel, mentionIdsIn, splitMentions } from './commentUtils';
 import type { CommentAnchor } from './commentUtils';
 import './comments.css';
+import InfoHint from '../../ui/InfoHint';
 
 const FILTERS: CommentFilter[] = ['OPEN', 'RESOLVED', 'MENTIONED', 'ALL'];
 
@@ -120,6 +121,7 @@ export default function CommentsSection({
             </button>
           ))}
         </div>
+        <InfoHint text={t('scores.comments.hint')} />
         {data?.canComment && !composing && (
           <button
             type="button"
@@ -132,7 +134,6 @@ export default function CommentsSection({
           </button>
         )}
       </div>
-      <p className="cm-muted cm-hint">{t('scores.comments.hint')}</p>
 
       {data && !data.canComment && (
         <p className="cm-note">

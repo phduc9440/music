@@ -7,6 +7,7 @@ import { CONFIGURABLE_TEAM_ROLES, TEAM_PERMISSION_REQUIRES, TEAM_PERMISSIONS } f
 import type { ConfigurableTeamRole, Team, TeamPermission, TeamPermissionTable, TeamRole } from '../../types';
 import { t } from '../../i18n/core';
 import { getErrorMessage } from '../../utils/score';
+import InfoHint from '../../components/ui/InfoHint';
 
 type Draft = Record<ConfigurableTeamRole, TeamPermission[]>;
 
@@ -141,7 +142,7 @@ export default function RolePermissions({ team, onSaved }: { team: Team; onSaved
       )}
       {table && draft && (
         <>
-          {editable && <p className="tm-muted tm-perms__msg">{t('teams.permissions.ownerHint')}</p>}
+          {editable && <InfoHint text={t('teams.permissions.ownerHint')} />}
           <div className="tm-perms__scroll">
             <table className="tm-perms__table">
               <thead>

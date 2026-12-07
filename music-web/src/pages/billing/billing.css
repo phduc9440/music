@@ -416,12 +416,37 @@
   }
 }
 
-/* bảng giá: các thẻ gói xen kẽ ba tông của bảng màu (cam nhạt mặc định, xanh nhạt, vàng chanh nhạt) cho sinh động */
-.bl-grid > .bl-card:nth-child(3n + 2) {
-  border-color: color-mix(in srgb, var(--ui-velvet) 20%, var(--sc-line));
+/* bảng giá: mỗi gói một tông riêng (theo mã gói chứ không theo vị trí nên không gói nào trùng màu): nền nhạt + vạch màu trên đầu thẻ */
+.bl-grid > .bl-card[data-plan] {
+  --plan-accent: var(--ui-text-3);
+  border-top: 4px solid var(--plan-accent);
+}
+.bl-grid > .bl-card[data-plan='STUDENT'] {
+  --plan-accent: var(--ui-fx-4);
   background: var(--ui-tint-teal);
 }
-.bl-grid > .bl-card:nth-child(3n) {
-  border-color: color-mix(in srgb, var(--ui-fx-3) 45%, var(--sc-line));
+.bl-grid > .bl-card[data-plan='PRO'] {
+  --plan-accent: var(--ui-fx-2);
+  background: color-mix(in srgb, var(--ui-fx-2) 20%, var(--ui-tint-base));
+}
+.bl-grid > .bl-card[data-plan='PREMIUM'] {
+  --plan-accent: var(--ui-highlight);
   background: var(--ui-tint-lime);
+}
+.bl-grid > .bl-card[data-plan='ULTIMATE'] {
+  --plan-accent: var(--ui-fx-1);
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--ui-fx-1) 34%, var(--ui-tint-base)),
+    color-mix(in srgb, var(--ui-fx-2) 20%, var(--ui-tint-base))
+  );
+  border-color: color-mix(in srgb, var(--ui-fx-1) 55%, var(--sc-line));
+}
+.bl-grid > .bl-card[data-plan='TEAM_PRO'] {
+  --plan-accent: var(--ui-velvet);
+  background: var(--ui-tint-teal-2);
+}
+.bl-grid > .bl-card[data-plan='TEAM_PREMIUM'] {
+  --plan-accent: var(--ui-fx-3);
+  background: var(--ui-tint-lime-2);
 }

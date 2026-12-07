@@ -146,8 +146,7 @@ export default function Albums() {
           </div>
           {liked && liked.length === 0 && (
             <p className="pl-liked__empty">
-              {t('albums.like.sectionEmpty')}{' '}
-              <Link to="/explore/albums">{t('albums.like.browse')}</Link>
+              {t('albums.like.sectionEmpty')} <Link to="/explore/albums">{t('albums.like.browse')}</Link>
             </p>
           )}
           {liked && liked.length > 0 && (

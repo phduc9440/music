@@ -5,6 +5,7 @@ import { getErrorMessage } from '../../../utils/score';
 import Modal from '../common/Modal';
 import { SUGGESTION_DESCRIPTION_MAX, SUGGESTION_TITLE_MAX } from './suggestionUtils';
 import './suggestions.css';
+import InfoHint from '../../ui/InfoHint';
 
 interface Props {
   scoreId: string;
@@ -46,9 +47,9 @@ export default function SuggestSubmitDialog({ scoreId, baseVersion, xml, onClose
 
   return (
     <Modal title={t('suggestions.dialog.title')} onClose={busy ? () => undefined : onClose}>
-      <p className="sg-hint">{t('suggestions.dialog.hint')}</p>
       <label className="sc-label" htmlFor="sg-title">
         {t('suggestions.dialog.titleLabel')}
+        <InfoHint text={t('suggestions.dialog.hint')} />
         <span className="sc-counter">
           {title.length}/{SUGGESTION_TITLE_MAX}
         </span>

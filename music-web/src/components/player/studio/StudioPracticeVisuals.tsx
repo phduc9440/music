@@ -156,13 +156,7 @@ export function StudioWaterfall({
   feedback,
   waitForInput = false,
 }: VisualNoteProps) {
-  const visibleNotes = visibleStudioNoteOccurrences(
-    notes,
-    elapsedMs,
-    durationMs,
-    loop,
-    WATERFALL_WINDOW_MS,
-  );
+  const visibleNotes = visibleStudioNoteOccurrences(notes, elapsedMs, durationMs, loop, WATERFALL_WINDOW_MS);
   const visibleFeedback = feedback.filter(
     (event) => feedbackElapsedMs - event.atMs >= 0 && feedbackElapsedMs - event.atMs <= FEEDBACK_LIFETIME_MS,
   );

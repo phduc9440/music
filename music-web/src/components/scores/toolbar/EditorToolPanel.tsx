@@ -44,6 +44,7 @@ import {
 } from './ToolIcons';
 import { IconRedo, IconSave, IconUndo } from '../viewer/ViewerIcons';
 import { isMac } from '../../../utils/platform';
+import InfoHint from '../../ui/InfoHint';
 
 interface Props {
   /** side: bảng dọc (điện thoại: bottom sheet); ribbon: thanh ngang trên bản nhạc (màn hình từ 768px). */
@@ -1080,12 +1081,14 @@ export default function EditorToolPanel({
       >
         {rail && <SidebarRail name={t('editor.tool.panel')} side="left" onExpand={tools.expand} />}
         <div className="sv-tools__head">
-          <strong>{t('editor.tool.panel')}</strong>
+          <strong>
+            {t('editor.tool.panel')}
+            <InfoHint text={t('editor.tool.note')} />
+          </strong>
           <button className="sc-btn sv-tools__close" onClick={onClose}>
             {t('common.close')}
           </button>
         </div>
-        <p className="sv-tools__note">{t('editor.tool.note')}</p>
         <div className="sv-tools__search">
           <input
             type="search"

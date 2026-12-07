@@ -13,6 +13,7 @@ import { getErrorMessage } from '../../utils/score';
 import { t } from '../../i18n/core';
 import '../../components/scores/scores.css';
 import './forum.css';
+import InfoHint from '../../components/ui/InfoHint';
 
 /** /forum/new (đặt chủ đề) và /forum/threads/:id/edit (sửa chủ đề của mình). */
 export default function ForumCompose() {
@@ -113,7 +114,11 @@ export default function ForumCompose() {
                   </div>
                   <div className="fm-cats" role="radiogroup" aria-labelledby="fm-cat-label">
                     {categories.map((c) => (
-                      <label key={c.id} className={`fm-cat${categoryId === c.id ? ' is-checked' : ''}`}>
+                      <label
+                        key={c.id}
+                        className={`fm-cat${categoryId === c.id ? ' is-checked' : ''}`}
+                        title={c.description || undefined}
+                      >
                         <input
                           type="radio"
                           name="fm-category"
@@ -122,7 +127,7 @@ export default function ForumCompose() {
                           onChange={() => setCategoryId(c.id)}
                         />
                         <span className="fm-cat__name">{c.name}</span>
-                        {c.description && <span className="fm-cat__desc">{c.description}</span>}
+
                         <span className="fm-cat__count">
                           {t('forum.compose.threadCount', { count: c.threadCount })}
                         </span>
@@ -138,6 +143,12 @@ export default function ForumCompose() {
                     {step(2)}
                   </span>
                   {t('forum.compose.titleLabel')}
+                  <InfoHint
+                    text={[
+                      t('forum.compose.titleHelp'),
+                      ...(['tip1', 'tip2', 'tip3', 'tip4'] as const).map((k) => t(`forum.compose.${k}`)),
+                    ].join(' ')}
+                  />
                   <span className="sc-counter fm-step__aside">
                     {title.length}/{FORUM_TITLE_MAX}
                   </span>
@@ -152,14 +163,10 @@ export default function ForumCompose() {
                   aria-describedby="fm-title-help"
                   onChange={(e) => setTitle(e.target.value)}
                 />
-                {title.length > 0 && !titleOk ? (
+                {title.length > 0 && !titleOk && (
                   <div id="fm-title-help" className="sc-error">
                     {t('forum.compose.titleShort', { min: FORUM_TITLE_MIN })}
                   </div>
-                ) : (
-                  <p id="fm-title-help" className="fm-step__help">
-                    {t('forum.compose.titleHelp')}
-                  </p>
                 )}
               </div>
 
@@ -205,51 +212,6 @@ export default function ForumCompose() {
                 </div>
               </div>
             </form>
-
-            <aside className="fm-compose-side">
-              <section className="fm-side-card">
-                <h2>
-                  <Icon name="helpCircle" size={18} />
-                  {t('forum.compose.tipsTitle')}
-                </h2>
-                <ul className="fm-tips">
-                  {(['tip1', 'tip2', 'tip3', 'tip4'] as const).map((k) => (
-                    <li key={k}>
-                      <Icon name="check" size={16} />
-                      {t(`forum.compose.${k}`)}
-                    </li>
-                  ))}
-                </ul>
-              </section>
-              <section className="fm-side-card">
-                <h2>
-                  <Icon name="type" size={18} />
-                  {t('forum.compose.mdTitle')}
-                </h2>
-                <dl className="fm-mdref">
-                  <dt>**{t('forum.editor.format.bold')}**</dt>
-                  <dd>
-                    <strong>{t('forum.editor.format.bold')}</strong>
-                  </dd>
-                  <dt>*{t('forum.editor.format.italic')}*</dt>
-                  <dd>
-                    <em>{t('forum.editor.format.italic')}</em>
-                  </dd>
-                  <dt>`code`</dt>
-                  <dd>
-                    <code>code</code>
-                  </dd>
-                  <dt>- {t('forum.compose.mdItem')}</dt>
-                  <dd>• {t('forum.compose.mdItem')}</dd>
-                  <dt>&gt; {t('forum.editor.format.quote')}</dt>
-                  <dd className="fm-mdref__quote">{t('forum.editor.format.quote')}</dd>
-                  <dt>[{t('forum.compose.mdText')}](https://…)</dt>
-                  <dd>
-                    <span className="fm-mdref__link">{t('forum.compose.mdText')}</span>
-                  </dd>
-                </dl>
-              </section>
-            </aside>
           </div>
         )}
       </main>
