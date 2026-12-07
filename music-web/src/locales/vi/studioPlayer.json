@@ -23,8 +23,8 @@
     "practiceScope": "Phạm vi luyện",
     "fullScore": "Cả bản nhạc",
     "fullScoreHint": "Chơi từ đầu đến hết một lượt.",
-    "repeatSection": "Lặp câu / đoạn",
-    "repeatSectionHint": "Chọn ô đầu và ô cuối; đoạn được lặp lại khi luyện.",
+    "practiceSection": "Luyện câu / đoạn",
+    "practiceSectionHint": "Chọn ô đầu và ô cuối; phiên kết thúc sau khi hoàn thành đoạn.",
     "selectedSection": "Phạm vi đang chọn",
     "fromMeasure": "Từ ô nhịp",
     "toMeasure": "Đến ô nhịp",
@@ -77,6 +77,12 @@
     "playPrompt": "Chơi một nốt để bắt đầu",
     "waitPrompt": "Chơi các nốt đang chờ ở vạch để tiếp tục",
     "finished": "Bài đã kết thúc",
+    "startingAgain": "Đang chuẩn bị phiên luyện tập lại…",
+    "completedTitle": "Bạn đã hoàn thành buổi luyện tập",
+    "completedMessage": "Bạn có thể xem đánh giá hoặc bắt đầu luyện lại ngay.",
+    "viewEvaluation": "Xem đánh giá",
+    "viewEvaluationCountdown": "Tự động chuyển đến đánh giá sau {seconds} giây.",
+    "practiceAgain": "Luyện lại ngay",
     "getReady": "Chuẩn bị"
   },
   "micTest": {

@@ -66,7 +66,7 @@ export default function PracticeSkillRadar() {
             <PolarGrid />
             <PolarAngleAxis dataKey="skill" tick={{ fontSize: 13 }} />
             <PolarRadiusAxis angle={90} domain={[0, 100]} tickCount={5} tick={{ fontSize: 11 }} />
-            <Tooltip formatter={(value) => [`${value}/100`, t('practice.history.points')]} />
+            <Tooltip formatter={(value) => [`${value}%`, t('practice.history.percent')]} />
             <Radar
               dataKey="value"
               stroke="var(--ui-chart-practice)"

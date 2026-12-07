@@ -10,8 +10,8 @@ export const DEFAULT_PERFECT_WINDOW_MS = 60;
 /** Nốt dài được chơi muộn đến nửa độ dài của nó (nửa thanh nốt trôi qua vạch), nhưng không quá mức này. */
 export const MAX_LATE_WINDOW_MS = 500;
 
-export function hasReachedFreeRunEnd(elapsedMs: number, durationMs: number, repeatSection: boolean): boolean {
-  return !repeatSection && elapsedMs >= durationMs + DEFAULT_TOLERANCE_WINDOW_MS;
+export function hasReachedFreeRunEnd(elapsedMs: number, durationMs: number, isLooping: boolean): boolean {
+  return !isLooping && elapsedMs >= durationMs + DEFAULT_TOLERANCE_WINDOW_MS;
 }
 
 export type StudioHand = 'LEFT' | 'RIGHT';

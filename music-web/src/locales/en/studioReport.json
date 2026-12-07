@@ -3,7 +3,7 @@
     "WAIT": "Wait mode",
     "FREE_RUN": "Free run"
   },
-  "score": "Score: {score} · Grade {grade}",
+  "score": "Accuracy: {pct}",
   "durationMinutes": "{minutes} min {seconds} sec",
   "durationSeconds": "{seconds} sec",
   "history": {
@@ -29,9 +29,7 @@
     "mode": "Mode",
     "date": "Date",
     "counts": "Note results",
-    "comparison": "Comparison",
-    "previous": "Previous session",
-    "best": "Best score",
+    "status": "Session status",
     "newBest": "New personal best!",
     "completed": "Completed the full piece",
     "measures": "Breakdown by measure",

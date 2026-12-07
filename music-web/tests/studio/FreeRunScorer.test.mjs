@@ -17,7 +17,7 @@ const expected = (noteId, midi, expectedMs, measure = 1, hand = 'RIGHT') => ({
 
 const NARROW = { perfectWindowMs: 40, toleranceWindowMs: 100 };
 
-test('auto-finishes one-pass free runs at the end tolerance, but keeps loops running', () => {
+test('auto-finishes one-pass ranges at the end tolerance, but keeps explicit loops running', () => {
   const durationMs = 5000;
 
   assert.equal(hasReachedFreeRunEnd(durationMs + DEFAULT_TOLERANCE_WINDOW_MS - 1, durationMs, false), false);
