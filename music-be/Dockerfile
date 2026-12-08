@@ -1,13 +1,18 @@
 # ---- Tầng 1: build jar bằng Maven + Java 21 ----
-FROM eclipse-temurin:21-jdk-jammy AS build
+# File jar chạy được trên mọi kiến trúc nên tầng build chạy theo kiến trúc của máy build ($BUILDPLATFORM). Nhờ vậy
+# trên Mac chip Apple, Maven chạy native thay vì qua Rosetta dù image cuối là linux/amd64 (nhanh hơn nhiều lần).
+FROM --platform=$BUILDPLATFORM eclipse-temurin:21-jdk-jammy AS build
 WORKDIR /src
 COPY .mvn .mvn
 COPY mvnw pom.xml ./
-RUN chmod +x mvnw && ./mvnw -B -q dependency:go-offline
+# Cache ~/.m2 của BuildKit giữ lại giữa các lần build: sửa pom.xml chỉ tải thêm thư viện mới, không tải lại từ đầu.
+RUN --mount=type=cache,target=/root/.m2 \
+    chmod +x mvnw && ./mvnw -B -q dependency:go-offline
 COPY src src
 # application.yaml bị .gitignore (chứa bí mật) nên image dùng bản .example; mọi giá trị thật được ghi đè
 # bằng biến môi trường trong docker-compose.yml.
-RUN cp src/main/resources/application.yaml.example src/main/resources/application.yaml \
+RUN --mount=type=cache,target=/root/.m2 \
+    cp src/main/resources/application.yaml.example src/main/resources/application.yaml \
     && ./mvnw -B -q -DskipTests package \
     && cp target/*.jar /app.jar
 
