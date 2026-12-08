@@ -18,3 +18,7 @@ __pycache__/
 # Cấu hình/skill của Claude: không đẩy lên GitHub
 .claude/
 CLAUDE.md
+
+# Skill của agent (cài bằng npx skills): không đẩy lên GitHub
+.agents/
+skills-lock.json

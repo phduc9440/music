@@ -1,4 +1,8 @@
-FROM python:3.12-slim
+# Image nền lấy từ mirror.gcr.io (bản sao Docker Hub của Google): mạng tới registry-1.docker.io hay chập chờn làm
+# bước "load metadata" quá thời gian chờ. Ghim theo digest: cùng một image dù tải từ đâu, và BuildKit dùng lại bản đã
+# cache. Muốn lấy thẳng từ Docker Hub: docker compose build --build-arg BASE_REGISTRY=docker.io/library
+ARG BASE_REGISTRY=mirror.gcr.io/library
+FROM ${BASE_REGISTRY}/python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 RUN apt-get update && apt-get install -y --no-install-recommends libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
