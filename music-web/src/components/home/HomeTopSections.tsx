@@ -7,10 +7,11 @@ import AuthImage from '../scores/common/AuthImage';
 import MemberAvatar from '../people/MemberAvatar';
 import { API_BASE_URL, homeApi } from '../../services';
 import type { Album, LeaderboardPeriod, PublicMember, ScoreSummary } from '../../types';
-import { t } from '../../i18n/core';
+import { formatNumber, t } from '../../i18n/core';
 import { getScorePath } from '../../utils/score';
 import { isGuest } from '../../utils/session';
 import './home-top.css';
+import './home-podium.css';
 
 /** Mỗi danh sách lấy 10 mục, chia hai cột dọc. */
 const SHOWN = 10;
@@ -145,39 +146,80 @@ function TopScores() {
   );
 }
 
-function TopUsers() {
-  const top = useTop<PublicMember>(loadUsers, SHOWN);
+/** Bảng xếp hạng người đóng góp: 3 người đầu đứng bục (hạng 2 - 1 - 3), 5 người sau xếp thành danh sách. */
+const PODIUM = 3;
+const USERS_SHOWN = 8;
+/** Thứ tự đứng trên bục: hạng 2 bên trái, hạng 1 ở giữa, hạng 3 bên phải. */
+const PODIUM_ORDER = [1, 0, 2];
+
+function PodiumPlace({ user, index }: { user: PublicMember; index: number }) {
+  const rank = index + 1;
   return (
-    <TopBlock
-      top={top}
-      render={(u, i) => (
-        <li key={u.id}>
-          <Link to={`/u/${u.id}`} className="ht__row">
-            <Rank n={i + 1} />
-            <span className="ht__crowned">
-              {i < 3 && (
-                <span className={`ht__crown ht__crown--${i + 1}`} aria-hidden="true">
-                  <Icon name={i === 0 ? 'crown' : 'medal'} size={i === 0 ? 26 : 22} />
-                </span>
-              )}
-              <span className="ht__thumb ht__thumb--round">
-                <MemberAvatar member={u} />
-              </span>
-            </span>
-            <span className="ht__main">
-              <strong title={u.fullName}>{u.fullName}</strong>
-              <span className="ht__sub">
-                {t('search.people.counts', { scores: u.publicScoreCount, albums: u.publicAlbumCount })}
-              </span>
-            </span>
-            <span className="ht__points" title={t('home.top.pointsHint')} aria-label={t('home.top.pointsHint')}>
-              <Icon name="star" size={14} />
-              {u.contributionPoints ?? 0}
-            </span>
-          </Link>
-        </li>
+    <li className={`htp__place htp__place--${rank}`}>
+      <Link to={`/u/${user.id}`} className="htp__link">
+        <span className="htp__avatar">
+          <span className={`htp__crown htp__crown--${rank}`} aria-hidden="true">
+            <Icon name={rank === 1 ? 'crown' : 'medal'} size={rank === 1 ? 30 : 24} />
+          </span>
+          <MemberAvatar member={user} size="lg" />
+          <span className="htp__badge" aria-label={t('home.top.rank', { n: rank })}>
+            {rank}
+          </span>
+        </span>
+        <strong className="htp__name" title={user.fullName}>
+          {user.fullName}
+        </strong>
+        <span className="htp__score" title={t('home.top.pointsHint')}>
+          <Icon name="star" size={14} />
+          {formatNumber(user.contributionPoints ?? 0)}
+        </span>
+      </Link>
+    </li>
+  );
+}
+
+function TopUsers() {
+  const top = useTop<PublicMember>(loadUsers, USERS_SHOWN);
+  const items = top.items;
+  const podium = items?.slice(0, PODIUM) ?? [];
+  const rest = items?.slice(PODIUM) ?? [];
+  return (
+    <div className="ht">
+      <PeriodTabs value={top.period} onChange={top.setPeriod} />
+      {items === null && <div className="ht__skeleton htp__skeleton" aria-hidden="true" />}
+      {items?.length === 0 && <p className="ht__empty">{t('home.top.empty')}</p>}
+      {items && items.length > 0 && (
+        <div className={`htp${top.loading ? ' is-loading' : ''}`} aria-busy={top.loading}>
+          <ol className="htp__podium">
+            {PODIUM_ORDER.filter((i) => podium[i]).map((i) => (
+              <PodiumPlace key={podium[i].id} user={podium[i]} index={i} />
+            ))}
+          </ol>
+          {rest.length > 0 && (
+            <ol className="htp__list" start={PODIUM + 1}>
+              {rest.map((u, i) => (
+                <li key={u.id}>
+                  <Link to={`/u/${u.id}`} className="htp__row">
+                    <span className="htp__rank" aria-label={t('home.top.rank', { n: PODIUM + i + 1 })}>
+                      {PODIUM + i + 1}
+                    </span>
+                    <span className="htp__rowavatar">
+                      <MemberAvatar member={u} />
+                    </span>
+                    <strong className="htp__rowname" title={u.fullName}>
+                      {u.fullName}
+                    </strong>
+                    <span className="htp__rowscore" title={t('home.top.pointsHint')}>
+                      {formatNumber(u.contributionPoints ?? 0)}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
       )}
-    />
+    </div>
   );
 }
 

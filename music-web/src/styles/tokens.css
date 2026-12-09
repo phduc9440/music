@@ -68,6 +68,15 @@
   /* vai trò bổ sung */
   --ui-on-accent: #ffffff; /* chữ trên nền màu tương tác (--ui-primary) / nền tối */
   --ui-primary-border: #f8b896;
+  /* huy chương xếp hạng: vàng / bạc / đồng (fill, nét viền, chữ trên nền huy chương) */
+  --ui-medal-gold: #f6c343;
+  --ui-medal-gold-strong: #b57d00;
+  --ui-medal-silver: #dfe3e8;
+  --ui-medal-silver-strong: #7b8794;
+  --ui-medal-bronze: #e0a56f;
+  --ui-medal-bronze-strong: #8a5222;
+  --ui-medal-ink: #2f2200;
+  --ui-medal-shadow: rgb(120 80 0 / 0.35);
   --ui-danger-border: #f6c4cc;
   --ui-success-border: #bbf7d0;
   --ui-warning-border: #fde68a;
