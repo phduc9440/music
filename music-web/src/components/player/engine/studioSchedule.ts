@@ -13,6 +13,7 @@ export interface StudioSchedule {
   waitSteps: StudioWaitStep[];
   accompanimentSteps: StudioWaitStep[];
   visualNotes: StudioVisualNote[];
+  metronomeClicks: { expectedMs: number; accent: boolean }[];
   durationMs: number;
 }
 
@@ -30,6 +31,41 @@ export interface StudioVisualNote {
   expectedMs: number;
   durationMs: number;
   scorable: boolean;
+}
+
+function createBeatToMs(timeline: StudioTimeline, tempoPercent: number) {
+  const measures = new Map(timeline.measures.map((measure) => [measure.index, measure]));
+  const tempoSegments = [
+    { startBeat: 0, bpm: timeline.tempoBpm },
+    ...timeline.tempoChanges.map((change) => {
+      const measure = measures.get(change.measure);
+      if (!measure || !Number.isFinite(change.bpm) || change.bpm <= 0) {
+        throw new RangeError('Studio timeline tempo data is invalid');
+      }
+      return { startBeat: measure.startBeat, bpm: change.bpm };
+    }),
+  ].sort((left, right) => left.startBeat - right.startBeat);
+
+  return (targetBeat: number): number => {
+    if (!Number.isFinite(targetBeat) || targetBeat < 0) {
+      throw new RangeError('Studio timeline beat is invalid');
+    }
+    let elapsed = 0;
+    let beat = 0;
+    let bpm = timeline.tempoBpm;
+    for (const segment of tempoSegments) {
+      if (segment.startBeat <= beat) {
+        bpm = segment.bpm;
+        continue;
+      }
+      const segmentEnd = Math.min(targetBeat, segment.startBeat);
+      elapsed += (segmentEnd - beat) * (60000 / (bpm * (tempoPercent / 100)));
+      beat = segmentEnd;
+      if (beat >= targetBeat) return elapsed;
+      bpm = segment.bpm;
+    }
+    return elapsed + (targetBeat - beat) * (60000 / (bpm * (tempoPercent / 100)));
+  };
 }
 
 function buildWaitSteps(
@@ -95,43 +131,32 @@ export function buildStudioSchedule(timeline: StudioTimeline, options: StudioSch
     throw new RangeError('Studio timeline does not contain the selected measures');
   }
 
-  const tempoSegments = [
-    { startBeat: 0, bpm: timeline.tempoBpm },
-    ...timeline.tempoChanges.map((change) => {
-      const measure = measures.get(change.measure);
-      if (!measure || !Number.isFinite(change.bpm) || change.bpm <= 0) {
-        throw new RangeError('Studio timeline tempo data is invalid');
-      }
-      return { startBeat: measure.startBeat, bpm: change.bpm };
-    }),
-  ].sort((left, right) => left.startBeat - right.startBeat);
-
-  const beatToMs = (targetBeat: number): number => {
-    if (!Number.isFinite(targetBeat) || targetBeat < 0) {
-      throw new RangeError('Studio timeline beat is invalid');
-    }
-    let elapsed = 0;
-    let beat = 0;
-    let bpm = timeline.tempoBpm;
-    for (const segment of tempoSegments) {
-      if (segment.startBeat <= beat) {
-        bpm = segment.bpm;
-        continue;
-      }
-      const segmentEnd = Math.min(targetBeat, segment.startBeat);
-      elapsed += (segmentEnd - beat) * (60000 / (bpm * (tempoPercent / 100)));
-      beat = segmentEnd;
-      if (beat >= targetBeat) return elapsed;
-      bpm = segment.bpm;
-    }
-    return elapsed + (targetBeat - beat) * (60000 / (bpm * (tempoPercent / 100)));
-  };
+  const beatToMs = createBeatToMs(timeline, tempoPercent);
 
   const startMs = beatToMs(firstMeasure.startBeat);
   const endBeat = lastMeasure.startBeat + lastMeasure.beats;
   const durationMs = Math.round(beatToMs(endBeat) - startMs);
   if (durationMs <= 0) {
     throw new RangeError('Studio loop duration must be positive');
+  }
+
+  const metronomeClicks: StudioSchedule['metronomeClicks'] = [];
+  let activeSignature = timeline.timeSignatures[0] ?? { measure: 1, beats: 4, beatType: 4 };
+  for (const measure of timeline.measures) {
+    if (measure.index < startMeasure || measure.index > endMeasure) continue;
+    activeSignature =
+      [...timeline.timeSignatures].reverse().find((signature) => signature.measure <= measure.index) ?? activeSignature;
+    const denominatorUnit = 4 / activeSignature.beatType;
+    const beatUnit =
+      activeSignature.beatType >= 8 && activeSignature.beats > 3 && activeSignature.beats % 3 === 0
+        ? denominatorUnit * 3
+        : denominatorUnit;
+    for (let beatOffset = 0; beatOffset < measure.beats - 1e-6; beatOffset += beatUnit) {
+      metronomeClicks.push({
+        expectedMs: Math.round(beatToMs(measure.startBeat + beatOffset) - startMs),
+        accent: beatOffset === 0,
+      });
+    }
   }
 
   const notesInRange = timeline.notes.filter((note) => note.measure >= startMeasure && note.measure <= endMeasure);
@@ -178,6 +203,7 @@ export function buildStudioSchedule(timeline: StudioTimeline, options: StudioSch
     waitSteps: buildWaitSteps(notes, timeline.steps),
     accompanimentSteps: buildWaitSteps(accompanimentNotes, timeline.steps),
     visualNotes,
+    metronomeClicks,
     durationMs,
   };
 }
@@ -188,9 +214,14 @@ export function countInOf(timeline: StudioTimeline, startMeasure: number, tempoP
     items.filter((item) => item.measure <= startMeasure).sort((a, b) => b.measure - a.measure)[0];
   const signature = latest(timeline.timeSignatures) ?? timeline.timeSignatures[0];
   const bpm = (latest(timeline.tempoChanges)?.bpm ?? timeline.tempoBpm ?? 100) * (tempoPercent / 100);
-  const beatsPerMeasure = Math.min(8, Math.max(2, signature?.beats ?? 4));
+  const numerator = Math.min(12, Math.max(1, signature?.beats ?? 4));
+  const denominator = Math.min(16, Math.max(1, signature?.beatType ?? 4));
+  const denominatorUnit = 4 / denominator;
+  const beatUnit =
+    denominator >= 8 && numerator > 3 && numerator % 3 === 0 ? denominatorUnit * 3 : denominatorUnit;
+  const beatsPerMeasure = Math.max(1, Math.round((numerator * denominatorUnit) / beatUnit));
   const beats = beatsPerMeasure * 2;
   const effectiveBpm = bpm > 0 ? bpm : 20;
-  const beatMs = 60000 / effectiveBpm;
+  const beatMs = (60000 / effectiveBpm) * beatUnit;
   return { beats, beatsPerMeasure, bpm: effectiveBpm, beatMs, leadInMs: Math.round(beats * beatMs) };
 }

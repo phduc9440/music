@@ -15,6 +15,9 @@ import { fetchMusicXml, scoreApi, studioApi } from '../../../services';
 import { t, translateError } from '../../../i18n/core';
 import { useNavigate } from '../../../routes/useTransitionNavigate';
 import { playClick, playPianoNote } from '../../../utils/pianoSynth';
+import { getSharedAudioContext } from '../../../components/editor/audio/previewTone';
+import { scheduleVoice } from '../../../components/editor/audio/instruments';
+import type { Voice } from '../../../components/editor/audio/instruments';
 import { loadStudioSettings, saveStudioSettings } from '../../../components/player/studio/studioSettings';
 import {
   DEFAULT_TOLERANCE_WINDOW_MS,
@@ -23,6 +26,9 @@ import {
 } from '../../../components/player/engine/FreeRunScorer';
 import type { PracticeNoteEvent } from '../../../components/player/engine/FreeRunScorer';
 import { WaitModeScorer } from '../../../components/player/engine/WaitModeScorer';
+import { scheduleClick } from '../../../components/player/engine/metronome';
+import { getPianoSampler } from '../../../components/player/engine/sampler';
+import { loadPlayerSettings } from '../../../components/player/state/settings';
 import { isWrongOctave } from '../../../components/player/engine/octave';
 import { isEarlyRelease } from '../../../components/player/engine/earlyRelease';
 import { StudioMicError, StudioMicInput } from '../../../components/player/engine/StudioMicInput';
@@ -53,6 +59,7 @@ import './studio-theme.css';
 
 const BATCH_SIZE = 200;
 const FLUSH_INTERVAL_MS = 1500;
+const METRONOME_LOOKAHEAD_SECONDS = 0.12;
 /**
  * Chạy tự do: mốc 0 của bài đặt sau lúc bấm bắt đầu đúng bằng chiều cao khung nốt rơi, để nốt đầu tiên rơi từ mép trên
  * xuống rồi mới chạm vạch chơi. Không có đoạn này, nốt đầu nằm sẵn trên vạch lúc 0 và bị chấm "bỏ lỡ" sau 150 ms, cả
@@ -170,12 +177,40 @@ export default function StudioPlayer() {
   const finalizedEventsRef = useRef<StudioNoteEvent[] | null>(null);
   const inputLockedRef = useRef(false);
   const isPausedRef = useRef(false);
+  const practiceAudioContextRef = useRef<AudioContext | null>(null);
+  const practiceAudioStartAtRef = useRef(0);
+  const metronomeClickIndexRef = useRef(0);
+  const metronomeVoicesRef = useRef<{ voice: Voice; start: number }[]>([]);
   const heldNoteDurationsRef = useRef(
     new Map<string, { midi: number; startedAt: number; expectedDurationMs: number }>(),
   );
   const [heldMidis, setHeldMidis] = useState<number[]>([]);
   const finishingRef = useRef(false);
   const startSessionRef = useRef<() => Promise<void>>(async () => {});
+
+  const playPracticePianoNote = useCallback((midi: number, velocity = 0.8) => {
+    const audioContext = practiceAudioContextRef.current;
+    if (!audioContext) {
+      playPianoNote(midi, velocity);
+      return;
+    }
+    const start = audioContext.currentTime;
+    const note = { midi, start, duration: 0.45, level: velocity };
+    const sampledVoice = getPianoSampler().play(audioContext, note);
+    if (!sampledVoice) {
+      scheduleVoice(audioContext, { instrument: 'piano', ...note });
+    }
+  }, []);
+
+  const cancelFutureMetronomeClicks = useCallback(() => {
+    const audioContext = practiceAudioContextRef.current;
+    if (!audioContext) return;
+    const now = audioContext.currentTime;
+    for (const scheduled of metronomeVoicesRef.current) {
+      if (scheduled.start > now) scheduled.voice.kill();
+    }
+    metronomeVoicesRef.current = metronomeVoicesRef.current.filter((scheduled) => scheduled.start <= now);
+  }, []);
 
   useEffect(() => {
     if (!scoreId) {
@@ -339,6 +374,7 @@ export default function StudioPlayer() {
       if (!currentSession || !scorer || !schedule || finishingRef.current) return;
       finishingRef.current = true;
       inputLockedRef.current = true;
+      cancelFutureMetronomeClicks();
       heldNoteDurationsRef.current.clear();
       setBusy(true);
 
@@ -423,7 +459,7 @@ export default function StudioPlayer() {
         setBusy(false);
       }
     },
-    [flushEvents, queueEvents],
+    [cancelFutureMetronomeClicks, flushEvents, queueEvents],
   );
 
   const finishRef = useRef(finishSession);
@@ -467,6 +503,45 @@ export default function StudioPlayer() {
       const schedule = scheduleRef.current;
       if (!schedule || inputLockedRef.current) return;
 
+      const audioContext = practiceAudioContextRef.current;
+      if (audioContext) {
+        const now = audioContext.currentTime;
+        const lookaheadEnd = now + METRONOME_LOOKAHEAD_SECONDS;
+        metronomeVoicesRef.current = metronomeVoicesRef.current.filter((item) => item.voice.endsAt > now);
+        const clickCount = schedule.metronomeClicks.length;
+        while (clickCount > 0) {
+          const index = metronomeClickIndexRef.current;
+          if (session.mode !== 'WAIT' && index >= clickCount) break;
+          const cycle = session.mode === 'WAIT' ? Math.floor(index / clickCount) : 0;
+          const click = schedule.metronomeClicks[index % clickCount];
+          const expectedMs = click.expectedMs + cycle * schedule.durationMs;
+          const start = practiceAudioStartAtRef.current + expectedMs / 1000;
+          if (start > lookaheadEnd) break;
+          metronomeClickIndexRef.current += 1;
+          if (start < now || metronomeVolume === 0) continue;
+          metronomeVoicesRef.current.push({
+            voice: scheduleClick(audioContext, start, click.accent, metronomeVolume / 100),
+            start,
+          });
+        }
+      } else {
+        const now = performance.now();
+        const lookaheadEnd = now + METRONOME_LOOKAHEAD_SECONDS * 1000;
+        const clickCount = schedule.metronomeClicks.length;
+        while (clickCount > 0) {
+          const index = metronomeClickIndexRef.current;
+          if (session.mode !== 'WAIT' && index >= clickCount) break;
+          const cycle = session.mode === 'WAIT' ? Math.floor(index / clickCount) : 0;
+          const click = schedule.metronomeClicks[index % clickCount];
+          const expectedMs = click.expectedMs + cycle * schedule.durationMs;
+          const start = startedAtRef.current + expectedMs;
+          if (start > lookaheadEnd) break;
+          metronomeClickIndexRef.current += 1;
+          if (start < now || metronomeVolume === 0) continue;
+          playClick(click.accent, (start - now) / 1000, metronomeVolume / 100);
+        }
+      }
+
       if (session.mode === 'WAIT') {
         const waitScorer = waitScorerRef.current;
         if (!waitScorer) return;
@@ -494,7 +569,7 @@ export default function StudioPlayer() {
       }
     }, 40);
     return () => window.clearInterval(timer);
-  }, [session, queueEvents]);
+  }, [session, queueEvents, metronomeVolume]);
 
   const onPlayNote = useCallback(
     // velocity: lực đánh 0–1 (phím ảo tính theo chỗ bấm trên phím, như bàn phím ở trang đăng nhập)
@@ -509,7 +584,7 @@ export default function StudioPlayer() {
         // chưa có phiên, hoặc đang đếm ngược trước nốt đầu: chỉ phát tiếng, không chấm
         if (!currentSession || !scorer || playedMs < -DEFAULT_TOLERANCE_WINDOW_MS) {
           // tiếng piano ngân và tắt dần tự nhiên (cùng bộ tiếng với trang đăng nhập): kéo qua nhiều phím nghe liền mạch
-          playPianoNote(midi, velocity);
+          playPracticePianoNote(midi, velocity);
           return;
         }
 
@@ -535,7 +610,7 @@ export default function StudioPlayer() {
             });
           }
         }
-        playPianoNote(midi, velocity);
+        playPracticePianoNote(midi, velocity);
         // chế độ chờ: qua bước thì đánh luôn phần đệm của bước đó, nhẹ hơn để không lấn nốt người chơi
         if (waitScorer && currentStep && waitScorer.getStepTransitionCount() > stepTransitionCount) {
           const accompaniment = scheduleRef.current?.accompanimentSteps.find(
@@ -543,7 +618,7 @@ export default function StudioPlayer() {
           );
           const extra = new Set((accompaniment?.notes ?? []).map((note) => note.midi));
           extra.delete(midi);
-          extra.forEach((note) => playPianoNote(note, 0.55));
+          extra.forEach((note) => playPracticePianoNote(note, 0.55));
         }
         queueEvents(events);
         if (currentSession.mode === 'WAIT') {
@@ -559,7 +634,7 @@ export default function StudioPlayer() {
         toast.error(translateError(error, t('studioPlayer.errors.input')));
       }
     },
-    [queueEvents],
+    [playPracticePianoNote, queueEvents],
   );
 
   // Đàn MIDI: nối ngay khi chọn (chưa có phiên thì chỉ phát tiếng để thử đàn), mỗi note-on đi đường như phím bấm
@@ -673,6 +748,13 @@ export default function StudioPlayer() {
           return;
         }
 
+        const audioContext = getSharedAudioContext();
+        if (audioContext) {
+          await audioContext.resume();
+          await getPianoSampler().load(audioContext, loadPlayerSettings().quality);
+          practiceAudioContextRef.current = audioContext;
+        }
+
         const freeRunScorer = mode === 'FREE_RUN' ? new FreeRunScorer() : null;
         freeRunScorer?.scheduleExpectedNotes(schedule.notes);
         const waitScorer = mode === 'WAIT' ? new WaitModeScorer(schedule.waitSteps, schedule.durationMs) : null;
@@ -721,12 +803,30 @@ export default function StudioPlayer() {
           micInputRef.current = micInput;
           startedAtRef.current = (await micInput.start()) + leadInMs;
         }
-        for (let beat = 0; beat < countIn.beats; beat += 1) {
-          playClick(
-            beat % countIn.beatsPerMeasure === 0,
-            (countInDelayMs + beat * countIn.beatMs) / 1000,
-            metronomeVolume / 100,
-          );
+        metronomeClickIndexRef.current = 0;
+        metronomeVoicesRef.current = [];
+        const sharedAudioContext = practiceAudioContextRef.current;
+        if (sharedAudioContext) {
+          const audioNow = sharedAudioContext.currentTime;
+          practiceAudioStartAtRef.current = audioNow + leadInMs / 1000;
+          if (metronomeVolume > 0) {
+            for (let beat = 0; beat < countIn.beats; beat += 1) {
+              scheduleClick(
+                sharedAudioContext,
+                audioNow + (countInDelayMs + beat * countIn.beatMs) / 1000,
+                beat % countIn.beatsPerMeasure === 0,
+                metronomeVolume / 100,
+              );
+            }
+          }
+        } else {
+          for (let beat = 0; beat < countIn.beats; beat += 1) {
+            playClick(
+              beat % countIn.beatsPerMeasure === 0,
+              (countInDelayMs + beat * countIn.beatMs) / 1000,
+              metronomeVolume / 100,
+            );
+          }
         }
         setMicLatencyMs(null);
         // bắt đầu phiên thì dừng nghe thử và trả dải phím máy tính về quãng tự chọn
@@ -848,6 +948,7 @@ export default function StudioPlayer() {
     const currentSession = sessionRef.current;
     if (!currentSession || busy) return false;
     inputLockedRef.current = true;
+    cancelFutureMetronomeClicks();
     setBusy(true);
     let aborted = false;
     try {
@@ -895,6 +996,7 @@ export default function StudioPlayer() {
     isPausedRef.current = true;
     setIsPaused(true);
     pauseStartedAtRef.current = now;
+    cancelFutureMetronomeClicks();
     if (currentSession.inputSource === 'MIC') micInputRef.current?.pause();
     heldNoteDurationsRef.current.clear();
   };
@@ -905,6 +1007,25 @@ export default function StudioPlayer() {
     if (!currentSession || busy || !isPausedRef.current || pauseStartedAt === null) return;
     const now = performance.now();
     startedAtRef.current += now - pauseStartedAt;
+    const audioContext = practiceAudioContextRef.current;
+    const schedule = scheduleRef.current;
+    if (audioContext && schedule) {
+      practiceAudioStartAtRef.current = audioContext.currentTime - elapsedMsRef.current / 1000;
+      const clickCount = schedule.metronomeClicks.length;
+      if (currentSession.mode === 'WAIT' && clickCount > 0) {
+        let cycle = Math.floor(elapsedMsRef.current / schedule.durationMs);
+        const position = elapsedMsRef.current - cycle * schedule.durationMs;
+        let index = schedule.metronomeClicks.findIndex((click) => click.expectedMs >= position);
+        if (index < 0) {
+          cycle += 1;
+          index = 0;
+        }
+        metronomeClickIndexRef.current = cycle * clickCount + index;
+      } else {
+        const index = schedule.metronomeClicks.findIndex((click) => click.expectedMs >= elapsedMsRef.current);
+        metronomeClickIndexRef.current = index < 0 ? clickCount : index;
+      }
+    }
     if (currentSession.inputSource === 'MIC') micInputRef.current?.resume();
     pauseStartedAtRef.current = null;
     isPausedRef.current = false;
@@ -924,8 +1045,9 @@ export default function StudioPlayer() {
   useEffect(
     () => () => {
       void micInputRef.current?.dispose();
+      cancelFutureMetronomeClicks();
     },
-    [],
+    [cancelFutureMetronomeClicks],
   );
 
   const previewSchedule = useMemo(() => {
@@ -960,7 +1082,7 @@ export default function StudioPlayer() {
     setIsPlayingPreview(true);
     schedule.visualNotes.forEach((note) => {
       const id = window.setTimeout(() => {
-        playPianoNote(note.midi, 0.7);
+        playPracticePianoNote(note.midi, 0.7);
       }, note.expectedMs);
       previewTimeoutRef.current.push(id);
     });
@@ -970,7 +1092,7 @@ export default function StudioPlayer() {
       previewTimeoutRef.current = [];
     }, schedule.durationMs + 500);
     previewTimeoutRef.current.push(doneId);
-  }, [isPlayingPreview, previewSchedule, stopPreview]);
+  }, [isPlayingPreview, playPracticePianoNote, previewSchedule, stopPreview]);
 
   // Dọn preview khi rời trang (bắt đầu phiên thì startSession tự dừng preview)
   useEffect(() => () => stopPreview(), [stopPreview]);
@@ -1137,7 +1259,7 @@ export default function StudioPlayer() {
 
   return (
     <div
-      className={`sc-page studio-player${session ? ' studio-player--fullscreen' : ''}${session && showSessionScore ? ' has-score-panel' : ''}`}
+      className={`sc-page studio-player${session ? ' studio-player--fullscreen' : ''}${session && showSessionScore ? ' has-score-panel' : ''}${session && !showWaterfall ? ' no-waterfall' : ''}`}
     >
       <main className="sc-container">
         <header className="studio-player__header">

@@ -7,13 +7,15 @@ import type { PlayMeasure } from '../../editor/audio/playback';
 const CLICK_S = 0.06;
 
 /** Hẹn một tiếng gõ tại thời điểm `start` (giây của context). Đi thẳng vào chuỗi chung nên không bị Mute / Solo của khuông. */
-export function scheduleClick(ctx: BaseAudioContext, start: number, accent: boolean): Voice {
+export function scheduleClick(ctx: BaseAudioContext, start: number, accent: boolean, volume = 1): Voice {
+  const level = Math.min(1, Math.max(0, volume));
+  if (level === 0) return { endsAt: start, kill: () => {} };
   const osc = ctx.createOscillator();
   const env = ctx.createGain();
   osc.type = 'sine';
   osc.frequency.value = accent ? 1320 : 880;
   env.gain.setValueAtTime(0.0001, start);
-  env.gain.exponentialRampToValueAtTime(accent ? 0.6 : 0.4, start + 0.002);
+  env.gain.exponentialRampToValueAtTime((accent ? 0.6 : 0.4) * level, start + 0.002);
   env.gain.exponentialRampToValueAtTime(0.0001, start + CLICK_S);
   osc.connect(env).connect(getMaster(ctx));
   osc.start(start);
