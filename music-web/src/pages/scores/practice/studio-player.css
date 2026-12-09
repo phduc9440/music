@@ -1279,6 +1279,10 @@
   grid-template-rows: auto auto minmax(110px, 26vh) minmax(0, 1fr);
 }
 
+.studio-player--fullscreen.has-score-panel.no-waterfall .sc-container {
+  grid-template-rows: auto auto minmax(180px, 40vh) minmax(0, 1fr);
+}
+
 .studio-player--fullscreen > .sc-container > .studio-player__header {
   display: none;
 }

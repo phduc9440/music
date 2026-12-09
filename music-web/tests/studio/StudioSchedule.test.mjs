@@ -110,6 +110,57 @@ test('applies tempo percent to beat timing and retains both hands when requested
   assert.equal(schedule.durationMs, 4000);
 });
 
+test('builds metronome clicks on each score beat and follows tempo changes', () => {
+  const schedule = buildStudioSchedule(timeline, {
+    startMeasure: 1,
+    endMeasure: 2,
+    tempoPercent: 100,
+    handMode: 'BOTH',
+  });
+
+  assert.deepEqual(
+    schedule.metronomeClicks.map(({ expectedMs, accent }) => [expectedMs, accent]),
+    [
+      [0, true],
+      [500, false],
+      [1000, false],
+      [1500, false],
+      [2000, true],
+      [3000, false],
+      [4000, false],
+      [5000, false],
+    ],
+  );
+});
+
+test('groups compound-meter metronome clicks by dotted-quarter beats', () => {
+  const compoundTimeline = {
+    ...timeline,
+    timeSignatures: [{ measure: 1, beats: 6, beatType: 8 }],
+    measures: [
+      { index: 1, startBeat: 0, beats: 3 },
+      { index: 2, startBeat: 3, beats: 3 },
+    ],
+    tempoChanges: [],
+  };
+  const schedule = buildStudioSchedule(compoundTimeline, {
+    startMeasure: 1,
+    endMeasure: 2,
+    tempoPercent: 100,
+    handMode: 'BOTH',
+  });
+
+  assert.deepEqual(
+    schedule.metronomeClicks.map(({ expectedMs, accent }) => [expectedMs, accent]),
+    [
+      [0, true],
+      [750, false],
+      [1500, true],
+      [2250, false],
+    ],
+  );
+});
+
 test('builds wait steps from timeline groups after filtering hands and non-scorable notes', () => {
   const schedule = buildStudioSchedule(timelineWithSteps, {
     startMeasure: 1,
@@ -171,6 +222,13 @@ test('counts in for two full measures at the tempo and meter of the selected mea
     beatsPerMeasure: 3,
     bpm: 120,
     beatMs: 500,
+    leadInMs: 3000,
+  });
+  assert.deepEqual(countInOf({ ...timeline, timeSignatures: [{ measure: 1, beats: 6, beatType: 8 }] }, 1, 100), {
+    beats: 4,
+    beatsPerMeasure: 2,
+    bpm: 120,
+    beatMs: 750,
     leadInMs: 3000,
   });
   assert.equal(countInOf(timeline, 1, 20).bpm, 24);
