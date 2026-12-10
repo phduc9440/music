@@ -27,6 +27,7 @@ export interface ShareMember {
   memberId: string;
   email: string;
   fullName?: string | null;
+  avatarUrl?: string | null;
   permission: SharePermission;
   source: ShareSource;
 }

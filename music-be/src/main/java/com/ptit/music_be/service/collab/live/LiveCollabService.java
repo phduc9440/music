@@ -261,6 +261,7 @@ public class LiveCollabService {
             registry.remove(scoreId, sessionId);
             throw new AppException(CollabErrorCode.LIVE_SESSION_FULL);
         }
+        registry.setAvatar(scoreId, sessionId, who.avatarUrl());
         Live live;
         try {
             live = open(scoreId, email);

@@ -1039,6 +1039,13 @@ select.sc-input {
   background: var(--ui-surface-muted);
   border-radius: var(--ui-radius);
 }
+.sc-people__avatar img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
 .sc-people__avatar {
   display: inline-flex;
   flex-shrink: 0;

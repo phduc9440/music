@@ -329,6 +329,13 @@
 }
 
 /* kết quả "Mọi người": chữ cái đầu trong ô tròn thay cho icon */
+.cmdk__icon--avatar img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
 .cmdk__icon--avatar {
   border-radius: 50%;
   background: var(--ui-primary);

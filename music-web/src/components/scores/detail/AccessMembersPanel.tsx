@@ -65,7 +65,7 @@ export default function AccessMembersPanel({ scoreId, onInvite, refreshKey = 0, 
           {sharing.members.map((m) => (
             <li key={m.memberId} className="sc-people__item">
               <span className="sc-people__avatar" aria-hidden="true">
-                {(m.fullName || m.email).charAt(0).toUpperCase()}
+                {m.avatarUrl ? <img src={m.avatarUrl} alt="" /> : (m.fullName || m.email).charAt(0).toUpperCase()}
               </span>
               <span className="sc-people__who">
                 <strong>{m.fullName || m.email}</strong>

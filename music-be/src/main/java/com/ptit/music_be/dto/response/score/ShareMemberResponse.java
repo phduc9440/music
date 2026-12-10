@@ -15,6 +15,7 @@ public class ShareMemberResponse {
     String memberId;
     String email;
     String fullName;
+    String avatarUrl;
     SharePermission permission;
     /** DIRECT: chủ cấp/duyệt; LINK: vào bằng liên kết. */
     ShareSource source;

@@ -57,6 +57,7 @@ import com.ptit.music_be.repository.auth.OtpRepository;
 import com.ptit.music_be.repository.auth.RoleRepository;
 import com.ptit.music_be.service.auth.AuthService;
 import com.ptit.music_be.service.auth.EmailService;
+import com.ptit.music_be.utils.DefaultAvatars;
 import com.ptit.music_be.utils.RequestLocale;
 
 import lombok.AccessLevel;
@@ -271,6 +272,7 @@ public class AuthServiceImpl implements AuthService {
             }
 
             assertActive(user);
+            useGooglePicture(user, (String) payload.get("picture"));
             memberRepository.updateLastLogin(user.getId(), LocalDateTime.now());
 
             return issueTokens(user);
@@ -278,6 +280,15 @@ public class AuthServiceImpl implements AuthService {
         } catch (GeneralSecurityException | IOException e) {
             log.error("Google token verification failed", e);
             throw new AppException(AccountErrorCode.UNAUTHENTICATED);
+        }
+    }
+
+    /** Lấy ảnh Google khi tài khoản chưa có ảnh riêng; không đè ảnh người dùng đã tự tải lên. */
+    private void useGooglePicture(Member user, String picture) {
+        boolean noOwnPicture = user.getAvatarUrl() == null || DefaultAvatars.isDefault(user.getAvatarUrl());
+        if (noOwnPicture && picture != null && picture.startsWith("https://") && picture.length() <= 512) {
+            user.setAvatarUrl(picture);
+            memberRepository.save(user);
         }
     }
 
