@@ -31,7 +31,13 @@ public class LiveAccess {
      * @param ownerId id chủ bản nhạc (null với bản không chủ), dùng để tra gói
      * @param memberId id người hỏi
      */
-    public record Access(String scoreId, String ownerId, String memberId, String memberName, boolean canEdit) {}
+    public record Access(
+            String scoreId, String ownerId, String memberId, String memberName, boolean canEdit, String avatarUrl) {
+
+        public Access(String scoreId, String ownerId, String memberId, String memberName, boolean canEdit) {
+            this(scoreId, ownerId, memberId, memberName, canEdit, null);
+        }
+    }
 
     private final LiveSecurity security;
     private final ScoreRepository scoreRepository;
@@ -86,7 +92,8 @@ public class LiveAccess {
                             ownerId,
                             member.getId(),
                             member.getFullName(),
-                            permissionService.canEdit(score, decision));
+                            permissionService.canEdit(score, decision),
+                            member.getAvatarUrl());
                 }));
     }
 

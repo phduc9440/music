@@ -162,7 +162,7 @@ export default function UserProfile({ admin = false }: ProfileProps) {
                 >
                   {isUploading ? t('common.loading') : t('profile.changeAvatar')}
                 </button>
-                {user?.avatarUrl && (
+                {user?.avatarUrl && !user.avatarUrl.startsWith('/avatars/') && (
                   <button
                     type="button"
                     className="sc-btn sc-btn--sm sc-btn--danger"

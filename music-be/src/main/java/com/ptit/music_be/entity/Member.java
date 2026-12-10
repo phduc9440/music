@@ -8,6 +8,7 @@ import jakarta.persistence.*;
 
 import org.hibernate.annotations.CreationTimestamp;
 
+import com.ptit.music_be.utils.DefaultAvatars;
 import com.ptit.music_be.converter.AuthProviderConverter;
 import com.ptit.music_be.converter.MemberStatusConverter;
 import com.ptit.music_be.dto.enums.auth.AppLocale;
@@ -106,6 +107,14 @@ public class Member {
 
     @Column(name = "status_reason")
     String statusReason;
+
+    /** Tài khoản mới (đăng ký, Google, quản trị tạo...) luôn có ảnh đại diện. */
+    @PrePersist
+    void fillDefaultAvatar() {
+        if (avatarUrl == null || avatarUrl.isBlank()) {
+            avatarUrl = DefaultAvatars.forEmail(email);
+        }
+    }
 
     @OneToMany(mappedBy = "member", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default

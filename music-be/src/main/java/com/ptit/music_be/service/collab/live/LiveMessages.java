@@ -47,7 +47,8 @@ public final class LiveMessages {
             int colorIndex,
             boolean editing,
             Selection selection,
-            boolean reviewingDraft) {}
+            boolean reviewingDraft,
+            String avatarUrl) {}
 
     public record PresenceBroadcast(String scoreId, List<Participant> participants) {}
 

@@ -27,6 +27,7 @@ interface Entry {
   icon: IconName;
   /** Chữ cái đầu thay cho icon (kết quả "Mọi người"). */
   initial?: string;
+  avatarUrl?: string | null;
   /** Không tô sáng từ khóa trong nhãn (dòng "Tìm …", lần tìm gần đây). */
   plain?: boolean;
   run: () => void;
@@ -241,6 +242,7 @@ export default function CommandPalette({
           hint: t('search.people.counts', { scores: p.publicScoreCount, albums: p.publicAlbumCount }),
           icon: 'user',
           initial: p.fullName.trim().charAt(0).toUpperCase(),
+          avatarUrl: p.avatarUrl,
           run: () => go(`/u/${p.id}`),
         })),
       );
@@ -389,7 +391,11 @@ export default function CommandPalette({
                   onClick={entry.run}
                 >
                   <span className={`cmdk__icon${entry.initial ? ' cmdk__icon--avatar' : ''}`} aria-hidden="true">
-                    {entry.initial ?? <Icon name={entry.icon} size={18} />}
+                    {entry.avatarUrl ? (
+                      <img src={entry.avatarUrl} alt="" />
+                    ) : (
+                      (entry.initial ?? <Icon name={entry.icon} size={18} />)
+                    )}
                   </span>
                   <span className="cmdk__text">
                     <span className="cmdk__label">

@@ -274,6 +274,7 @@ public class ScoreSharingServiceImpl implements ScoreSharingService {
                 .map(ms -> ShareMemberResponse.builder()
                         .memberId(ms.getMember().getId())
                         .email(ms.getMember().getEmail())
+                        .avatarUrl(ms.getMember().getAvatarUrl())
                         .fullName(ms.getMember().getFullName())
                         .permission(ms.getPermission())
                         .source(ms.getSource())
