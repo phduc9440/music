@@ -240,12 +240,10 @@
   "top": {
     "scoresTitle": "Top bản nhạc",
     "usersTitle": "Top người đóng góp",
-    "albumsTitle": "Top album",
     "viewAll": "Xem thêm",
     "rank": "Hạng {n}",
     "views": "Lượt xem trong khoảng",
     "rating": "Điểm đánh giá",
-    "likes": "Lượt thích",
     "periodLabel": "Khoảng thời gian",
     "period": {
       "WEEK": "Tuần",

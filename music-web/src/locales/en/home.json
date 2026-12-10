@@ -248,12 +248,10 @@
   "top": {
     "scoresTitle": "Top scores",
     "usersTitle": "Top contributors",
-    "albumsTitle": "Top albums",
     "viewAll": "See more",
     "rank": "Rank {n}",
     "views": "Views in the period",
     "rating": "Rating",
-    "likes": "Likes",
     "periodLabel": "Time range",
     "period": {
       "WEEK": "Week",
