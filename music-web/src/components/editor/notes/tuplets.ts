@@ -283,13 +283,162 @@ const idsOfEntries = (doc: ScoreDocument, info: NoteInfo, count: number): string
     )
     .map((n) => n.id);
 
+/** Số vạch đuôi của một hình nốt; nốt không có đuôi là 0. */
+const BEAM_LEVELS: Record<string, number> = { eighth: 1, '16th': 2, '32nd': 3, '64th': 4 };
+
+/** Nối đuôi cho các nốt vừa gộp thành chùm (chỉ khi tất cả đều là nốt có đuôi, không có dấu lặng). */
+const beamGroup = (group: Entry[]): boolean => {
+  const levels = Math.min(
+    ...group.map((e) => (e.isRest ? 0 : (BEAM_LEVELS[childOf(e.members[0], 'type')?.textContent?.trim() ?? ''] ?? 0))),
+  );
+  if (levels === 0) return false;
+  group.forEach((entry, i) => {
+    const head = entry.members[0];
+    let after: Element | null = null;
+    for (let level = 1; level <= levels; level++) {
+      const beam = head.ownerDocument.createElement('beam');
+      beam.setAttribute('number', String(level));
+      beam.textContent = i === 0 ? 'begin' : i === group.length - 1 ? 'end' : 'continue';
+      if (after) after.after(beam);
+      else placeAfter(head, beam, ['staff', 'notehead', 'stem', 'time-modification', 'accidental', 'dot', 'type']);
+      after = beam;
+    }
+  });
+  return true;
+};
+
+/** Các nốt sẵn có sẽ được gộp thành chùm. */
+interface GroupTarget {
+  info: NoteInfo;
+  entries: Entry[];
+  from: number;
+  to: number;
+}
+
+/** Cả đoạn gộp được thành chùm `actual:normal` khi tổng độ dài chia `actual` ra đúng một hình nốt. */
+const canGroup = (group: Entry[], actual: number, divisions: number): boolean =>
+  group.length >= 2 &&
+  group.every((e) => e.duration > 0 && !e.members.some((m) => ratioOf(m))) &&
+  writtenChoice(group.reduce((sum, e) => sum + e.duration, 0) / actual / divisions) !== null;
+
 /**
- * Biến nốt/hợp âm/dấu lặng `id` thành một chùm `actual:normal` chiếm đúng chỗ cũ. Mục đầu giữ cao độ, các mục sau là
+ * Người dùng muốn gộp những nốt nào có sẵn thành chùm:
+ * - chọn nhiều nốt: đúng các nốt đã chọn (phải liền nhau trong một bè và đủ làm một chùm);
+ * - chọn một nốt trong ô đang thừa phách (bản quét ra nốt thường, vừa thêm cho đủ số nốt): `actual` nốt bằng nhau liền
+ *   nhau chứa nốt đó, nếu gộp lại thì ô vừa khít.
+ * `null`: không phải hai trường hợp trên, chẻ nốt đang chọn như thường.
+ */
+const groupTarget = (
+  doc: ScoreDocument,
+  ids: string[],
+  actual: number,
+  normal: number,
+): GroupTarget | 'invalid' | null => {
+  const infos = ids.map((id) => doc.getInfo(id)).filter((n): n is NoteInfo => !!n && !n.isGrace);
+  if (infos.length === 0) return null;
+  const info = headOf(doc, infos[0]);
+  const measure = info.element.parentElement;
+  const part = measure?.parentElement ?? null;
+  const entries = measure ? voiceEntries(measure, info.staff, info.voice) : null;
+  if (!measure || !part || !entries) return null;
+  const picked = new Set(infos.map((n) => entries.findIndex((e) => e.members.includes(headOf(doc, n).element))));
+  const divisions = divisionsAt(part, measure);
+
+  if (picked.size > 1) {
+    const from = Math.min(...picked);
+    const to = Math.max(...picked);
+    const contiguous = from >= 0 && to - from + 1 === picked.size;
+    return contiguous && canGroup(entries.slice(from, to + 1), actual, divisions)
+      ? { info, entries, from, to }
+      : 'invalid';
+  }
+
+  const index = [...picked][0];
+  const time = doc.timeAt(info.measureIndex);
+  if (index < 0 || time.free || measure.getAttribute('implicit') === 'yes') return null;
+  const nominal = (time.beats * 4 * divisions) / time.beatType;
+  const overflow = entries.reduce((sum, e) => sum + e.duration, 0) - nominal;
+  if (overflow <= 0) return null;
+  const candidates: GroupTarget[] = [];
+  for (let from = Math.max(0, index - actual + 1); from <= index && from + actual <= entries.length; from++) {
+    const group = entries.slice(from, from + actual);
+    const total = group.reduce((sum, e) => sum + e.duration, 0);
+    if (!group.every((e) => e.duration === group[0].duration)) continue;
+    if (total - group[0].duration * normal !== overflow || !canGroup(group, actual, divisions)) continue;
+    candidates.push({ info, entries, from, to: from + actual - 1 });
+  }
+  // nhiều cách gộp thì lấy cách mà chùm bắt đầu đúng phách (bội số của độ dài chùm sau khi gộp)
+  const onBeat = candidates.find((c) => {
+    const before = entries.slice(0, c.from).reduce((sum, e) => sum + e.duration, 0);
+    return before % (entries[c.from].duration * normal) === 0;
+  });
+  return onBeat ?? candidates[0] ?? null;
+};
+
+/** Gộp các nốt sẵn có thành chùm: giữ cao độ và hình nốt, chỉ rút ngắn trường độ thật. */
+const groupExisting = (doc: ScoreDocument, target: GroupTarget, actual: number, normal: number): EditResult => {
+  const group = target.entries.slice(target.from, target.to + 1);
+  if (group.some((e) => e.members.some((m) => hasTie(m, 'start') || hasTie(m, 'stop')))) {
+    return { ok: false, reason: 'tie' };
+  }
+  const ratio: Ratio = { actual, normal };
+  const factor = group.reduce((most, e) => Math.max(most, divisionsFactor(e.duration * normal, actual)), 1);
+  const head = group[0].members[0];
+
+  const build = (): void => {
+    group.forEach((entry) =>
+      entry.members.forEach((m) => {
+        // đọc lại từ thẻ: divisions có thể vừa được chia nhỏ
+        const duration = numberOf(m, 'duration') ?? 0;
+        const type = childOf(m, 'type')?.textContent?.trim() as DurationChoice['type'];
+        writeDuration(m, (duration * normal) / actual, type, dotCount(m) as Dots);
+        setTimeModification(m, ratio);
+        removeNotation(m, 'tuplet', () => true);
+      }),
+    );
+    const beamed = beamGroup(group);
+    addMark(head, 'start');
+    addMark(group[group.length - 1].members[0], 'stop');
+    // đã nối đuôi thì chỉ cần số 3, không vẽ thêm ngoặc
+    if (beamed) {
+      Array.from(childOf(head, 'notations')?.children ?? [])
+        .filter((c) => c.tagName === 'tuplet')
+        .forEach((c) => c.setAttribute('bracket', 'no'));
+    }
+  };
+
+  const label = t('editor.cmd.tuplet.make', { name: tupletName(ratio) });
+  let command: EditCommand;
+  if (factor > 1) {
+    const result = runStructural(doc, label, () => {
+      scaleDivisions(doc, target.info.partIndex, factor);
+      build();
+      return target.info.measureIndex;
+    });
+    if (!result.ok) return result;
+    command = result.command;
+  } else {
+    const touched: Touched = new Map();
+    touch(touched, target.info);
+    command = commitEdit(doc, label, touched, [], build);
+  }
+  command.selectAfter = group.flatMap((e) => idsOfEntry(doc, e.members[0]));
+  command.changedIds = command.selectAfter;
+  return { ok: true, command };
+};
+
+/**
+ * Nút chùm trên bảng công cụ. Chọn các nốt sẵn có (xem {@link groupTarget}) thì gộp chính chúng; còn lại thì biến
+ * nốt/hợp âm/dấu lặng đang chọn thành một chùm `actual:normal` chiếm đúng chỗ cũ. Mục đầu giữ cao độ, các mục sau là
  * dấu lặng để người dùng bấm vào nhập nốt. Nếu divisions quá thô (ví dụ divisions = 1 mà cần chia ba) thì chia nhỏ
  * divisions của cả part và lệnh là lệnh cấu trúc (một bản chụp toàn bài để hoàn tác).
  */
-export function makeTuplet(doc: ScoreDocument, id: string, actual: number, normal: number): EditResult {
-  const info = doc.getInfo(id);
+export function makeTuplet(doc: ScoreDocument, ids: string | string[], actual: number, normal: number): EditResult {
+  const picked = typeof ids === 'string' ? [ids] : ids;
+  const existing = groupTarget(doc, picked, actual, normal);
+  if (existing === 'invalid') return { ok: false, reason: 'tupletSelect' };
+  if (existing) return groupExisting(doc, existing, actual, normal);
+  const info = doc.getInfo(picked[0] ?? '');
   if (!info || info.isGrace) return { ok: false, reason: 'empty' };
   const headInfo = headOf(doc, info);
   const head = headInfo.element;

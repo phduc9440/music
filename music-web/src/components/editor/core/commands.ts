@@ -42,6 +42,7 @@ export type EditFailure =
   | 'tuplet'
   | 'tupletFit'
   | 'tupletType'
+  | 'tupletSelect'
   | 'noTuplet'
   | 'tie'
   | 'noSpace'
