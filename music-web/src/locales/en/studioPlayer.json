@@ -165,7 +165,9 @@
     "title": "Practice display",
     "waterfall": "Falling notes",
     "keyboard": "Virtual piano",
-    "enableKeyboardForTouch": "Turn on the virtual piano to continue with touch input."
+    "enableKeyboardForTouch": "Turn on the virtual piano to continue with touch input.",
+    "resizeScore": "Drag to resize the score (double-click to reset)",
+    "resizePiano": "Drag to resize the piano (double-click to reset)"
   },
   "waterfall": {
     "title": "Falling notes",

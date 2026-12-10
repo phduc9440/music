@@ -165,7 +165,9 @@
     "title": "Hiển thị luyện tập",
     "waterfall": "Nốt rơi",
     "keyboard": "Piano ảo",
-    "enableKeyboardForTouch": "Hãy bật piano ảo để tiếp tục với nguồn nhập cảm ứng."
+    "enableKeyboardForTouch": "Hãy bật piano ảo để tiếp tục với nguồn nhập cảm ứng.",
+    "resizeScore": "Kéo để đổi cỡ bản nhạc (bấm đúp để về mặc định)",
+    "resizePiano": "Kéo để đổi cỡ đàn (bấm đúp để về mặc định)"
   },
   "waterfall": {
     "title": "Nốt rơi",

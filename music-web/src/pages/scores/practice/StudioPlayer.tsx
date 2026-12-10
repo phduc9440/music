@@ -47,6 +47,9 @@ import {
   StudioWaterfall,
 } from '../../../components/player/studio/StudioPracticeVisuals';
 import type { StudioVisualFeedback } from '../../../components/player/studio/StudioPracticeVisuals';
+import StudioSplitter from '../../../components/player/studio/StudioSplitter';
+import { loadPanelSizes, savePanelSizes } from '../../../components/player/studio/studioPanelSizes';
+import type { StudioPanelSizes } from '../../../components/player/studio/studioPanelSizes';
 import { MidiDevicePicker } from '../../../components/player/studio/MidiDevicePicker';
 import { StudioMicTester } from '../../../components/player/studio/StudioMicTester';
 import { Icon } from '../../../components/ui';
@@ -137,6 +140,7 @@ export default function StudioPlayer() {
   const [showScoreSheet, setShowScoreSheet] = useState(true);
   const [showSessionScore, setShowSessionScore] = useState(true);
   const [showKeyboard, setShowKeyboard] = useState(true);
+  const [panelSizes, setPanelSizes] = useState(loadPanelSizes);
   const [visualFeedback, setVisualFeedback] = useState<StudioVisualFeedback[]>([]);
   const [loadError, setLoadError] = useState(false);
   const [showKeyboardGuide, setShowKeyboardGuide] = useState(false);
@@ -1213,6 +1217,13 @@ export default function StudioPlayer() {
   // Bản nhạc xem trước: lúc thiết lập nằm chung cột trái với thẻ thiết lập (cột tự cuộn), lúc đang luyện ở dưới vùng luyện
   const selectedMeasureRange = isSectionPractice ? { start: startMeasure, end: endMeasure } : null;
   const scoreVisible = session ? showSessionScore : showScoreSheet;
+  const scoreSizeKey = showWaterfall ? 'scoreWithNotes' : 'score';
+  const scoreSize = panelSizes[scoreSizeKey];
+  const resizePanel = (key: keyof StudioPanelSizes, value: number | null) => {
+    const next = { ...panelSizes, [key]: value };
+    setPanelSizes(next);
+    savePanelSizes(next);
+  };
 
   const scorePanel = (
     <section
@@ -1250,6 +1261,7 @@ export default function StudioPlayer() {
           firstMeasure={session && isSectionPractice ? startMeasure : undefined}
           lastMeasure={session && isSectionPractice ? endMeasure : undefined}
           playhead={scorePlayhead}
+          followLine={Boolean(session)}
           selectedMeasureRange={selectedMeasureRange}
           onMeasureClick={!session ? handleMeasureClick : undefined}
         />
@@ -1260,6 +1272,13 @@ export default function StudioPlayer() {
   return (
     <div
       className={`sc-page studio-player${session ? ' studio-player--fullscreen' : ''}${session && showSessionScore ? ' has-score-panel' : ''}${session && !showWaterfall ? ' no-waterfall' : ''}`}
+      style={
+        {
+          // chỉ đặt khi người dùng đã kéo; chưa kéo thì CSS giữ tỉ lệ mặc định
+          ...(scoreSize !== null && { '--studio-score-h': `${scoreSize}dvh` }),
+          ...(panelSizes.piano !== null && { '--studio-piano-h': `${panelSizes.piano}dvh` }),
+        } as CSSProperties
+      }
     >
       <main className="sc-container">
         <header className="studio-player__header">
@@ -1835,6 +1854,7 @@ export default function StudioPlayer() {
                 'studio-player__aligned-pitch',
                 !showKeyboard ? 'is-waterfall-only' : '',
                 !showWaterfall ? 'is-keyboard-only' : '',
+                session && showWaterfall && showKeyboard ? 'has-splitter' : '',
               ]
                 .filter(Boolean)
                 .join(' ')}
@@ -1854,6 +1874,18 @@ export default function StudioPlayer() {
                   loop={false}
                   feedback={visualFeedback}
                   waitForInput={session?.mode === 'WAIT'}
+                />
+              )}
+              {session && showWaterfall && showKeyboard && (
+                <StudioSplitter
+                  label={t('studioPlayer.display.resizePiano')}
+                  target=".studio-player__piano-keys"
+                  donor=".studio-player__waterfall"
+                  min={44}
+                  donorMin={40}
+                  direction={-1}
+                  value={panelSizes.piano ?? 11}
+                  onResize={(value) => resizePanel('piano', value)}
                 />
               )}
               {showKeyboard && (
@@ -1928,6 +1960,19 @@ export default function StudioPlayer() {
         )}
 
         {!isAutoStarting && scorePanel}
+        {session && showSessionScore && (showWaterfall || showKeyboard) && (
+          <StudioSplitter
+            className="is-score"
+            label={t('studioPlayer.display.resizeScore')}
+            target=".studio-player__score"
+            donor={showWaterfall ? '.studio-player__waterfall' : '.studio-player__piano-keys'}
+            min={100}
+            donorMin={showWaterfall ? 40 : 44}
+            direction={1}
+            value={scoreSize ?? (showWaterfall ? 38 : 66.7)}
+            onResize={(value) => resizePanel(scoreSizeKey, value)}
+          />
+        )}
       </main>
       {showKeyboardGuide && (
         <Modal title={t('studioPlayer.keyboardGuide.title')} onClose={() => setShowKeyboardGuide(false)}>
