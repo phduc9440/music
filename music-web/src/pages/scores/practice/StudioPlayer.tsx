@@ -27,6 +27,7 @@ import {
 import type { PracticeNoteEvent } from '../../../components/player/engine/FreeRunScorer';
 import { WaitModeScorer } from '../../../components/player/engine/WaitModeScorer';
 import { scheduleClick } from '../../../components/player/engine/metronome';
+import { performanceTimeAt } from '../../../components/player/engine/audioClock';
 import { getPianoSampler } from '../../../components/player/engine/sampler';
 import { loadPlayerSettings } from '../../../components/player/state/settings';
 import { isWrongOctave } from '../../../components/player/engine/octave';
@@ -42,11 +43,11 @@ import type { StudioSchedule } from '../../../components/player/engine/studioSch
 import {
   STUDIO_PIANO_MAX_MIDI,
   STUDIO_PIANO_MIN_MIDI,
-  STUDIO_WATERFALL_WINDOW_MS,
   StudioVirtualPiano,
   StudioWaterfall,
 } from '../../../components/player/studio/StudioPracticeVisuals';
 import type { StudioVisualFeedback } from '../../../components/player/studio/StudioPracticeVisuals';
+import StudioCountIn from '../../../components/player/studio/StudioCountIn';
 import StudioSplitter from '../../../components/player/studio/StudioSplitter';
 import { loadPanelSizes, savePanelSizes } from '../../../components/player/studio/studioPanelSizes';
 import type { StudioPanelSizes } from '../../../components/player/studio/studioPanelSizes';
@@ -68,7 +69,8 @@ const METRONOME_LOOKAHEAD_SECONDS = 0.12;
  * xuống rồi mới chạm vạch chơi. Không có đoạn này, nốt đầu nằm sẵn trên vạch lúc 0 và bị chấm "bỏ lỡ" sau 150 ms, cả
  * loạt nốt đầu bài bắn nhãn cùng lúc.
  */
-const FREE_RUN_LEAD_IN_MS = STUDIO_WATERFALL_WINDOW_MS;
+/** Chờ một chút trước tiếng đếm đầu tiên để nó không bị hẹn đúng vào lúc hiện tại (dễ mất tiếng). */
+const COUNT_IN_START_DELAY_MS = 100;
 
 const COMPUTER_KEYBOARD_DEFAULT_BASE_MIDI = 60;
 const NOTE_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
@@ -185,6 +187,7 @@ export default function StudioPlayer() {
   const practiceAudioStartAtRef = useRef(0);
   const metronomeClickIndexRef = useRef(0);
   const metronomeVoicesRef = useRef<{ voice: Voice; start: number }[]>([]);
+  const [countIn, setCountIn] = useState<ReturnType<typeof countInOf> | null>(null);
   const heldNoteDurationsRef = useRef(
     new Map<string, { midi: number; startedAt: number; expectedDurationMs: number }>(),
   );
@@ -499,7 +502,12 @@ export default function StudioPlayer() {
     if (!session) return;
     const timer = window.setInterval(() => {
       if (isPausedRef.current) return;
-      // âm trong đoạn dẫn nhập của chạy tự do (nốt đang rơi xuống, chưa tới nốt đầu)
+      // Đang đếm vào: mốc 0 của bài đi theo đồng hồ âm thanh. Loa vừa bật (hoặc Bluetooth) có thể phát trễ cả giây, nếu
+      // đếm theo đồng hồ máy thì số trên màn hình chạy trước tiếng gõ. Micro có mốc thời gian riêng nên giữ nguyên.
+      const clock = practiceAudioContextRef.current;
+      if (clock?.state === 'running' && elapsedMsRef.current < 0 && session.inputSource !== 'MIC') {
+        startedAtRef.current = performanceTimeAt(clock, practiceAudioStartAtRef.current);
+      }
       const elapsed = Math.round(performance.now() - startedAtRef.current);
       elapsedMsRef.current = elapsed;
       setElapsedMs(elapsed);
@@ -507,19 +515,16 @@ export default function StudioPlayer() {
       const schedule = scheduleRef.current;
       if (!schedule || inputLockedRef.current) return;
 
+      // Chờ nốt đứng đợi người chơi, gõ theo đồng hồ sẽ lệch khỏi bản nhạc: chế độ này chỉ gõ lúc đếm vào
+      const clicks = session.mode === 'WAIT' ? [] : schedule.metronomeClicks;
       const audioContext = practiceAudioContextRef.current;
       if (audioContext) {
         const now = audioContext.currentTime;
         const lookaheadEnd = now + METRONOME_LOOKAHEAD_SECONDS;
         metronomeVoicesRef.current = metronomeVoicesRef.current.filter((item) => item.voice.endsAt > now);
-        const clickCount = schedule.metronomeClicks.length;
-        while (clickCount > 0) {
-          const index = metronomeClickIndexRef.current;
-          if (session.mode !== 'WAIT' && index >= clickCount) break;
-          const cycle = session.mode === 'WAIT' ? Math.floor(index / clickCount) : 0;
-          const click = schedule.metronomeClicks[index % clickCount];
-          const expectedMs = click.expectedMs + cycle * schedule.durationMs;
-          const start = practiceAudioStartAtRef.current + expectedMs / 1000;
+        while (metronomeClickIndexRef.current < clicks.length) {
+          const click = clicks[metronomeClickIndexRef.current];
+          const start = practiceAudioStartAtRef.current + click.expectedMs / 1000;
           if (start > lookaheadEnd) break;
           metronomeClickIndexRef.current += 1;
           if (start < now || metronomeVolume === 0) continue;
@@ -531,14 +536,9 @@ export default function StudioPlayer() {
       } else {
         const now = performance.now();
         const lookaheadEnd = now + METRONOME_LOOKAHEAD_SECONDS * 1000;
-        const clickCount = schedule.metronomeClicks.length;
-        while (clickCount > 0) {
-          const index = metronomeClickIndexRef.current;
-          if (session.mode !== 'WAIT' && index >= clickCount) break;
-          const cycle = session.mode === 'WAIT' ? Math.floor(index / clickCount) : 0;
-          const click = schedule.metronomeClicks[index % clickCount];
-          const expectedMs = click.expectedMs + cycle * schedule.durationMs;
-          const start = startedAtRef.current + expectedMs;
+        while (metronomeClickIndexRef.current < clicks.length) {
+          const click = clicks[metronomeClickIndexRef.current];
+          const start = startedAtRef.current + click.expectedMs;
           if (start > lookaheadEnd) break;
           metronomeClickIndexRef.current += 1;
           if (start < now || metronomeVolume === 0) continue;
@@ -793,8 +793,8 @@ export default function StudioPlayer() {
         inputLockedRef.current = false;
         finishingRef.current = false;
         const countIn = countInOf(loadState.timeline, selectedStart, tempoPercent);
-        const leadInMs = Math.max(countIn.leadInMs, mode === 'FREE_RUN' ? FREE_RUN_LEAD_IN_MS : 0);
-        const countInDelayMs = Math.max(0, leadInMs - countIn.leadInMs);
+        const leadInMs = countIn.leadInMs + COUNT_IN_START_DELAY_MS;
+        setCountIn(countIn);
         micLeadInRef.current = leadInMs;
         startedAtRef.current = performance.now() + leadInMs;
         micDurationRef.current = null;
@@ -808,26 +808,28 @@ export default function StudioPlayer() {
           startedAtRef.current = (await micInput.start()) + leadInMs;
         }
         metronomeClickIndexRef.current = 0;
+        cancelFutureMetronomeClicks();
         metronomeVoicesRef.current = [];
         const sharedAudioContext = practiceAudioContextRef.current;
         if (sharedAudioContext) {
           const audioNow = sharedAudioContext.currentTime;
           practiceAudioStartAtRef.current = audioNow + leadInMs / 1000;
           if (metronomeVolume > 0) {
+            // giữ lại từng tiếng đếm để hủy / bắt đầu lại thì tắt được những tiếng chưa vang
             for (let beat = 0; beat < countIn.beats; beat += 1) {
-              scheduleClick(
-                sharedAudioContext,
-                audioNow + (countInDelayMs + beat * countIn.beatMs) / 1000,
-                beat % countIn.beatsPerMeasure === 0,
-                metronomeVolume / 100,
-              );
+              const start = audioNow + (COUNT_IN_START_DELAY_MS + beat * countIn.beatMs) / 1000;
+              const accent = beat % countIn.beatsPerMeasure === 0;
+              metronomeVoicesRef.current.push({
+                voice: scheduleClick(sharedAudioContext, start, accent, metronomeVolume / 100),
+                start,
+              });
             }
           }
         } else {
           for (let beat = 0; beat < countIn.beats; beat += 1) {
             playClick(
               beat % countIn.beatsPerMeasure === 0,
-              (countInDelayMs + beat * countIn.beatMs) / 1000,
+              (COUNT_IN_START_DELAY_MS + beat * countIn.beatMs) / 1000,
               metronomeVolume / 100,
             );
           }
@@ -896,6 +898,7 @@ export default function StudioPlayer() {
       inputSource,
       isSectionPractice,
       loadState,
+      cancelFutureMetronomeClicks,
       metronomeVolume,
       mode,
       scoreId,
@@ -1015,20 +1018,8 @@ export default function StudioPlayer() {
     const schedule = scheduleRef.current;
     if (audioContext && schedule) {
       practiceAudioStartAtRef.current = audioContext.currentTime - elapsedMsRef.current / 1000;
-      const clickCount = schedule.metronomeClicks.length;
-      if (currentSession.mode === 'WAIT' && clickCount > 0) {
-        let cycle = Math.floor(elapsedMsRef.current / schedule.durationMs);
-        const position = elapsedMsRef.current - cycle * schedule.durationMs;
-        let index = schedule.metronomeClicks.findIndex((click) => click.expectedMs >= position);
-        if (index < 0) {
-          cycle += 1;
-          index = 0;
-        }
-        metronomeClickIndexRef.current = cycle * clickCount + index;
-      } else {
-        const index = schedule.metronomeClicks.findIndex((click) => click.expectedMs >= elapsedMsRef.current);
-        metronomeClickIndexRef.current = index < 0 ? clickCount : index;
-      }
+      const index = schedule.metronomeClicks.findIndex((click) => click.expectedMs >= elapsedMsRef.current);
+      metronomeClickIndexRef.current = index < 0 ? schedule.metronomeClicks.length : index;
     }
     if (currentSession.inputSource === 'MIC') micInputRef.current?.resume();
     pauseStartedAtRef.current = null;
@@ -1174,7 +1165,11 @@ export default function StudioPlayer() {
   const hasHands = timeline.notes.some((note) => note.hand !== null);
   // đồng hồ và tiến độ đứng ở 0 trong lúc đếm ngược (thời gian luyện âm)
   const elapsedSeconds = Math.floor(Math.max(0, elapsedMs) / 1000);
-  const countdownSeconds = session?.mode === 'FREE_RUN' && elapsedMs < 0 ? Math.ceil(-elapsedMs / 1000) : 0;
+  // đang đếm vào (cả hai chế độ): số hiện lên đổi đúng theo từng tiếng gõ
+  const countInBeat =
+    session && countIn && elapsedMs < 0
+      ? Math.min(countIn.beats - 1, Math.max(0, Math.floor((elapsedMs + countIn.leadInMs) / countIn.beatMs)))
+      : null;
   const activeSchedule = sessionSchedule ?? previewSchedule;
   const practiceElapsedMs = session?.mode === 'WAIT' ? waitVisualElapsedMs : elapsedMs;
   // vị trí đang chơi trên bản nhạc: nốt cuối cùng đã tới giờ (nốt rơi chạm vạch) trong lịch đang chạy
@@ -1859,11 +1854,8 @@ export default function StudioPlayer() {
                 .filter(Boolean)
                 .join(' ')}
             >
-              {countdownSeconds > 0 && (
-                <div className="studio-player__countdown" role="status" aria-live="assertive">
-                  <span>{t('studioPlayer.session.getReady')}</span>
-                  <strong key={countdownSeconds}>{countdownSeconds}</strong>
-                </div>
+              {countIn && countInBeat !== null && (
+                <StudioCountIn beat={countInBeat} beatsPerMeasure={countIn.beatsPerMeasure} />
               )}
               {showWaterfall && (
                 <StudioWaterfall

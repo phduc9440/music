@@ -19,7 +19,7 @@
     "leftHand": "Tay trái",
     "tempo": "Tốc độ",
     "metronomeVolume": "Âm lượng bộ gõ nhịp",
-    "metronomeHint": "Nghe hai ô nhịp đếm trước khi bài bắt đầu.",
+    "metronomeHint": "Nghe hai ô nhịp đếm trước khi bài bắt đầu. Chế độ Chờ nốt chỉ gõ trong lúc đếm.",
     "practiceScope": "Phạm vi luyện",
     "fullScore": "Cả bản nhạc",
     "fullScoreHint": "Chơi từ đầu đến hết một lượt.",
@@ -83,6 +83,7 @@
     "viewEvaluation": "Xem đánh giá",
     "viewEvaluationCountdown": "Tự động chuyển đến đánh giá sau {seconds} giây.",
     "practiceAgain": "Luyện lại ngay",
+    "countInBar": "Ô đếm {bar}/2",
     "getReady": "Chuẩn bị"
   },
   "micTest": {

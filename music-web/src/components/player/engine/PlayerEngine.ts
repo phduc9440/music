@@ -11,7 +11,8 @@ import { accompanimentInstrument, DEFAULT_INSTRUMENT, getMaster, scheduleVoice }
 import type { InstrumentId, Voice } from '../../editor/audio/instruments';
 import type { PianoSampler } from './sampler';
 import { loopSegments, NO_LOOP, normalizeLoop, pickSegment, sameLoop } from '../state/loop';
-import { buildClicks, firstClickAtOrAfter, scheduleClick } from './metronome';
+import { beatUnit, buildClicks, firstClickAtOrAfter, measureQuarters, scheduleClick } from './metronome';
+import { GRID_STEP } from '../../editor/audio/playback';
 import type { MetronomeClick } from './metronome';
 import type { LoopSegment, LoopSettings } from '../state/loop';
 import { EMPTY_MIXER, pruneMixer, trackGain, withTrackMix } from '../state/mixer';
@@ -381,7 +382,7 @@ export class PlayerEngine {
   private passAnchors(ctxStart: number, pos: number, countIn: boolean): Anchor[] {
     const rate = this.rate;
     if (!countIn) return [{ ctx: ctxStart, pos, rate }];
-    const { count, beatSeconds } = this.countInBeats();
+    const { count, beatSeconds } = this.countInBeats(pos);
     const beat = beatSeconds / rate;
     for (let i = 0; i < count; i++) {
       const start = ctxStart + i * beat;
@@ -393,12 +394,24 @@ export class PlayerEngine {
     ];
   }
 
-  /** Số tiếng gõ của một ô và độ dài một phách (giây ở tempo gốc), theo nhịp của bản nhạc ("3/4", "6/8"; tự do thì 4/4). */
-  private countInBeats(): { count: number; beatSeconds: number } {
-    const match = /^(\d+)\/(\d+)$/.exec(this.timeline.timeSignature);
-    const count = match ? Math.min(12, Math.max(1, Number(match[1]))) : 4;
-    const unit = match && Number(match[2]) > 0 ? Number(match[2]) : 4;
-    return { count, beatSeconds: (60 / this.timeline.baseBpm) * (4 / unit) };
+  /**
+   * Số tiếng gõ đếm vào (một ô) và độ dài một phách (giây ở tempo gốc), theo nhịp và tốc độ của ô chứa vị trí `pos`: đoạn
+   * lặp có thể nằm sau chỗ đổi nhịp hoặc đổi tempo. Nhịp kép đếm theo nốt chấm dôi như metronome; tự do thì 4 phách.
+   */
+  private countInBeats(pos: number): { count: number; beatSeconds: number } {
+    const measure = this.timeline.measures.findLast((m) => m.start <= pos + 1e-6) ?? this.timeline.measures[0];
+    const signature = measure?.timeSignature ?? this.timeline.timeSignature;
+    const unit = beatUnit(signature);
+    const length = measureQuarters(signature);
+    const count = length === null ? 4 : Math.min(12, Math.max(1, Math.round(length / unit)));
+    const grid = measure?.gridTimes;
+    const quarterSeconds =
+      grid && grid.length > 1
+        ? (grid[1] - grid[0]) / GRID_STEP
+        : measure && measure.lengthBeats > 0 && measure.end > measure.start
+          ? (measure.end - measure.start) / measure.lengthBeats
+          : 60 / this.timeline.baseBpm;
+    return { count, beatSeconds: unit * quarterSeconds };
   }
 
   /** Tăng tốc dần: sang vòng mới thì tăng thêm 5% cho tới 100% (không giảm nếu người dùng đã chọn trên 100%). */

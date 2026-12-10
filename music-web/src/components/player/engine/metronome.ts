@@ -32,6 +32,13 @@ export function scheduleClick(ctx: BaseAudioContext, start: number, accent: bool
   };
 }
 
+/** Độ dài một ô đủ phách (đơn vị nốt đen) theo số chỉ nhịp; null khi nhịp tự do / không đọc được. */
+export function measureQuarters(timeSignature: string): number | null {
+  const match = /^(\d+)\/(\d+)$/.exec(timeSignature);
+  const length = match ? (Number(match[1]) * 4) / Number(match[2]) : 0;
+  return length > 0 && Number.isFinite(length) ? length : null;
+}
+
 /** Một tiếng gõ của metronome: `time` là giây trên đồng hồ bản nhạc (ở tempo gốc), `accent` = phách đầu ô nhịp. */
 export interface MetronomeClick {
   time: number;
@@ -60,11 +67,14 @@ export function beatUnit(timeSignature: string): number {
  * chỗ khác (ô cuối bị cắt) đếm từ đầu ô như thường.
  */
 export function buildClicks(measures: readonly PlayMeasure[], timeSignature: string): MetronomeClick[] {
-  const unit = beatUnit(timeSignature);
-  const full = Math.max(...measures.map((m) => m.lengthBeats), unit);
+  const longest = Math.max(0, ...measures.map((m) => m.lengthBeats));
   const clicks: MetronomeClick[] = [];
   for (const m of measures) {
     if (!(m.lengthBeats > EPS) || !(m.end > m.start)) continue;
+    // mỗi ô gõ theo số chỉ nhịp của chính nó (bài có thể đổi nhịp giữa chừng)
+    const signature = m.timeSignature ?? timeSignature;
+    const unit = beatUnit(signature);
+    const full = measureQuarters(signature) ?? Math.max(longest, unit);
     const seconds = m.end - m.start;
     const grid = m.gridTimes;
     // Tempo trong ô không đều (đổi tempo, chậm/nhanh dần, fermata): nội suy theo lưới thời điểm thật của ô

@@ -19,7 +19,7 @@
     "leftHand": "Left hand",
     "tempo": "Tempo",
     "metronomeVolume": "Metronome volume",
-    "metronomeHint": "Hear two bars of count-in before the music starts.",
+    "metronomeHint": "Hear two bars of count-in before the music starts. Wait mode only clicks during the count-in.",
     "practiceScope": "Practice range",
     "fullScore": "Entire score",
     "fullScoreHint": "Play once from the beginning to the end.",
@@ -83,6 +83,7 @@
     "viewEvaluation": "View evaluation",
     "viewEvaluationCountdown": "Automatically opening the evaluation in {seconds} seconds.",
     "practiceAgain": "Practice again now",
+    "countInBar": "Count-in bar {bar} of 2",
     "getReady": "Get ready"
   },
   "micTest": {

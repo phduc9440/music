@@ -42,7 +42,7 @@ function createBeatToMs(timeline: StudioTimeline, tempoPercent: number) {
       if (!measure || !Number.isFinite(change.bpm) || change.bpm <= 0) {
         throw new RangeError('Studio timeline tempo data is invalid');
       }
-      return { startBeat: measure.startBeat, bpm: change.bpm };
+      return { startBeat: measure.startBeat + (change.offset ?? 0), bpm: change.bpm };
     }),
   ].sort((left, right) => left.startBeat - right.startBeat);
 
@@ -151,12 +151,24 @@ export function buildStudioSchedule(timeline: StudioTimeline, options: StudioSch
       activeSignature.beatType >= 8 && activeSignature.beats > 3 && activeSignature.beats % 3 === 0
         ? denominatorUnit * 3
         : denominatorUnit;
-    for (let beatOffset = 0; beatOffset < measure.beats - 1e-6; beatOffset += beatUnit) {
-      metronomeClicks.push({
-        expectedMs: Math.round(beatToMs(measure.startBeat + beatOffset) - startMs),
-        accent: beatOffset === 0,
-      });
+    // ô lấy đà (ô 1 của bản nhạc, hoặc ô ngắn mở đầu đoạn tập) đếm phách từ cuối ô và không gõ mạnh
+    const nominal = activeSignature.beats * denominatorUnit;
+    const pickup =
+      measure.beats < nominal - 1e-6 && ((measure.source ?? measure.index) === 1 || measure.index === startMeasure);
+    const offsets: number[] = [];
+    if (pickup) {
+      for (let offset = measure.beats - beatUnit; offset > -1e-6; offset -= beatUnit) {
+        offsets.unshift(Math.max(0, offset));
+      }
+    } else {
+      for (let offset = 0; offset < measure.beats - 1e-6; offset += beatUnit) offsets.push(offset);
     }
+    offsets.forEach((offset, i) =>
+      metronomeClicks.push({
+        expectedMs: Math.round(beatToMs(measure.startBeat + offset) - startMs),
+        accent: !pickup && i === 0,
+      }),
+    );
   }
 
   const notesInRange = timeline.notes.filter((note) => note.measure >= startMeasure && note.measure <= endMeasure);
@@ -208,20 +220,35 @@ export function buildStudioSchedule(timeline: StudioTimeline, options: StudioSch
   };
 }
 
-/** Đếm hai ô nhịp trước khi vào bài, không phụ thuộc ô đầu có phải ô lấy đà hay không. */
+/**
+ * Đếm vào trước khi vào bài, chỉ có tiếng gõ: hai ô nhịp đủ. Nếu mở đầu bằng ô lấy đà thì đếm tiếp các phách còn thiếu
+ * của ô đó, để nốt đầu vào đúng phách và phách mạnh của các ô sau không bị lệch. Tiếng gõ thứ i ở `i * beatMs`.
+ */
 export function countInOf(timeline: StudioTimeline, startMeasure: number, tempoPercent: number) {
   const latest = <T extends { measure: number }>(items: T[]): T | undefined =>
     items.filter((item) => item.measure <= startMeasure).sort((a, b) => b.measure - a.measure)[0];
   const signature = latest(timeline.timeSignatures) ?? timeline.timeSignatures[0];
-  const bpm = (latest(timeline.tempoChanges)?.bpm ?? timeline.tempoBpm ?? 100) * (tempoPercent / 100);
+  // tempo đang có hiệu lực ở đầu ô bắt đầu: không tính chỗ đổi nằm giữa ô đó
+  const tempoAtStart = timeline.tempoChanges
+    .filter((change) => change.measure < startMeasure || (change.measure === startMeasure && !change.offset))
+    .sort((a, b) => b.measure - a.measure || (b.offset ?? 0) - (a.offset ?? 0))[0];
+  const bpm = (tempoAtStart?.bpm ?? timeline.tempoBpm ?? 100) * (tempoPercent / 100);
   const numerator = Math.min(12, Math.max(1, signature?.beats ?? 4));
   const denominator = Math.min(16, Math.max(1, signature?.beatType ?? 4));
   const denominatorUnit = 4 / denominator;
-  const beatUnit =
-    denominator >= 8 && numerator > 3 && numerator % 3 === 0 ? denominatorUnit * 3 : denominatorUnit;
-  const beatsPerMeasure = Math.max(1, Math.round((numerator * denominatorUnit) / beatUnit));
-  const beats = beatsPerMeasure * 2;
+  const beatUnit = denominator >= 8 && numerator > 3 && numerator % 3 === 0 ? denominatorUnit * 3 : denominatorUnit;
+  const nominal = numerator * denominatorUnit;
+  const beatsPerMeasure = Math.max(1, Math.round(nominal / beatUnit));
+  const firstLength = timeline.measures.find((measure) => measure.index === startMeasure)?.beats ?? nominal;
+  const countInLength = nominal * 2 + Math.max(0, nominal - firstLength);
+  const beats = Math.ceil(countInLength / beatUnit - 1e-6);
   const effectiveBpm = bpm > 0 ? bpm : 20;
   const beatMs = (60000 / effectiveBpm) * beatUnit;
-  return { beats, beatsPerMeasure, bpm: effectiveBpm, beatMs, leadInMs: Math.round(beats * beatMs) };
+  return {
+    beats,
+    beatsPerMeasure,
+    bpm: effectiveBpm,
+    beatMs,
+    leadInMs: Math.round((countInLength / beatUnit) * beatMs),
+  };
 }

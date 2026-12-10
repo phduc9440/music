@@ -265,7 +265,7 @@ public class StudioEventServiceImpl implements StudioEventService {
         for (StudioTimelineResponse.TempoChange change : timeline.tempoChanges()) {
             StudioTimelineResponse.Measure measure = measuresByIndex.get(change.measure());
             if (measure != null) {
-                segments.add(new TempoSegment(measure.startBeat(), change.bpm()));
+                segments.add(new TempoSegment(measure.startBeat() + change.offset(), change.bpm()));
             }
         }
         segments.sort((left, right) -> Double.compare(left.startBeat(), right.startBeat()));
