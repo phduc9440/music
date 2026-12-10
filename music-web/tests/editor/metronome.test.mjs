@@ -197,3 +197,55 @@ test('engine: lặp A-B thì mỗi vòng gõ lại từ phách đầu đoạn, p
   assert.deepEqual(accents, [0, 4, 8]);
   assert.equal(heard.length, 9);
 });
+
+test('metronome: đổi số chỉ nhịp giữa bài thì mỗi ô gõ theo nhịp của ô đó', () => {
+  const ms = measures([4, 3]);
+  ms[0].timeSignature = '4/4';
+  ms[1].timeSignature = '6/8';
+  assert.deepEqual(
+    buildClicks(ms, '4/4').map((c) => [c.time, c.accent]),
+    [
+      [0, true],
+      [1, false],
+      [2, false],
+      [3, false],
+      [4, true],
+      [5.5, false],
+    ],
+  );
+});
+
+test('metronome: ô đầu 2/4 đứng trước ô 4/4 không bị coi là ô lấy đà', () => {
+  const ms = measures([2, 4]);
+  ms[0].timeSignature = '2/4';
+  ms[1].timeSignature = '4/4';
+  assert.equal(buildClicks(ms, '2/4')[0].accent, true);
+});
+
+test('engine: đếm vào đoạn lặp theo nhịp và tốc độ của ô đầu đoạn', () => {
+  const { engine, heard, advance } = makeEngine();
+  // ô 1: 4/4 ở 60 BPM; ô 2: 3/4 nhanh gấp đôi (mỗi nốt đen 0,5 giây)
+  const ms = measures([4, 3]);
+  ms[0].timeSignature = '4/4';
+  Object.assign(ms[1], { timeSignature: '3/4', end: ms[1].start + 1.5 });
+  engine.setTimeline(
+    {
+      baseBpm: 60,
+      timeSignature: '4/4',
+      measureCount: 2,
+      total: 5.5,
+      measures: ms,
+      events: [{ time: 0, duration: 5.5, midi: 60, gain: 1, part: 0, staff: 1, trackId: 't', silent: true }],
+      tracks: [{ id: 't', part: 0, staff: 1, label: 'Piano' }],
+      maxDuration: 5.5,
+    },
+    () => 'piano',
+  );
+  engine.setLoop({ a: 1, b: 1, enabled: true, countIn: true, speedUp: false });
+  engine.play();
+  advance(0.1);
+  assert.deepEqual(
+    heard.map((h) => Math.round((h.start - heard[0].start) * 1000) / 1000),
+    [0, 0.5, 1],
+  );
+});

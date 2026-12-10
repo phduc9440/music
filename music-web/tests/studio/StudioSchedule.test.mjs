@@ -217,12 +217,13 @@ test('counts in for two full measures at the tempo and meter of the selected mea
       { index: 3, startBeat: 4, beats: 3 },
     ],
   };
+  // lấy đà 1 phách trong nhịp 3/4: hai ô đếm đủ, thêm 2 phách đầu của ô lấy đà để nốt đầu vào đúng phách 3
   assert.deepEqual(countInOf(pickupTimeline, 1, 100), {
-    beats: 6,
+    beats: 8,
     beatsPerMeasure: 3,
     bpm: 120,
     beatMs: 500,
-    leadInMs: 3000,
+    leadInMs: 4000,
   });
   assert.deepEqual(countInOf({ ...timeline, timeSignatures: [{ measure: 1, beats: 6, beatType: 8 }] }, 1, 100), {
     beats: 4,
@@ -232,4 +233,44 @@ test('counts in for two full measures at the tempo and meter of the selected mea
     leadInMs: 3000,
   });
   assert.equal(countInOf(timeline, 1, 20).bpm, 24);
+});
+
+test('pickup measure: clicks follow the barlines and the pickup is not accented', () => {
+  const pickup = {
+    ...timeline,
+    measureCount: 2,
+    timeSignatures: [{ measure: 1, beats: 3, beatType: 4 }],
+    tempoChanges: [],
+    measures: [
+      { index: 1, startBeat: 0, beats: 1, source: 1 },
+      { index: 2, startBeat: 1, beats: 3, source: 2 },
+    ],
+    notes: [],
+  };
+  const schedule = buildStudioSchedule(pickup, { startMeasure: 1, endMeasure: 2, tempoPercent: 100, handMode: 'BOTH' });
+  assert.deepEqual(
+    schedule.metronomeClicks.map((c) => [c.expectedMs, c.accent]),
+    [
+      [0, false],
+      [500, true],
+      [1000, false],
+      [1500, false],
+    ],
+  );
+});
+
+test('tempo change inside a measure applies from its own beat, including the count-in of later measures', () => {
+  const midMeasure = { ...timeline, tempoChanges: [{ measure: 1, offset: 2, bpm: 60 }] };
+  const schedule = buildStudioSchedule(midMeasure, {
+    startMeasure: 1,
+    endMeasure: 1,
+    tempoPercent: 100,
+    handMode: 'BOTH',
+  });
+  assert.deepEqual(
+    schedule.metronomeClicks.map((c) => c.expectedMs),
+    [0, 500, 1000, 2000],
+  );
+  assert.equal(countInOf(midMeasure, 1, 100).bpm, 120);
+  assert.equal(countInOf(midMeasure, 2, 100).bpm, 60);
 });

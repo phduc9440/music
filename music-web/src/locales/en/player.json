@@ -106,10 +106,10 @@
     "soloActive": "Only the soloed staves are playing"
   },
   "tempo": {
-    "label": "Playback speed: {percent}% ({bpm} BPM)",
+    "label": "Playback speed: {bpm} BPM",
     "title": "Playback speed",
     "head": "Speed",
-    "slider": "Playback speed (%)",
+    "slider": "Playback speed (BPM)",
     "presets": "Speed presets"
   },
   "transport": {

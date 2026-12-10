@@ -17,6 +17,11 @@ interface Props {
   selectedMeasureRange?: { start: number; end: number } | null;
   /** Gọi khi người dùng nhấp vào một nốt trong ô nhịp. Shift-click dùng để mở rộng đoạn. */
   onMeasureClick?: (measure: number, extendRange: boolean) => void;
+  /**
+   * Đang chơi theo bản nhạc: vừa sang dòng nào thì đưa dòng đó lên đầu khung, để dòng kế hiện sẵn bên dưới suốt lúc chơi
+   * mà dòng đang chơi không bị cuộn khuất. Mặc định chỉ cuộn khi nốt đang chơi ra khỏi khung.
+   */
+  followLine?: boolean;
 }
 
 type ViewState = 'loading' | 'ready' | 'error';
@@ -38,11 +43,14 @@ export default function MusicXmlViewer({
   playhead,
   selectedMeasureRange,
   onMeasureClick,
+  followLine = false,
 }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const osmdRef = useRef<OpenSheetMusicDisplay | null>(null);
   const litRef = useRef<SVGElement[]>([]);
   const litGroupsRef = useRef<SVGGElement[]>([]);
+  /** Dòng nhạc đã đưa lên đầu khung; chỉ cuộn lại khi sang dòng khác, nên người dùng tự cuộn xem trước vẫn được. */
+  const followedLineRef = useRef<object | null>(null);
   const onMeasureClickRef = useRef(onMeasureClick);
   const selectedMeasureRangeRef = useRef(selectedMeasureRange);
   const [state, setState] = useState<ViewState>('loading');
@@ -195,6 +203,24 @@ export default function MusicXmlViewer({
   useEffect(() => {
     const osmd = osmdRef.current;
     if (state !== 'ready' || !osmd) return;
+    /** Đưa dòng chứa nốt lên đầu khung. Trả về false khi không làm được (dòng cao hơn khung) để cuộn theo nốt. */
+    const followCurrentLine = (note: VexFlowGraphicalNote) => {
+      const viewport = hostRef.current?.parentElement;
+      const sheet = hostRef.current?.querySelector('svg');
+      const line = note.parentVoiceEntry?.parentStaffEntry?.parentMeasure?.ParentMusicSystem;
+      if (!viewport || !sheet || !line) return false;
+      const box = line.PositionAndShape;
+      const unit = 10 * osmd.zoom; // một đơn vị của OSMD là 10px ở zoom 1
+      if ((box.BorderMarginBottom - box.BorderMarginTop) * unit > viewport.clientHeight) return false;
+      if (followedLineRef.current === line) return true;
+      followedLineRef.current = line;
+      const sheetTop = sheet.getBoundingClientRect().top - viewport.getBoundingClientRect().top + viewport.scrollTop;
+      viewport.scrollTo({
+        top: sheetTop + (box.AbsolutePosition.y + box.BorderMarginTop) * unit - 8,
+        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+      });
+      return true;
+    };
     const revealCurrentNote = (noteGroup: SVGGElement) => {
       const viewport = hostRef.current?.parentElement;
       if (!viewport) return;
@@ -217,6 +243,7 @@ export default function MusicXmlViewer({
       const cursor = osmd.cursor;
       if (playMeasure == null) {
         clearLit();
+        followedLineRef.current = null;
         cursor.hide();
         return;
       }
@@ -244,7 +271,7 @@ export default function MusicXmlViewer({
         group.classList.add('is-currently-playing');
         litGroupsRef.current.push(group);
         if (!revealedCurrentNote) {
-          revealCurrentNote(group);
+          if (!followLine || !followCurrentLine(note as VexFlowGraphicalNote)) revealCurrentNote(group);
           revealedCurrentNote = true;
         }
         for (const el of group.querySelectorAll<SVGElement>('path, rect, ellipse')) {
@@ -256,7 +283,7 @@ export default function MusicXmlViewer({
     } catch {
       // bỏ qua: con trỏ chỉ là phần trang trí, không được làm hỏng bản nhạc
     }
-  }, [state, playMeasure, playOffset]);
+  }, [state, playMeasure, playOffset, followLine]);
 
   return (
     <div className="sr-score">

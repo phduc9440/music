@@ -705,8 +705,22 @@
   font-variant-numeric: tabular-nums;
   line-height: 1;
   text-shadow: 0 0 22px color-mix(in srgb, var(--ui-fx-2) 45%, transparent);
-  /* mỗi giây số mới (key đổi) nảy vào một lần */
-  animation: studio-countdown-pop 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  /* mỗi phách số mới (key đổi) nảy vào một lần; ngắn để kịp cả tempo nhanh */
+  animation: studio-countdown-pop 0.18s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.studio-player__countdown-dots {
+  display: flex;
+  gap: 0.35rem;
+  margin-top: 0.4rem;
+}
+.studio-player__countdown-dots b {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ui-border-strong);
+}
+.studio-player__countdown-dots b.is-done {
+  background: var(--ui-primary);
 }
 @keyframes studio-countdown-pop {
   from {

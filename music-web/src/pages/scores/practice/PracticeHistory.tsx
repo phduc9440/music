@@ -9,6 +9,7 @@ import { getErrorMessage } from '../../../utils/score';
 import type { PageResult, PracticeHeatmapDay, PracticeSessionRecord, PracticeStreak } from '../../../types';
 import '../../../components/scores/scores.css';
 import './practice-history.css';
+import { usePracticeTempo } from './usePracticeTempo';
 import { Icon } from '../../../components/ui';
 import { useDialog } from '../../../components/ui/dialog-context';
 import { formatDateTime, getLocale, labelMap, t } from '../../../i18n/core';
@@ -228,6 +229,8 @@ export default function PracticeHistory() {
 
   const sessions = useMemo(() => result?.content ?? [], [result]);
   const latest = page === 0 ? sessions[0] : undefined;
+  const tempoBpm = usePracticeTempo(sessions);
+  const detailBpm = detail ? tempoBpm(detail) : null;
 
   const overview = useMemo(() => {
     const counts = sessions.reduce<Record<Kind, number>>(
@@ -430,8 +433,8 @@ export default function PracticeHistory() {
                           <span>
                             <Icon name="clock" size={13} /> {formatDuration(s.durationSeconds)}
                           </span>
-                          {s.tempoPercent != null && s.tempoPercent !== 100 && (
-                            <span>{t('practice.history.tempoShort', { pct: s.tempoPercent })}</span>
+                          {s.tempoPercent !== 100 && tempoBpm(s) !== null && (
+                            <span>{t('practice.history.tempoShort', { bpm: tempoBpm(s) ?? '' })}</span>
                           )}
                         </div>
                       </div>
@@ -516,10 +519,10 @@ export default function PracticeHistory() {
                 <dt>{t('practice.history.timing')}</dt>
                 <dd>{formatPct(detail.timingAccuracyPct)}</dd>
               </div>
-              {detail.tempoPercent != null && (
+              {detailBpm !== null && (
                 <div>
                   <dt>{t('practice.history.tempo')}</dt>
-                  <dd>{detail.tempoPercent}%</dd>
+                  <dd>{detailBpm} BPM</dd>
                 </div>
               )}
               {detail.loopStartMeasure != null && (

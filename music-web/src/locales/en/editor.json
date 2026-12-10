@@ -9,6 +9,7 @@
     "tuplet": "This note is already in a tuplet, or the insertion point is inside a tuplet (nested tuplets are not supported yet)",
     "tupletFit": "The new duration does not fit the tuplet; remove the tuplet first",
     "tupletType": "This tuplet cannot be written with the available note shapes (try another tuplet or duration)",
+    "tupletSelect": "To group notes, select adjacent notes in one voice that make exactly one tuplet (for example 3 eighth notes)",
     "noTuplet": "The selected note is not in any tuplet",
     "tie": "Changing the duration is not supported yet when a note has a tie (the note being edited or one it overlaps)",
     "noSpace": "Cannot lengthen: the note would run past the end of the measure",
@@ -864,7 +865,7 @@
       "title": "Dot (.): press twice for a double dot, a third time to remove"
     },
     "breveTitle": "Breve (2 whole notes long): click to change the selected notes, or set the input duration",
-    "tupletTitle": "{label}: {actual} notes in the time of {normal} notes of the same kind (the selected note keeps the first slot, the others are rests to fill in)",
+    "tupletTitle": "{label}: {actual} notes in the time of {normal} notes of the same kind (select the adjacent notes to group them; with one note selected it keeps the first slot and the others are rests to fill in)",
     "dynamicTitle": "Dynamic level {d} (placed at the first note of the selection)",
     "dyn": {
       "ppp": "{d}: extremely soft (placed at the first note of the selection)",

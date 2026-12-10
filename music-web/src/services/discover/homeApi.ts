@@ -1,6 +1,5 @@
 import apiClient from '../client';
 import type {
-  Album,
   ApiResponse,
   HomeSummary,
   LeaderboardPeriod,
@@ -17,8 +16,6 @@ export const homeApi = {
     apiClient.get<ApiResponse<ScoreSummary[]>>('/public/leaderboard/scores', { params: { period, limit } }),
   topUsers: (period: LeaderboardPeriod, limit = 6) =>
     apiClient.get<ApiResponse<PublicMember[]>>('/public/leaderboard/users', { params: { period, limit } }),
-  topAlbums: (period: LeaderboardPeriod, limit = 6) =>
-    apiClient.get<ApiResponse<Album[]>>('/public/leaderboard/albums', { params: { period, limit } }),
   /** Trang làm việc của người đã đăng nhập, gộp một lần gọi. */
   summary: () => apiClient.get<ApiResponse<HomeSummary>>('/home/summary'),
 };

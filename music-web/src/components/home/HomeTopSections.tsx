@@ -2,33 +2,23 @@ import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link } from '../../routes/transition-nav';
 import { Icon } from '../ui';
-import AlbumCover from '../scores/album/AlbumCover';
 import AuthImage from '../scores/common/AuthImage';
 import MemberAvatar from '../people/MemberAvatar';
 import { API_BASE_URL, homeApi } from '../../services';
-import type { Album, LeaderboardPeriod, PublicMember, ScoreSummary } from '../../types';
+import type { LeaderboardPeriod, PublicMember, ScoreSummary } from '../../types';
 import { formatNumber, t } from '../../i18n/core';
 import { getScorePath } from '../../utils/score';
 import { isGuest } from '../../utils/session';
 import './home-top.css';
 import './home-podium.css';
 
-/** Mỗi danh sách lấy 10 mục, chia hai cột dọc. */
+/** Bảng xếp hạng bản nhạc lấy 10 mục. */
 const SHOWN = 10;
 const PERIODS: LeaderboardPeriod[] = ['WEEK', 'MONTH', 'YEAR'];
 
 /** Ảnh của bản nhạc trong bảng xếp hạng: khách dùng ảnh trang 1 công khai, người dùng dùng ảnh bìa/ảnh trang 1 như thư viện. */
 const imageOf = (s: ScoreSummary) =>
   s.coverUrl ?? (isGuest() && s.thumbnailUrl ? `${API_BASE_URL}/public/scores/${s.id}/thumbnail` : s.thumbnailUrl);
-
-/** Huy chương cho ba hạng đầu, các hạng sau chỉ là số thứ tự. */
-function Rank({ n }: { n: number }) {
-  return (
-    <span className={`ht__rank${n <= 3 ? ` ht__rank--${n}` : ''}`} aria-label={t('home.top.rank', { n })}>
-      {n}
-    </span>
-  );
-}
 
 /**
  * Tải một danh sách "Top" theo khoảng thời gian đang chọn. `items` là null khi đang tải (đổi khoảng thì về null ngay,
@@ -75,76 +65,104 @@ function PeriodTabs({ value, onChange }: { value: LeaderboardPeriod; onChange: (
   );
 }
 
-/** Khung chung của một danh sách: tab khoảng thời gian, khung chờ, "chưa có dữ liệu", danh sách và nút Xem thêm. */
-function TopBlock<T>({
-  top,
-  render,
-  viewAll,
-}: {
-  top: { period: LeaderboardPeriod; setPeriod: (p: LeaderboardPeriod) => void; items: T[] | null; loading?: boolean };
-  render: (item: T, index: number) => ReactNode;
-  viewAll?: string;
-}) {
+/** Lượt xem trong khoảng và điểm sao của một bản nhạc. */
+function ScoreStats({ score }: { score: ScoreSummary }) {
+  return (
+    <span className="hts__stats">
+      <span title={t('home.top.views')}>
+        <Icon name="eye" size={14} />
+        {formatNumber(score.viewCount ?? 0)}
+      </span>
+      {score.ratingAverage != null && (
+        <span className="hts__rating" title={t('home.top.rating')}>
+          <Icon name="star" size={14} />
+          {score.ratingAverage}
+        </span>
+      )}
+    </span>
+  );
+}
+
+const scorePath = (s: ScoreSummary) => (isGuest() ? `/s/${s.id}` : getScorePath(s.id, s.processingStatus));
+
+/** Hạng nhất: trang nhạc đầu tiên đặt to như bản nhạc đang mở trên giá. */
+function FirstScore({ score }: { score: ScoreSummary }) {
+  return (
+    <Link to={scorePath(score)} className="hts__first">
+      <span className="hts__sheet">
+        <AuthImage src={imageOf(score)} alt="" className="hts__page" />
+        <span className="hts__seal" aria-label={t('home.top.rank', { n: 1 })}>
+          1
+        </span>
+      </span>
+      <span className="hts__caption">
+        <strong className="hts__headline" title={score.title}>
+          {score.title}
+        </strong>
+        <span className="hts__by">{[score.composer, score.ownerName].filter(Boolean).join(', ')}</span>
+        <ScoreStats score={score} />
+      </span>
+    </Link>
+  );
+}
+
+/** Hạng 2 trở đi, đọc một mạch từ trên xuống; hạng 2 và 3 cao hơn và có ảnh trang nhạc. */
+function ScoreRow({ score, rank }: { score: ScoreSummary; rank: number }) {
+  const medal = rank <= 3;
+  return (
+    <li>
+      <Link to={scorePath(score)} className={`hts__row${medal ? ` hts__row--medal hts__row--${rank}` : ''}`}>
+        <span className="hts__rank" aria-label={t('home.top.rank', { n: rank })}>
+          {rank}
+        </span>
+        {medal && (
+          <span className="hts__thumb">
+            <AuthImage src={imageOf(score)} alt="" className="hts__page" />
+          </span>
+        )}
+        <span className="hts__text">
+          <strong title={score.title}>{score.title}</strong>
+          <span className="hts__by">{[score.composer, score.ownerName].filter(Boolean).join(', ')}</span>
+        </span>
+        <ScoreStats score={score} />
+      </Link>
+    </li>
+  );
+}
+
+function TopScores() {
+  const top = useTop<ScoreSummary>(loadScores, SHOWN);
+  const [first, ...rest] = top.items ?? [];
   return (
     <div className="ht">
       <PeriodTabs value={top.period} onChange={top.setPeriod} />
       {top.items === null && <div className="ht__skeleton" aria-hidden="true" />}
       {top.items?.length === 0 && <p className="ht__empty">{t('home.top.empty')}</p>}
-      {top.items && top.items.length > 0 && (
-        <ol className={`ht__list${top.loading ? ' is-loading' : ''}`} aria-busy={top.loading}>
-          {top.items.map(render)}
-        </ol>
+      {first && (
+        <div
+          className={`hts${rest.length === 0 ? ' hts--single' : ''}${top.loading ? ' is-loading' : ''}`}
+          aria-busy={top.loading}
+        >
+          <FirstScore score={first} />
+          {rest.length > 0 && (
+            <ol className="hts__list" start={2}>
+              {rest.map((s, i) => (
+                <ScoreRow key={s.id} score={s} rank={i + 2} />
+              ))}
+            </ol>
+          )}
+        </div>
       )}
-      {viewAll && (
-        <Link to={viewAll} className="ht__all">
-          {t('home.top.viewAll')}
-          <Icon name="chevronRight" size={14} />
-        </Link>
-      )}
+      <Link to="/explore?sort=BEST" className="ht__all">
+        {t('home.top.viewAll')}
+        <Icon name="chevronRight" size={14} />
+      </Link>
     </div>
   );
 }
 
 const loadScores = (period: LeaderboardPeriod, limit: number) => homeApi.topScores(period, limit);
 const loadUsers = (period: LeaderboardPeriod, limit: number) => homeApi.topUsers(period, limit);
-const loadAlbums = (period: LeaderboardPeriod, limit: number) => homeApi.topAlbums(period, limit);
-
-function TopScores() {
-  const top = useTop<ScoreSummary>(loadScores, SHOWN);
-  const guest = isGuest();
-  return (
-    <TopBlock
-      top={top}
-      viewAll="/explore?sort=BEST"
-      render={(s, i) => (
-        <li key={s.id}>
-          <Link to={guest ? `/s/${s.id}` : getScorePath(s.id, s.processingStatus)} className="ht__row">
-            <Rank n={i + 1} />
-            <span className="ht__thumb">
-              <AuthImage src={imageOf(s)} alt="" className="ht__img" />
-            </span>
-            <span className="ht__main">
-              <strong title={s.title}>{s.title}</strong>
-              <span className="ht__sub">{[s.composer, s.ownerName].filter(Boolean).join(' · ')}</span>
-            </span>
-            <span className="ht__stats">
-              <span title={t('home.top.views')}>
-                <Icon name="eye" size={14} />
-                {s.viewCount ?? 0}
-              </span>
-              {s.ratingAverage != null && (
-                <span title={t('home.top.rating')}>
-                  <Icon name="star" size={14} />
-                  {s.ratingAverage}
-                </span>
-              )}
-            </span>
-          </Link>
-        </li>
-      )}
-    />
-  );
-}
 
 /** Bảng xếp hạng người đóng góp: 3 người đầu đứng bục (hạng 2 - 1 - 3), 5 người sau xếp thành danh sách. */
 const PODIUM = 3;
@@ -223,36 +241,6 @@ function TopUsers() {
   );
 }
 
-function TopAlbums() {
-  const top = useTop<Album>(loadAlbums, SHOWN);
-  return (
-    <TopBlock
-      top={top}
-      viewAll="/explore/albums?sort=MOST_LIKED"
-      render={(a, i) => (
-        <li key={a.id}>
-          <Link to={`/explore/albums/${a.id}`} className="ht__row">
-            <Rank n={i + 1} />
-            <span className="ht__thumb ht__thumb--cover">
-              <AlbumCover name={a.name} coverUrls={a.coverUrls} size="md" />
-            </span>
-            <span className="ht__main">
-              <strong title={a.name}>{a.name}</strong>
-              <span className="ht__sub">
-                {[a.ownerName, t('scores.albumPicker.itemCount', { count: a.scoreCount })].filter(Boolean).join(' · ')}
-              </span>
-            </span>
-            <span className="ht__points" title={t('home.top.likes')}>
-              <Icon name="heart" size={14} />
-              {a.likeCount ?? 0}
-            </span>
-          </Link>
-        </li>
-      )}
-    />
-  );
-}
-
 /** Một phần (một "màn") của trang chủ: tiêu đề giữa trang rồi tới danh sách; hai trang chủ dùng đúng một kiểu này. */
 function TopSection({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
@@ -264,10 +252,10 @@ function TopSection({ id, title, children }: { id: string; title: string; childr
 }
 
 /**
- * "Top bản nhạc", "Top người đóng góp" và "Top album" ở trang chủ. Dùng chung cho khách và người đã đăng nhập (một nơi
- * duy nhất, hai trang chỉ việc đặt `<HomeTopSections />`): ba phần riêng, mỗi phần tự chọn Tuần / Tháng / Năm và hiện 10
- * mục chia hai cột. Bản nhạc xếp theo lượt xem trong khoảng (kèm điểm sao và đóng góp của người đăng), người xếp theo XP
- * kiếm được trong khoảng (không gồm tài khoản quản trị), album xếp theo lượt thích.
+ * "Top bản nhạc" và "Top người đóng góp" ở trang chủ. Dùng chung cho khách và người đã đăng nhập (một nơi duy nhất, hai
+ * trang chỉ việc đặt `<HomeTopSections />`): hai phần riêng, mỗi phần tự chọn Tuần / Tháng / Năm. Bản nhạc xếp theo lượt
+ * xem trong khoảng (kèm điểm sao và đóng góp của người đăng), người xếp theo XP kiếm được trong khoảng (không gồm tài
+ * khoản quản trị).
  */
 export default function HomeTopSections() {
   return (
@@ -277,9 +265,6 @@ export default function HomeTopSections() {
       </TopSection>
       <TopSection id="top-users" title={t('home.top.usersTitle')}>
         <TopUsers />
-      </TopSection>
-      <TopSection id="top-albums" title={t('home.top.albumsTitle')}>
-        <TopAlbums />
       </TopSection>
     </>
   );

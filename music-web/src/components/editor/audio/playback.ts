@@ -77,6 +77,8 @@ export interface PlayMeasure {
   end: number;
   startBeat: number;
   lengthBeats: number;
+  /** Số chỉ nhịp đang có hiệu lực ở ô ("3/4"; nhịp tự do là chuỗi rỗng). */
+  timeSignature?: string;
   /**
    * Chỉ có khi tempo trong ô không đều (đổi tempo, chậm/nhanh dần, fermata): thời điểm (giây) ở mỗi bước
    * {@link GRID_STEP} nốt đen kể từ đầu ô, để metronome gõ đúng chỗ thay vì chia đều độ dài ô.
@@ -1327,6 +1329,10 @@ export function buildPlayback(doc: ScoreDocument, fallbackBpm: number, options: 
     chords.sort((a, b) => a.time - b.time || a.midi - b.midi);
   }
 
+  const signatureOf = (measureIndex: number): string => {
+    const time = doc.timeAt(measureIndex);
+    return time.free ? '' : `${time.beats}/${time.beatType}`;
+  };
   const measures: PlayMeasure[] = times.map((m, k) => {
     const uneven = m.segments.length > 1 || m.fermatas.length > 0 || m.gaps.length > 0;
     const steps = Math.ceil(m.length / GRID_STEP - EPS);
@@ -1337,6 +1343,7 @@ export function buildPlayback(doc: ScoreDocument, fallbackBpm: number, options: 
       end: timeAt(m, m.length),
       startBeat: m.startBeat,
       lengthBeats: m.length,
+      timeSignature: signatureOf(order[k]),
       ...(uneven
         ? { gridTimes: Array.from({ length: steps + 1 }, (_, i) => timeAt(m, Math.min(m.length, i * GRID_STEP))) }
         : {}),
