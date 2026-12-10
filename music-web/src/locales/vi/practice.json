@@ -60,7 +60,7 @@
     "topIssue": "Hay gặp nhất: {type} ({pct}%)",
     "avgTiming": "Đúng nhịp TB {pct}",
     "dialLabel": "Độ chính xác: {pct}",
-    "tempoShort": "Tốc độ {pct}%",
+    "tempoShort": "Tốc độ {bpm} BPM",
     "practiceAgain": "Tập lại",
     "loopShort": "Đoạn lặp (ô nhịp)",
     "errorAt": "Ô nhịp {measure} · phách {beat}",

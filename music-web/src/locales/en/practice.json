@@ -61,7 +61,7 @@
     "topIssue": "Most common: {type} ({pct}%)",
     "avgTiming": "Avg timing {pct}",
     "dialLabel": "Accuracy: {pct}",
-    "tempoShort": "Tempo {pct}%",
+    "tempoShort": "Tempo {bpm} BPM",
     "practiceAgain": "Practice again",
     "loopShort": "Loop (measures)",
     "errorAt": "Measure {measure} · beat {beat}",
