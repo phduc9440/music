@@ -56,6 +56,20 @@ export function clampTempoPercent(value: number): number {
   return Math.min(MAX_TEMPO_PERCENT, Math.max(MIN_TEMPO_PERCENT, Math.round(value)));
 }
 
+/** BPM nghe được khi phát bản nhạc có tempo gốc `baseBpm` ở mức `percent`. */
+export const bpmOfPercent = (percent: number, baseBpm: number): number => Math.round((baseBpm * percent) / 100);
+
+/**
+ * Người dùng chọn tốc độ theo BPM, bên trong vẫn lưu % nguyên. Bản nhạc nhanh hơn 100 BPM thì 1% lớn hơn 1 BPM: nếu làm
+ * tròn ra đúng mức đang đứng (`current`) mà BPM đã đổi thì vẫn nhích 1%, để bấm tăng / giảm không bị kẹt.
+ */
+export function percentForBpm(bpm: number, baseBpm: number, current: number): number {
+  let percent = Math.round((bpm * 100) / baseBpm);
+  const shown = bpmOfPercent(current, baseBpm);
+  if (percent === current && bpm !== shown) percent += Math.sign(bpm - shown);
+  return clampTempoPercent(percent);
+}
+
 /** Cài đặt riêng từng bản nhạc, lưu ở khóa `player:{scoreId}` (các nhóm loop, mixer sẽ thêm vào cùng đối tượng). */
 export interface ScorePlayerSettings {
   /** Tempo (% so với tempo gốc). */

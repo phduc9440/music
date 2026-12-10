@@ -106,10 +106,10 @@
     "soloActive": "Đang chỉ nghe các khuông Solo"
   },
   "tempo": {
-    "label": "Tốc độ phát: {percent}% ({bpm} BPM)",
+    "label": "Tốc độ phát: {bpm} BPM",
     "title": "Tốc độ phát",
     "head": "Tốc độ",
-    "slider": "Tốc độ phát (%)",
+    "slider": "Tốc độ phát (BPM)",
     "presets": "Mức tốc độ nhanh"
   },
   "transport": {

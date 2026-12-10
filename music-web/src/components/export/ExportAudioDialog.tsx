@@ -5,7 +5,16 @@ import { exportApi } from '../../services/file/exportApi';
 import type { AiTaskInfo } from '../../types';
 import type { ExportFileInfo, ExportFormat, ExportHands, ExportOptions } from '../../types/export';
 import Modal from '../scores/common/Modal';
-import { clampTempoPercent, loadScoreSettings } from '../player/state/settings';
+import {
+  bpmOfPercent,
+  clampTempoPercent,
+  loadScoreSettings,
+  MAX_TEMPO_PERCENT,
+  MIN_TEMPO_PERCENT,
+  percentForBpm,
+} from '../player/state/settings';
+import { ScoreDocument } from '../editor/core/ScoreDocument';
+import { readBaseBpm } from '../player/engine/timeline';
 import { clampTranspose } from '../player/state/transposeRange';
 import {
   DEFAULT_BITRATE,
@@ -212,6 +221,17 @@ function ExportForm({
   const [bitrate, setBitrate] = useState<number>(DEFAULT_BITRATE);
   const [tempo, setTempo] = useState(() => clampTempoPercent(initial.tempoPercent));
   const [transpose, setTranspose] = useState(() => clampTranspose(initial.transpose));
+  // Tempo gốc đọc từ chính bản nhạc để chọn tốc độ theo BPM; chưa đọc xong thì khóa thanh trượt
+  const [baseBpm, setBaseBpm] = useState<number | null>(null);
+  useEffect(() => {
+    let alive = true;
+    loadScoreXml(scoreId)
+      .then((xml) => alive && setBaseBpm(readBaseBpm(ScoreDocument.parse(xml), null)))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [scoreId]);
   const [hands, setHands] = useState<ExportHands>(() => handsFromMixer(initial.mixer, staffCount));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -280,17 +300,18 @@ function ExportForm({
       )}
 
       <label className="sc-label" htmlFor="ex-tempo">
-        Tempo: <strong>{tempo}%</strong>
+        Tempo: <strong>{baseBpm === null ? '…' : `${bpmOfPercent(tempo, baseBpm)} BPM`}</strong>
       </label>
       <input
         id="ex-tempo"
         className="ex-range"
         type="range"
-        min={20}
-        max={200}
-        step={5}
-        value={tempo}
-        onChange={(e) => setTempo(clampTempoPercent(Number(e.target.value)))}
+        min={bpmOfPercent(MIN_TEMPO_PERCENT, baseBpm ?? 100)}
+        max={bpmOfPercent(MAX_TEMPO_PERCENT, baseBpm ?? 100)}
+        step={1}
+        value={bpmOfPercent(tempo, baseBpm ?? 100)}
+        disabled={baseBpm === null}
+        onChange={(e) => setTempo(percentForBpm(Number(e.target.value), baseBpm ?? 100, tempo))}
       />
 
       <label className="sc-label" htmlFor="ex-transpose">
