@@ -58,6 +58,8 @@ class Head:
     x: float
     step: int
     """Vị trí khuông: 0 = dòng kẻ dưới cùng, +1 mỗi nửa interline đi lên."""
+    alter: str = ""
+    """Dấu hóa in ngay trước đầu nốt, theo ký hiệu kern (``#``, ``-``, ``n``); rỗng nếu không có hoặc không biết."""
 
 
 @dataclass
@@ -513,6 +515,18 @@ def _rewrite_pitch(sub: str, letter: str, octave: int) -> str:
     return sub[: match.start()] + run + rest
 
 
+def _set_accidental(sub: str, alter: str) -> str:
+    """Ghi dấu hóa PDF in trước nốt. Nốt kern đã có dấu cùng loại (kể cả dấu kép) thì giữ; dấu bình chỉ thay dấu đang có."""
+    match = _RE_RUN.search(sub)
+    if match is None:
+        return sub
+    rest = sub[match.end() :]
+    current = rest[: len(rest) - len(rest.lstrip("#-n"))]
+    if current.startswith(alter) or (alter == "n" and not current):
+        return sub
+    return sub[: match.end()] + alter + rest[len(current) :]
+
+
 def _image_measures(heads: list[Head], layout: PageLayout) -> Optional[list[list[int]]]:
     """Bậc diatonic các đầu nốt theo từng ô trên ảnh (thứ tự hệ -> vạch nhịp). None nếu hệ nào không dò được vạch."""
     out: list[list[int]] = []
@@ -684,23 +698,23 @@ def staff_columns(staves: int, spines: int, filled: list[bool]) -> Optional[list
     return None
 
 
-def _glyph_measures(heads: list[Head], layout: PageLayout, count: int) -> Optional[list[Optional[list[list[int]]]]]:
-    """Vị trí khuông các đầu nốt của từng ô trên ảnh, theo khuông trên ảnh (trên xuống), mỗi khuông theo x (hợp âm từ
+def _glyph_measures(heads: list[Head], layout: PageLayout, count: int) -> Optional[list[Optional[list[list[Head]]]]]:
+    """Các đầu nốt của từng ô trên ảnh, theo khuông trên ảnh (trên xuống), mỗi khuông theo x (hợp âm từ
     thấp lên cao). Ô vắt qua hai hệ ghép phần cuối hệ trước với phần đầu hệ sau (:meth:`PageLayout.measure_segments`).
     Ô có các đoạn khác số khuông là None; None cả trang nếu không chia được đúng ``count`` ô."""
     segments = layout.measure_segments(count)
     if segments is None:
         return None
     il = layout.interline
-    out: list[Optional[list[list[int]]]] = []
+    out: list[Optional[list[list[Head]]]] = []
     for parts in segments:
         sizes = {len(layout.systems[si].staves) for si, _a, _b in parts}
         if len(sizes) != 1:
             out.append(None)
             continue
-        per_staff: list[list[int]] = [[] for _ in range(sizes.pop())]
+        per_staff: list[list[Head]] = [[] for _ in range(sizes.pop())]
         for si, a, b in parts:
-            for staff, steps in enumerate(per_staff):
+            for staff, found in enumerate(per_staff):
                 ordered = sorted((h for h in heads if h.system == si and h.staff == staff and a <= h.x < b), key=lambda h: h.x)
                 groups: list[list[Head]] = []
                 for head in ordered:
@@ -708,7 +722,7 @@ def _glyph_measures(heads: list[Head], layout: PageLayout, count: int) -> Option
                         groups[-1].append(head)
                     else:
                         groups.append([head])
-                steps.extend(h.step for group in groups for h in sorted(group, key=lambda h: h.step))
+                found.extend(h for group in groups for h in sorted(group, key=lambda h: h.step))
         out.append(per_staff)
     return out
 
@@ -728,7 +742,7 @@ def fix_from_glyphs(lines: list[str], spines: int, heads: list[Head], layout: Pa
             return lines, 0, "chưa đếm chắc vạch nhịp"
         drawn = sum(s.measures or 0 for s in layout.systems)
         return lines, 0, f"số ô ảnh ({drawn}, kể cả cách ghép ô vắt qua hai hệ) khác số ô kern ({len(kern)})"
-    pairs: list[tuple[list[int], list[_Note]]] = []
+    pairs: list[tuple[list[Head], list[_Note]]] = []
     for img, notes in zip(image, kern):
         if img is None:
             continue
@@ -741,14 +755,14 @@ def fix_from_glyphs(lines: list[str], spines: int, heads: list[Head], layout: Pa
                 pairs.append((img[staff], own))
     if len(pairs) < MIN_MEASURES:
         return lines, 0, "quá ít ô so được"
-    agree = sum(1 for img, own in pairs if sorted(img) == sorted(n.degree - n.bottom for n in own))
+    agree = sum(1 for img, own in pairs if sorted(h.step for h in img) == sorted(n.degree - n.bottom for n in own))
     if agree / float(len(pairs)) < MIN_MEASURE_AGREEMENT:
         return lines, 0, "cao độ PDF và kern khớp thấp"
     out = list(lines)
     changed = 0
     for img, own in pairs:
-        wrong = [(step, note) for step, note in zip(img, own) if note.degree - note.bottom != step]
-        if not wrong or len(wrong) > max(1, len(own) // 2):
+        wrong = [(head.step, note) for head, note in zip(img, own) if note.degree - note.bottom != head.step]
+        if len(wrong) > max(1, len(own) // 2):
             continue
         for step, note in wrong:
             cells = out[note.line].split(TAB)
@@ -758,6 +772,21 @@ def fix_from_glyphs(lines: list[str], spines: int, heads: list[Head], layout: Pa
             cells[note.column] = " ".join(subs)
             out[note.line] = TAB.join(cells)
             changed += 1
+        carried: dict[int, str] = {}  # bậc -> dấu hóa đang có hiệu lực tới hết ô
+        for head, note in zip(img, own):
+            if head.alter:
+                carried[head.step] = head.alter
+            alter = carried.get(head.step)
+            if not alter:
+                continue
+            cells = out[note.line].split(TAB)
+            subs = cells[note.column].split(" ")
+            rewritten = _set_accidental(subs[note.sub], alter)
+            if rewritten != subs[note.sub]:
+                subs[note.sub] = rewritten
+                cells[note.column] = " ".join(subs)
+                out[note.line] = TAB.join(cells)
+                changed += 1
     return out, changed, None
 
 
@@ -836,15 +865,19 @@ def apply(
             report.skipped.append(f"trang {page}: thiếu ảnh hoặc bố cục")
             continue
         chunk = [lines[i] for i in indexes]
+        # Khóa nhạc chỉ ghi ở đầu bài (hoặc chỗ đổi khóa): đưa khóa đang có hiệu lực vào đầu đoạn của trang
+        clefs = _clefs_before(lines, indexes[0], result.spines)
+        head = [TAB.join(clefs)] if any(c != "*" for c in clefs) else []
+        chunk = head + chunk
         found = heads if heads is not None else find_heads(image, layout)
         chunk, ties = tie_check.fix_page(chunk, result.spines, found, layout)
         if ties.slurs:
             report.slurs += ties.slurs
-            report.measures.extend(sorted({ordinals[indexes[k]] for k in ties.lines}))
+            report.measures.extend(sorted({ordinals[indexes[k - len(head)]] for k in ties.lines if k >= len(head)}))
             report.notes.append(
                 f"Trang {page}: đổi {ties.slurs} dấu nối thành dấu luyến và sửa cao độ nốt sau theo đầu nốt trên ảnh"
             )
-            for i, text in zip(indexes, chunk):
+            for i, text in zip(indexes, chunk[len(head) :]):
                 lines[i] = text
         image_heads = found if heads is None else None
         fixed, count, miss, reason = check_page(chunk, result.spines, image, layout, heads, image_heads)
@@ -854,7 +887,7 @@ def apply(
             report.skipped.append(f"trang {page}: {reason}")
         if count:
             report.fixed += count
-            for i, text in zip(indexes, fixed):
+            for i, text in zip(indexes, fixed[len(head) :]):
                 lines[i] = text
             if heads is not None:
                 report.notes.append(f"Trang {page}: sửa cao độ {count} nốt theo ký hiệu nhạc của PDF gốc")
@@ -863,6 +896,16 @@ def apply(
     if report.fixed == 0 and report.slurs == 0:
         return result, report
     return merge.with_lines(result, lines), report
+
+
+def _clefs_before(lines: list[str], end: int, spines: int) -> list[str]:
+    """Khóa nhạc đang có hiệu lực của từng spine trước dòng ``end`` (``*`` nếu chưa có)."""
+    clefs = ["*"] * spines
+    for line in lines[:end]:
+        cells = line.split(TAB)
+        if line.startswith("*") and len(cells) == spines:
+            clefs = [cell if cell.startswith("*clef") else clef for cell, clef in zip(cells, clefs)]
+    return clefs
 
 
 def _measure_ordinals(lines: list[str]) -> list[int]:

@@ -7,7 +7,10 @@ Trang tổng hợp (tests/synth.py) được coi như ảnh vẽ từ một tran
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import cv2
+import numpy as np
 import pytest
 
 from app.omr import glyphs, merge, pitch_check, review
@@ -198,3 +201,76 @@ def test_each_augmentation_dot_is_attached_to_the_head_on_its_left():
         (0, 240.0, 60.0),  # chấm của dấu lặng: không tính cho đầu nốt nào
     ]
     assert _dots_per_head(heads, head_y, points, anchors, il) == [1, 0, 2, 0]
+
+
+def test_each_staff_keeps_its_own_line_spacing():
+    """PDF vẽ ở 150 dpi: khoảng dòng kẻ lẻ (10,25 px) nên trung vị cả trang (10 hoặc 11) lệch với từng khuông; nốt
+    nhiều dòng kẻ phụ phải vẫn đúng vị trí."""
+    spacing, tops, width = 10.25, (80, 200, 320, 440), 800
+    gray = np.full((560, width), 255, np.uint8)
+    for top in tops:
+        for line in range(5):
+            y = int(round(top + line * spacing))
+            gray[y, 40 : width - 40] = 0
+    steps = [0, 2, 4, 6, 8, 10, 12, 14]
+    heads = []
+    for index, step in enumerate(steps):
+        x, y = 100 + 60 * index, tops[1] + 4 * spacing - step * spacing / 2
+        cv2.ellipse(gray, (x, int(round(y))), (6, 4), 0, 0, 360, 0, -1)
+        heads.append(glyphs.Mark(glyphs.HEAD, "black", float(x), float(y)))
+
+    layout = analyze_layout(gray)
+    page = glyphs.build_page(heads, layout, gray)
+    assert page is not None
+    assert [head.step for head in page.heads] == steps
+
+
+def test_accidentals_printed_in_the_pdf_are_added_and_carried_to_the_end_of_the_measure():
+    """Model hay bỏ sót dấu thăng/giáng/bình bất thường; kern ghi cao độ thật nên nốt cùng vị trí sau đó trong ô cũng nhận."""
+    notes, layout, page = _melody(measures=(3, 3))
+    body = ["*clefG2", "*M4/4"]
+    for system in range(2):
+        for measure in range(3):
+            own = [n for n in notes if n[0] == system and n[1] == measure]
+            second = own[0] if (system, measure) == (0, 0) else own[1]
+            body += [_token(own[0][5], "2"), _token(second[5], "4"), _token(own[2][5], "8"), "="]
+    heads = [replace(h) for h in page.heads]
+    first = sorted((h for h in heads if h.system == 0), key=lambda h: h.x)[:3]
+    first[1].step = first[0].step  # hai nốt đầu ô cùng cao độ
+    first[0].alter = "#"
+    fixed, count, reason = pitch_check.fix_from_glyphs(body, 1, heads, layout)
+    assert reason is None and count == 2
+    assert fixed[2:4] == [body[2] + "#", body[3] + "#"]
+    assert fixed[4:] == body[4:]
+
+
+def test_accidental_glyph_is_attached_to_the_head_on_its_right():
+    notes: list = []
+    gray = make_melody_page(measures=(3, 2), notes=notes)
+    heads = [glyphs.Mark(glyphs.HEAD, kind, float(x), float(y)) for _s, _m, kind, x, y, _st in notes]
+    target = heads[3]
+    sharp = glyphs.Mark(glyphs.ACCIDENTAL, "sharp", target.x - 1.2 * SPACING, target.y)
+    page = glyphs.build_page(heads + [sharp], analyze_layout(gray), gray)
+    assert page is not None
+    assert [h.alter for h in page.heads] == ["", "", "", "#"] + [""] * (len(heads) - 4)
+
+
+def test_pages_after_the_first_keep_the_clef_of_the_previous_page():
+    """Kern đã ghép chỉ ghi khóa ở đầu bài; trang sau vẫn phải được sửa cao độ theo đầu nốt PDF."""
+    notes, layout, page = _melody(measures=(3, 3))
+    body = []
+    for system in range(2):
+        for measure in range(3):
+            own = [n for n in notes if n[0] == system and n[1] == measure]
+            body += [_token(own[0][5], "2"), _token(own[1][5], "4"), _token(own[2][5], "8"), "="]
+    wrong = list(body)
+    wrong[1] = _token(notes[1][5] - 1, "4")
+    header = ["**kern", "*clefG2", "*M4/4"]
+    pages = [merge.clean_page(n, "\n".join([*header, *lines, "*-"]))[0] for n, lines in ((1, body), (2, wrong))]
+    result = merge.merge_pages(pages)
+    assert sum(line.startswith("*clef") for line in result.lines) == 1
+    fixed, report = pitch_check.apply(result, {1: layout, 2: layout}, {}, {1: page.heads, 2: page.heads})
+    assert report.fixed == 1
+    second = [line for line, number in zip(fixed.lines, fixed.line_pages) if number == 2 and merge.is_data_line(line)]
+    assert second == [line for line in body if merge.is_data_line(line)]
+    assert sum(line.startswith("*clef") for line in fixed.lines) == 1  # không chèn thêm dòng khóa vào kern
