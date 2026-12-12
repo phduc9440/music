@@ -17,6 +17,56 @@ class MusicXmlTimelineParserTest {
                 "score-1", "hash", "Test score", 100, score.getBytes(StandardCharsets.UTF_8));
     }
 
+    private static final String QUARTER =
+            "<note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration></note>";
+
+    private static StudioTimelineResponse parseMeasures(String measures) {
+        return parse("<score-partwise version=\"3.1\"><part-list><score-part id=\"P1\"><part-name>P</part-name>"
+                + "</score-part></part-list><part id=\"P1\">" + measures + "</part></score-partwise>");
+    }
+
+    @Test
+    void shortPickupAndImplicitMeasuresKeepTheirWrittenLength() {
+        StudioTimelineResponse timeline = parseMeasures("<measure number=\"0\" implicit=\"yes\">"
+                + "<attributes><divisions>1</divisions><time><beats>3</beats><beat-type>4</beat-type></time></attributes>"
+                + QUARTER + "</measure>"
+                + "<measure number=\"1\">" + QUARTER.repeat(3) + "</measure>"
+                + "<measure number=\"2\" implicit=\"yes\">" + QUARTER.repeat(2) + "</measure>");
+
+        assertThat(timeline.measures())
+                .extracting(StudioTimelineResponse.Measure::beats)
+                .containsExactly(1.0, 3.0, 2.0);
+        assertThat(timeline.notes().get(1).startBeat()).isEqualTo(1);
+    }
+
+    @Test
+    void incompleteMeasureInTheMiddleStillFillsItsTimeSignature() {
+        StudioTimelineResponse timeline = parseMeasures("<measure number=\"1\">"
+                + "<attributes><divisions>1</divisions><time><beats>2</beats><beat-type>4</beat-type></time></attributes>"
+                + QUARTER.repeat(2) + "</measure>"
+                + "<measure number=\"2\">" + QUARTER + "</measure>"
+                + "<measure number=\"3\">" + QUARTER.repeat(2) + "</measure>");
+
+        assertThat(timeline.measures())
+                .extracting(StudioTimelineResponse.Measure::beats)
+                .containsExactly(2.0, 2.0, 2.0);
+    }
+
+    @Test
+    void readsTempoFromMeasureSoundAndFromTheMiddleOfAMeasure() {
+        StudioTimelineResponse timeline = parseMeasures("<measure number=\"1\">"
+                + "<attributes><divisions>1</divisions><time><beats>2</beats><beat-type>4</beat-type></time></attributes>"
+                + "<sound tempo=\"60\"/>" + QUARTER + "<direction><sound tempo=\"90\"/></direction>" + QUARTER
+                + "</measure>"
+                + "<measure number=\"2\"><sound tempo=\"120\"/>" + QUARTER.repeat(2) + "</measure>");
+
+        assertThat(timeline.tempoBpm()).isEqualTo(60);
+        assertThat(timeline.tempoChanges())
+                .containsExactly(
+                        new StudioTimelineResponse.TempoChange(1, 90, 1),
+                        new StudioTimelineResponse.TempoChange(2, 120, 0));
+    }
+
     @Test
     void buildsChordStepsAndQuarterNoteBeats() {
         StudioTimelineResponse timeline = parse("""
@@ -100,7 +150,8 @@ class MusicXmlTimelineParserTest {
         assertThat(timeline.steps()).hasSize(1);
         assertThat(timeline.measures())
                 .extracting(StudioTimelineResponse.Measure::startBeat)
-                .containsExactly(0.0, 4.0);
+                // ô đầu chỉ có 1 trong 4 phách là ô lấy đà: ô sau bắt đầu ngay, như Player
+                .containsExactly(0.0, 1.0);
     }
 
     @Test

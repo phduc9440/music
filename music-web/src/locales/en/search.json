@@ -1,0 +1,110 @@
+{
+  "scopes": {
+    "all": "All",
+    "scores": "Scores",
+    "genres": "Genres",
+    "composers": "Composers",
+    "people": "People",
+    "teams": "Teams",
+    "albums": "Albums",
+    "topics": "Topics"
+  },
+  "palette": {
+    "placeholder": "Search {scope}…",
+    "scopeLabel": "Search in",
+    "searchGroup": "Search",
+    "searchFor": "Search for “{query}”",
+    "seeAll": "See all results",
+    "inScope": "In {scope}",
+    "mine": "Mine",
+    "recent": "Recent searches",
+    "removeRecent": "Remove “{query}” from recent searches",
+    "startTitle": "What are you looking for?",
+    "startHint": "Pick a topic above, then type a score, genre, composer, person, team, album or forum topic. Press Enter to see every result.",
+    "noResultsHint": "Try another keyword or the All topic."
+  },
+  "results": {
+    "title": "Search results",
+    "placeholder": "Search",
+    "filters": "Filters",
+    "for": "Results for “{query}”",
+    "seeAll": "See all",
+    "myScores": "My scores",
+    "publicScores": "Public scores ({count})",
+    "startTitle": "Type a keyword to search",
+    "startHint": "Find scores, genres, composers, people, teams, albums and forum topics in one place.",
+    "emptyTitle": "No results found",
+    "emptyHint": "Try a shorter keyword or check the spelling.",
+    "emptyScores": "No score matches this keyword.",
+    "emptyPeople": "No one has a name like that.",
+    "emptyTeams": "None of your teams matches this keyword.",
+    "emptyAlbums": "No public album matches this keyword.",
+    "emptyTopics": "No forum topic matches this keyword.",
+    "emptyComposers": "No composer matches this keyword.",
+    "emptyGenres": "No genre matches this keyword.",
+    "clear": "Clear search",
+    "searchAll": "Search everything",
+    "sortBy": "Sort by",
+    "sort": {
+      "BEST": "Best match",
+      "VIEWS": "Most viewed",
+      "RATING": "Top rated",
+      "CONTRIBUTORS": "Top contributors",
+      "NEWEST": "Newest"
+    },
+    "sortHint": {
+      "BEST": "Ranked by keyword match, views, rating and the author's contribution. Scores from top contributors are pushed up.",
+      "VIEWS": "Most viewed scores first.",
+      "RATING": "Highest rated scores first.",
+      "CONTRIBUTORS": "Scores from top contributors (published scores, accepted suggestions, forum answers) first.",
+      "NEWEST": "Newest scores first."
+    }
+  },
+  "people": {
+    "counts": "{scores} public scores · {albums} albums",
+    "viewProfile": "View profile",
+    "contribution": "{points} contribution points"
+  },
+  "teams": {
+    "members_one": "{count} member",
+    "members_other": "{count} members"
+  },
+  "profile": {
+    "back": "Back",
+    "scores_one": "{count} public score",
+    "scores_other": "{count} public scores",
+    "albums_one": "{count} public album",
+    "albums_other": "{count} public albums",
+    "joined": "Joined {date}",
+    "albumsTitle": "Public albums",
+    "scoresTitle": "Public scores",
+    "noScores": "This person has no public scores yet.",
+    "notFoundTitle": "User not found",
+    "notFoundText": "This account doesn't exist or has been locked.",
+    "tabsLabel": "Profile content",
+    "tabScores": "Scores",
+    "tabAlbums": "Albums",
+    "about": "About",
+    "noAlbums": "This person has no public albums yet.",
+    "joinedLabel": "Joined",
+    "scoresLabel": "Public scores",
+    "albumsLabel": "Public albums",
+    "seeScores": "See scores",
+    "seeAlbums": "See albums"
+  },
+  "topics": {
+    "replies_one": "{count} reply",
+    "replies_other": "{count} replies",
+    "member": "Member"
+  },
+  "composers": {
+    "scores_one": "{count} public score",
+    "scores_other": "{count} public scores"
+  },
+  "genres": {
+    "hint": "Genre · browse its scores",
+    "title_one": "{name} · {count} score",
+    "title_other": "{name} · {count} scores",
+    "noScores": "No public score in this genre yet."
+  }
+}

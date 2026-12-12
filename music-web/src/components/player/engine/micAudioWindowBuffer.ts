@@ -27,6 +27,8 @@ export interface MicAudioWindow {
 export interface WindowPitchNote {
   pitchMidi: number;
   startTimeSeconds: number;
+  durationSeconds?: number;
+  amplitude?: number;
 }
 
 /**
@@ -37,16 +39,27 @@ export function ownedNotes(
   window: MicAudioWindow,
   notes: readonly WindowPitchNote[],
   compensationMs: number,
-): { midi: number; playedMs: number }[] {
+): { midi: number; playedMs: number; amplitude?: number }[] {
   return notes
-    .map((note) => ({
-      midi: note.pitchMidi,
-      sample: window.startSample + note.startTimeSeconds * MIC_SAMPLE_RATE,
-    }))
+    .map((note) => {
+      const sample = window.startSample + note.startTimeSeconds * MIC_SAMPLE_RATE;
+      const durationSamples =
+        note.durationSeconds !== undefined && Number.isFinite(note.durationSeconds) && note.durationSeconds > 0
+          ? note.durationSeconds * MIC_SAMPLE_RATE
+          : undefined;
+      const durationMs =
+        durationSamples !== undefined &&
+        sample + durationSamples <= window.startSample + window.samples.length - MIC_EDGE_SAMPLES
+          ? (durationSamples / MIC_SAMPLE_RATE) * 1000
+          : undefined;
+      return { midi: note.pitchMidi, sample, durationMs, amplitude: note.amplitude };
+    })
     .filter((note) => note.sample >= window.ownedFromSample && note.sample < window.coveredUntilSample)
     .map((note) => ({
       midi: note.midi,
       playedMs: Math.max(0, Math.round((note.sample / MIC_SAMPLE_RATE) * 1000 - compensationMs)),
+      ...(note.durationMs === undefined ? {} : { durationMs: note.durationMs }),
+      ...(note.amplitude === undefined ? {} : { amplitude: note.amplitude }),
     }))
     .sort((left, right) => left.playedMs - right.playedMs || left.midi - right.midi);
 }
@@ -65,7 +78,7 @@ export class MicNoteTracker {
     window: MicAudioWindow,
     notes: readonly WindowPitchNote[],
     compensationMs: number,
-  ): { midi: number; playedMs: number }[] {
+  ): { midi: number; playedMs: number; amplitude?: number }[] {
     const fresh = ownedNotes(window, notes, compensationMs).filter(
       (note) =>
         !this.recent.some(

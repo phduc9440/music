@@ -3,3 +3,9 @@ storage
 .idea
 *.iml
 src/main/resources/application.yaml
+*.md
+.gitignore
+.gitattributes
+mvnw.cmd
+Dockerfile
+.dockerignore

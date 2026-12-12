@@ -160,7 +160,7 @@ export default function TasksPanel({ tasks, now, scope, syncUrl = false, from }:
     if (search.trim() === f.q) return;
     const timer = setTimeout(() => update({ q: search.trim() }), 250);
     return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- debounce theo ô tìm kiếm; update đổi theo URL, thêm vào sẽ ghi lại vòng lặp
   }, [search]);
 
   const teams = useMemo(() => {

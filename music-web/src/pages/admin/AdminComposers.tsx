@@ -397,7 +397,7 @@ export default function AdminComposers() {
                 <td className="adm-table__actions">
                   <div className="adm-table__actions-inner">
                     <Button size="sm" icon="edit" onClick={() => openForm(c)}>
-                      {t('playlists.edit')}
+                      {t('albums.edit')}
                     </Button>
                     <Button size="sm" variant="ghost" icon="trash" onClick={() => remove(c)}>
                       {t('common.delete')}

@@ -17,7 +17,12 @@ public record StudioTimelineResponse(
 
     public record TimeSignature(int measure, int beats, int beatType) {}
 
-    public record TempoChange(int measure, int bpm) {}
+    /** Đổi tempo ở ô {@code measure} (thứ tự phát), tại {@code offset} nốt đen kể từ đầu ô. */
+    public record TempoChange(int measure, int bpm, double offset) {
+        public TempoChange(int measure, int bpm) {
+            this(measure, bpm, 0);
+        }
+    }
 
     /**
      * Một lượt phát của ô nhịp: {@code index} là thứ tự phát (từ 1, sau khi mở dấu nhắc lại), {@code source} là số ô trên

@@ -3,6 +3,7 @@ import { t } from '../../../i18n/core';
 import Icon from '../../ui/Icon';
 import type { AiChordRow } from './useAiChordDraft';
 import './aiChordPanel.css';
+import InfoHint from '../../ui/InfoHint';
 
 interface Props {
   rows: readonly AiChordRow[];
@@ -120,7 +121,11 @@ export default function AiChordPanel({
               </button>
             ))}
           </div>
-          <p className="aic-options__hint">{switching ? t('chords.draft.switching') : t('chords.draft.optionsHint')}</p>
+          {switching ? (
+            <p className="aic-options__hint">{t('chords.draft.switching')}</p>
+          ) : (
+            <InfoHint text={t('chords.draft.optionsHint')} />
+          )}
         </div>
       )}
       {onListen && (

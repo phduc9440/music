@@ -6,6 +6,7 @@ import { t, translateError } from '../../i18n/core';
 import Skeleton from '../../components/ui/Skeleton';
 import '../../components/scores/scores.css';
 import './notification-settings.css';
+import InfoHint from '../../components/ui/InfoHint';
 
 type Channel = 'inApp' | 'email';
 const CHANNELS: Channel[] = ['inApp', 'email'];
@@ -73,8 +74,10 @@ export default function NotificationSettings() {
               return (
                 <div className={`ns-row${off ? ' ns-row--off' : ''}`} key={p.category}>
                   <div>
-                    <strong>{t(`notificationSettings.category.${p.category}.name`)}</strong>
-                    <p>{t(`notificationSettings.category.${p.category}.desc`)}</p>
+                    <strong>
+                      {t(`notificationSettings.category.${p.category}.name`)}
+                      <InfoHint text={t(`notificationSettings.category.${p.category}.desc`)} />
+                    </strong>
                     {off && <small className="ns-off">{t('notificationSettings.offHint')}</small>}
                   </div>
                   {CHANNELS.map((c) => (

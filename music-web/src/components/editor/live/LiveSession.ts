@@ -21,7 +21,7 @@ import type {
   LiveStatus,
   LiveVersion,
 } from '../../../types';
-import { LiveClient } from './LiveClient';
+import { LiveClient, type LiveHandlers } from './LiveClient';
 import { displayName } from './presence';
 import { t } from '../../../i18n/core';
 
@@ -48,6 +48,36 @@ export const newOpId = (): string => {
 
 /** Chờ tối đa chừng này (ms) để server báo phiên bản mới sau khi bấm Lưu. */
 const SAVE_WAIT_MS = 8000;
+/** Server nhận tối đa chừng này ô trong một lần xin / nhả khóa hay một gói thao tác theo ô (MAX_LOCK_KEYS). */
+const MAX_LOCK_KEYS = 64;
+
+/**
+ * Mã lỗi server buộc gỡ bản nháp hợp âm AI đang mở (gợi ý vẫn mở): 3125 người khác vừa mở bản nháp trước, 3120 bản nháp
+ * đã chặn người cùng sửa quá 15 phút, 3119 máy chủ khởi động lại và đã trả bản nhạc về phiên bản đã lưu.
+ */
+export const revokesAiDraft = (code: number): boolean => code === 3125 || code === 3120 || code === 3119;
+
+/** Các ô (không trùng, theo thứ tự gặp) chứa các nốt `ids`; id không còn trong bản nhạc thì bỏ qua. */
+export function measureRefsOf(doc: ScoreDocument, ids: Iterable<string>): LiveMeasureRef[] {
+  const seen = new Set<string>();
+  const refs: LiveMeasureRef[] = [];
+  for (const id of ids) {
+    const info = doc.getInfo(id);
+    if (!info) continue;
+    const key = measureKey(info.partIndex, info.measureIndex);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    refs.push({ partIndex: info.partIndex, measureIndex: info.measureIndex });
+  }
+  return refs;
+}
+
+/** Chia danh sách thành từng nhóm tối đa `size` phần tử. */
+function chunks<T>(items: T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
+}
 
 export const measureKey = (partIndex: number, measureIndex: number): string => `${partIndex}:${measureIndex}`;
 
@@ -73,6 +103,21 @@ export interface SessionCallbacks {
   onServerError: (error: LiveError) => void;
   getSelection: () => LiveSelection | null;
 }
+
+/** Phần của {@link LiveClient} mà phiên dùng tới; test thay bằng bản giả để không cần máy chủ STOMP. */
+export type LiveTransport = Pick<
+  LiveClient,
+  'start' | 'stop' | 'connected' | 'join' | 'presence' | 'lock' | 'ops' | 'save' | 'hold'
+>;
+
+export type LiveTransportFactory = (
+  scoreId: string,
+  handlers: LiveHandlers,
+  currentSelection: () => LiveSelection | null,
+) => LiveTransport;
+
+const stompTransport: LiveTransportFactory = (scoreId, handlers, currentSelection) =>
+  new LiveClient(scoreId, handlers, currentSelection);
 
 interface QueuedOp {
   opId: string;
@@ -104,7 +149,7 @@ export function isStructural(command: EditCommand): boolean {
 }
 
 export class LiveSession {
-  private readonly client: LiveClient;
+  private readonly client: LiveTransport;
   private link: 'connecting' | 'online' | 'offline' = 'connecting';
   private participants: LiveParticipant[] = [];
   private locks: LiveLocks | null = null;
@@ -112,6 +157,12 @@ export class LiveSession {
   private awaitingJoin = false;
   private seq = -1;
   private unsaved = false;
+  /** Đang giữ không cho server tự lưu khi yên (bản nháp hợp âm AI chưa duyệt); gửi lại mỗi lần vào lại phiên. */
+  private autosaveHeld = false;
+  /** Đã thôi giữ nhưng chưa báo server: đợi các thao tác đang chờ (gỡ hợp âm AI) được xác nhận xong mới báo. */
+  private releasePending = false;
+  /** Phiên bản server đang giữ (lúc vào phiên / lần lưu gần nhất), -1 khi chưa biết. */
+  private version = -1;
   /** Đang chờ phiên bản mới sau khi người dùng bấm Lưu (server chỉ phát phiên bản, không nói ai lưu). */
   private saveTimer: number | null = null;
   /** Mã băm và XML do server xác nhận, theo part rồi theo ô. */
@@ -121,6 +172,8 @@ export class LiveSession {
   private inFlight: QueuedOp | null = null;
   private waitingLock = false;
   private desired: LiveMeasureRef[] = [];
+  /** Các ô giữ khóa bất kể vùng chọn (ô có hợp âm AI của bản nháp đang mở: lúc nào cũng gỡ được bản nháp). */
+  private pinned: LiveMeasureRef[] = [];
   private lastWanted = new Map<string, number>();
   private lockTimer: number | null = null;
   private presenceTimer: number | null = null;
@@ -130,12 +183,18 @@ export class LiveSession {
   private readonly canEdit: boolean;
   private readonly cb: SessionCallbacks;
 
-  constructor(scoreId: string, doc: ScoreDocument, canEdit: boolean, cb: SessionCallbacks) {
+  constructor(
+    scoreId: string,
+    doc: ScoreDocument,
+    canEdit: boolean,
+    cb: SessionCallbacks,
+    createTransport: LiveTransportFactory = stompTransport,
+  ) {
     this.scoreId = scoreId;
     this.doc = doc;
     this.canEdit = canEdit;
     this.cb = cb;
-    this.client = new LiveClient(
+    this.client = createTransport(
       scoreId,
       {
         onConnect: () => this.join(),
@@ -147,7 +206,14 @@ export class LiveSession {
         onOp: (op) => this.onOp(op),
         onRejected: (r) => this.onRejected(r),
         onVersion: (v) => this.onVersion(v),
-        onError: (e) => this.cb.onServerError(e),
+        onError: (e) => {
+          // Lưu bị từ chối (ví dụ có người đang xem bản nháp hợp âm AI): thôi chờ, để lần lưu sau không bị nhận là của mình
+          if (this.saveTimer !== null) {
+            window.clearTimeout(this.saveTimer);
+            this.saveTimer = null;
+          }
+          this.cb.onServerError(e);
+        },
       },
       cb.getSelection,
     );
@@ -189,15 +255,18 @@ export class LiveSession {
   /** Ghi nhận lệnh vừa áp dụng cục bộ (`undo`: lệnh vừa được hoàn tác nên nội dung gửi là bản `before`). */
   enqueue(command: EditCommand, direction: 'do' | 'undo' | 'redo'): void {
     if (!this.canEdit) return;
-    const opId = newOpId();
     if (isStructural(command)) {
-      this.queue.push({ opId, measures: null, structuralXml: this.doc.serialize() });
+      this.queue.push({ opId: newOpId(), measures: null, structuralXml: this.doc.serialize() });
     } else {
       const measures = command.snapshots.map((s) => ({
         ref: { partIndex: s.partIndex, measureIndex: s.measureIndex },
         afterXml: serializer.serializeToString(direction === 'undo' ? s.before : s.after),
       }));
-      this.queue.push({ opId, measures, structuralXml: null });
+      // Server nhận tối đa MAX_LOCK_KEYS ô mỗi gói: lệnh chạm nhiều ô hơn (nạp / gỡ hợp âm AI cả bài dài...) chia thành
+      // nhiều gói; các ô độc lập nhau nên không cần khóa cả bài như thao tác cấu trúc
+      for (const part of chunks(measures, MAX_LOCK_KEYS)) {
+        this.queue.push({ opId: newOpId(), measures: part, structuralXml: null });
+      }
     }
     this.publishState();
     this.pump();
@@ -220,6 +289,45 @@ export class LiveSession {
       if (!this.stopped && !this.unsaved) this.cb.onNotice('editor.flash.nothingToSave');
     }, SAVE_WAIT_MS);
     this.client.save();
+  }
+
+  /**
+   * Giữ khóa các ô `refs` cho tới khi gọi lại với danh sách khác (rỗng = thôi giữ), không phụ thuộc vùng chọn. Bản nháp
+   * hợp âm AI giữ các ô của mình để người khác không chen vào sửa, nhờ vậy lúc bỏ / bị gỡ bản nháp luôn trả lại được.
+   */
+  pin(refs: LiveMeasureRef[]): void {
+    this.pinned = refs;
+    const now = Date.now();
+    refs.forEach((r) => this.lastWanted.set(measureKey(r.partIndex, r.measureIndex), now));
+    this.scheduleLockSync();
+  }
+
+  /** Đợi gửi xong mọi thao tác đang chờ (tối đa `timeoutMs`); false nếu hết giờ hoặc phiên đã dừng. */
+  waitSent(timeoutMs: number): Promise<boolean> {
+    const deadline = Date.now() + timeoutMs;
+    return new Promise((resolve) => {
+      const tick = () => {
+        if (this.queue.length === 0 && this.inFlight === null) resolve(true);
+        else if (this.stopped || Date.now() > deadline) resolve(false);
+        else window.setTimeout(tick, 100);
+      };
+      tick();
+    });
+  }
+
+  /**
+   * Giữ (true) / nhả việc server tự lưu phiên khi yên: trong lúc giữ, thay đổi chỉ thành phiên bản khi bấm Lưu (hoặc khi
+   * người cuối rời phiên). Chưa vào phiên thì gửi lúc vào xong.
+   */
+  holdAutosave(hold: boolean): void {
+    if (this.autosaveHeld === hold) return;
+    this.autosaveHeld = hold;
+    this.releasePending = false;
+    if (this.link !== 'online') return;
+    // Thôi giữ ngay sau khi gỡ hợp âm AI: báo sau khi server nhận xong lệnh gỡ, không thì server có thể tự lưu bản nháp
+    // trong khoảnh khắc giữa hai tin
+    if (!hold && (this.queue.length > 0 || this.inFlight !== null)) this.releasePending = true;
+    else this.client.hold(hold);
   }
 
   /**
@@ -260,8 +368,10 @@ export class LiveSession {
       if (touched.size > 0 || structural) this.cb.onDocChanged(structural ? 'all' : touched);
     }
     this.seq = result.seq;
+    this.version = result.baseVersion;
     this.cb.onVersion(result.baseVersion, false);
     this.setLink('online');
+    if (this.autosaveHeld) this.client.hold(true);
     this.scheduleLockSync();
     this.pump();
   }
@@ -367,6 +477,13 @@ export class LiveSession {
       window.clearTimeout(this.saveTimer!);
       this.saveTimer = null;
     }
+    if (version.version === this.version && !version.closed) {
+      // Thay đổi chỉ đưa bản nhạc về như cũ: server không tạo phiên bản mới, chỉ báo đã hết phần chưa lưu
+      if (mine) this.cb.onNotice('editor.flash.nothingToSave');
+      this.publishState();
+      return;
+    }
+    this.version = version.version;
     this.cb.onVersion(version.version, mine);
     this.publishState();
   }
@@ -494,27 +611,23 @@ export class LiveSession {
     this.lockTimer = null;
     if (!this.canEdit || this.link !== 'online' || !this.selfSessionId) return;
     const mine = (this.locks?.locks ?? []).filter((l) => l.sessionId === this.selfSessionId);
-    const wanted = new Set(this.desired.map((r) => measureKey(r.partIndex, r.measureIndex)));
+    const desired = [...this.desired, ...this.pinned];
+    const wanted = new Set(desired.map((r) => measureKey(r.partIndex, r.measureIndex)));
     for (const op of [this.inFlight, ...this.queue]) {
       op?.measures?.forEach((m) => wanted.add(measureKey(m.ref.partIndex, m.ref.measureIndex)));
     }
-    const missing = this.desired.filter(
+    const missing = desired.filter(
       (r) => !mine.some((l) => l.partIndex === r.partIndex && l.measureIndex === r.measureIndex),
     );
-    if (missing.length > 0) this.client.lock(missing, false, false);
+    for (const part of chunks(missing, MAX_LOCK_KEYS)) this.client.lock(part, false, false);
     const now = Date.now();
     const stale = mine.filter(
       (l) =>
         !wanted.has(measureKey(l.partIndex, l.measureIndex)) &&
         now - (this.lastWanted.get(measureKey(l.partIndex, l.measureIndex)) ?? 0) >= RELEASE_IDLE_MS,
     );
-    if (stale.length > 0) {
-      this.client.lock(
-        stale.map((l) => ({ partIndex: l.partIndex, measureIndex: l.measureIndex })),
-        false,
-        true,
-      );
-    }
+    const staleRefs = stale.map((l) => ({ partIndex: l.partIndex, measureIndex: l.measureIndex }));
+    for (const part of chunks(staleRefs, MAX_LOCK_KEYS)) this.client.lock(part, false, true);
     if (mine.length > stale.length) this.lockTimer = window.setTimeout(() => this.syncLocks(), RELEASE_IDLE_MS);
   }
 
@@ -527,6 +640,10 @@ export class LiveSession {
 
   private publishState(): void {
     const pending = this.queue.length + (this.inFlight ? 1 : 0);
+    if (this.releasePending && pending === 0 && this.link === 'online') {
+      this.releasePending = false;
+      this.client.hold(false);
+    }
     const status: LiveStatus = this.link === 'online' ? (pending > 0 ? 'syncing' : 'synced') : this.link;
     this.cb.onState({
       status,

@@ -13,6 +13,7 @@ import './scores/library/ScoreLibrary.css';
 import './Profile.css';
 import { t } from '../i18n/core';
 import { announceMemberUpdated } from '../utils/memberEvents';
+import InfoHint from '../components/ui/InfoHint';
 
 interface ProfileProps {
   /** Mở trong khu quản trị (/admin/profile): ẩn phần chỉ dành cho người dùng như giới thiệu bạn bè. */
@@ -113,7 +114,7 @@ export default function UserProfile({ admin = false }: ProfileProps) {
   if (isLoading) {
     return (
       <div className="sc-page">
-        <main className="sc-container sc-container--form" aria-busy="true">
+        <main className="sc-container sc-container--form pf-page" aria-busy="true">
           <div className="sc-skeleton sc-skeleton--hero" />
         </main>
       </div>
@@ -125,7 +126,7 @@ export default function UserProfile({ admin = false }: ProfileProps) {
 
   return (
     <div className="sc-page">
-      <main className="sc-container sc-container--form">
+      <main className="sc-container sc-container--form pf-page">
         <header className="sc-lib-head">
           <div>
             <h1>{t('common.header.profile')}</h1>
@@ -146,7 +147,10 @@ export default function UserProfile({ admin = false }: ProfileProps) {
                 onChange={handleAvatarChange}
                 style={{ display: 'none' }}
               />
-              <h2 className="pf-name">{displayName}</h2>
+              <h2 className="pf-name">
+                {displayName}
+                <InfoHint text={t('profile.avatarHint')} />
+              </h2>
               <p className="pf-email">{user?.email}</p>
               {user && <span className="sc-chip sc-chip--accent">{roleLabel(user)}</span>}
               <div className="pf-actions">
@@ -158,7 +162,7 @@ export default function UserProfile({ admin = false }: ProfileProps) {
                 >
                   {isUploading ? t('common.loading') : t('profile.changeAvatar')}
                 </button>
-                {user?.avatarUrl && (
+                {user?.avatarUrl && !user.avatarUrl.startsWith('/avatars/') && (
                   <button
                     type="button"
                     className="sc-btn sc-btn--sm sc-btn--danger"
@@ -169,7 +173,6 @@ export default function UserProfile({ admin = false }: ProfileProps) {
                   </button>
                 )}
               </div>
-              <p className="pf-hint">{t('profile.avatarHint')}</p>
             </section>
 
             {!admin && <PointsCard />}

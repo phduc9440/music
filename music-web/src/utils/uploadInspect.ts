@@ -33,13 +33,19 @@ const MIN_VECTOR_PATHS = 20;
  */
 export const classifyPdfOps = (
   fnArray: ArrayLike<number>,
-  ops: { paintImageXObject: number; paintInlineImageXObject: number; paintImageXObjectRepeat: number; constructPath: number },
+  ops: {
+    paintImageXObject: number;
+    paintInlineImageXObject: number;
+    paintImageXObjectRepeat: number;
+    constructPath: number;
+  },
 ): PdfKind => {
   let images = 0;
   let paths = 0;
   for (let i = 0; i < fnArray.length; i++) {
     const fn = fnArray[i];
-    if (fn === ops.paintImageXObject || fn === ops.paintInlineImageXObject || fn === ops.paintImageXObjectRepeat) images++;
+    if (fn === ops.paintImageXObject || fn === ops.paintInlineImageXObject || fn === ops.paintImageXObjectRepeat)
+      images++;
     else if (fn === ops.constructPath) paths++;
   }
   return images > 0 && paths < MIN_VECTOR_PATHS ? 'scan' : 'vector';

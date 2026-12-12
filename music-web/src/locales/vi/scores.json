@@ -83,20 +83,20 @@
     "noRating": "Chưa có đánh giá",
     "measures": "{count} ô nhịp"
   },
-  "playlistPicker": {
-    "title": "Lưu vào playlist",
-    "loadFailed": "Không tải được playlist",
+  "albumPicker": {
+    "title": "Lưu vào album",
+    "loadFailed": "Không tải được album",
     "added": "Đã thêm vào \"{name}\"",
-    "addFailed": "Không thêm được vào playlist",
-    "createFailed": "Không tạo được playlist",
-    "empty": "Bạn chưa có playlist nào.",
+    "addFailed": "Không thêm được vào album",
+    "createFailed": "Không tạo được album",
+    "empty": "Bạn chưa có album nào.",
     "itemCount": "{count} bài",
     "addedShort": "Đã thêm",
     "adding": "Đang thêm…",
     "add": "Thêm",
-    "newName": "Tên playlist mới",
+    "newName": "Tên album mới",
     "createAndAdd": "Tạo và thêm",
-    "openPlaylists": "Mở trang Playlist"
+    "openAlbums": "Mở trang Album"
   },
   "explore": {
     "title": "Khám phá",
@@ -111,7 +111,9 @@
     "sort": {
       "NEWEST": "Mới nhất",
       "VIEWS": "Xem nhiều",
-      "RATING": "Đánh giá cao"
+      "RATING": "Đánh giá cao",
+      "BEST": "Phù hợp nhất",
+      "CONTRIBUTORS": "Người đóng góp nhiều"
     },
     "staffsTitle": "Nhạc cụ / số khuông",
     "staffs": {
@@ -297,7 +299,8 @@
     "createdAt": "Ngày tạo",
     "cancelled": "Bạn đã hủy lần số hóa này. Có thể chạy lại trên các file đã tải.",
     "aiMenu": "AI",
-    "moreMenu": "Thao tác khác"
+    "moreMenu": "Thao tác khác",
+    "requantize": "Làm tròn lại bản ghi từ đàn"
   },
   "edit": {
     "tagsFailed": "Không tải được danh sách thể loại",
@@ -588,12 +591,12 @@
     "label": "Thao tác với bản nhạc",
     "open": "Thao tác với “{title}”",
     "openTitle": "Thao tác (hoặc bấm chuột phải vào thẻ)",
-    "tip": "Mẹo: bấm chuột phải vào một bản nhạc để mở nhanh, đổi tên, thêm vào playlist hoặc xóa.",
-    "tipPublic": "Mẹo: bấm chuột phải vào một bản nhạc để mở nhanh, mở trong tab mới, thêm vào playlist hoặc sao chép liên kết.",
+    "tip": "Mẹo: bấm chuột phải vào một bản nhạc để mở nhanh, đổi tên, thêm vào album hoặc xóa.",
+    "tipPublic": "Mẹo: bấm chuột phải vào một bản nhạc để mở nhanh, mở trong tab mới, thêm vào album hoặc sao chép liên kết.",
     "openDetail": "Mở trang bản nhạc",
     "newTab": "Mở trong tab mới",
     "rename": "Đổi tên…",
-    "addToPlaylist": "Thêm vào playlist…",
+    "addToAlbum": "Thêm vào album…",
     "copyLink": "Sao chép liên kết",
     "linkCopied": "Đã sao chép liên kết",
     "linkFailed": "Không sao chép được liên kết",

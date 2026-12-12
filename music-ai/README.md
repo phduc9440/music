@@ -29,7 +29,7 @@ Web (React) ──REST+JWT──> music-be (Spring Boot) ──POST /omr/jobs, /
 
 | Thành phần | Phiên bản | Ghi chú |
 |---|---|---|
-| Python | 3.11 hoặc 3.12 (tối thiểu 3.10) | Docker dùng 3.11. Từ 3.13 trở lên chưa thử: `torch`, `music21` có thể chưa có bản phù hợp |
+| Python | 3.12 (bản đã chạy qua test) | Docker dùng 3.12, phiên bản gói được ghim theo bản đã chạy qua test. Từ 3.13 trở lên chưa thử: `torch`, `music21` có thể chưa có bản phù hợp |
 | Gói Python | theo `requirements.txt` | `torch` chạy được trên CPU, CUDA hoặc MPS (Mac Apple Silicon) |
 
 ```bash
@@ -96,6 +96,7 @@ Mọi biến đều có giá trị mặc định. [`.env.example`](.env.example)
 |---|---|---|
 | `LOAD_MODEL` | `true` | `false`: không nạp Transcoda, không cần cài `torch` |
 | `MODEL_ID` | `btrkeks/transcoda-59M-zeroshot-v1` | Repo Hugging Face, hoặc thư mục model đã tải về (ví dụ `models/transcoda`) |
+| `MODEL_REVISION` | `b529f8aa…` | Commit của repo model được ghim (model chạy bằng `trust_remote_code`); bỏ qua khi `MODEL_ID` là thư mục |
 | `DEVICE` | `auto` | `auto` (có CUDA thì dùng, không thì CPU), `cpu`, `cuda`, `mps` |
 | `OMR_PROFILE` | `default` | `accurate`: mặc định cho các biến chưa đặt chuyển sang cấu hình chính xác hơn nhưng chậm (`NUM_BEAMS=3`, `OMR_ROUTING_MEASURES=1`, `OMR_TTA=3`, `OMR_TTA_MAX_SYSTEMS=12`, nới thời gian). Biến đặt riêng vẫn thắng. A/B: `omr_benchmark.py run --variant moi: --variant chinhxac:OMR_PROFILE=accurate` |
 | `NUM_BEAMS` | `1` | `1` = greedy (nhanh); `3` = beam search như bài báo (chính xác hơn, chậm hơn nhiều) |
@@ -145,10 +146,11 @@ Mọi biến đều có giá trị mặc định. [`.env.example`](.env.example)
 | DELETE | `/omr/jobs/{taskId}` | Hủy job đang chờ hoặc đang chạy (dừng ngay cả giữa một trang). Trả `{cancelled}` |
 | POST | `/convert/kern-to-musicxml` | `{kernPath, outPath, tempoBpm?}` → MusicXML đã chuẩn hóa, kèm metadata (số ô, số khuông, giọng, nhịp, tempo) |
 | POST | `/convert/musicxml-to-midi` | `{musicXmlPath, outPath, tempoBpm}` → MIDI. Trả `{notes, tracks, seconds}` |
+| POST | `/convert/midi-to-musicxml` | `{midiPath, outPath, tempoBpm?}`: chuyển MIDI nhập từ file thành MusicXML bằng music21, dùng khi máy chủ không có MuseScore. Trả metadata như trên |
 | POST | `/convert/normalize` | `{inPath, outPath, tempoBpm?}`: chuẩn hóa MusicXML nhập từ file hoặc do MuseScore sinh từ MIDI. Trả metadata như trên |
 | POST | `/convert/prepare` | `{inPath, outPath, transpose, tempoPercent, hands, title, composer, showTitle, stripHarmony}`: chuẩn bị MusicXML trước khi MuseScore xuất file |
 | POST | `/analysis/diff` | `{basePath, targetPath}`: so sánh hai MusicXML theo ô nhịp. Trả `{measures: [{base, target, status, errors}], summary}` |
-| POST | `/chords/generate` | `{inPath, outPath, style, creativity, density, options, seed, replaceExisting}`: ghi tới `options` (1–3) phương án, A ra `outPath`, B, C ra `<outPath>-2/-3.musicxml`. Trả `{key, steps, filled, skipped, keptExisting, seed, options: [{outPath, filled, score}]}` |
+| POST | `/chords/generate` | `{inPath, outPath, style, creativity, density, options, seed, replaceExisting}`: ghi tới `options` (1–3) phương án, A ra `outPath`, B, C ra `<outPath>-2/-3.musicxml`. Trả `{key, steps, filled, skipped, keptExisting, seed, options: [{outPath, filled, score, fit}]}` |
 
 Quy tắc chung:
 
@@ -209,7 +211,8 @@ Transcoda chỉ được train trên nhạc piano không có lời. Với bản 
 hoặc gộp spine sai, hoặc đọc xong một hệ lại quay về đọc lại hệ trước. Các bước khắc phục:
 
 1. **Bố cục** (`layout.py`, `barlines.py`, chỉ dùng OpenCV, khoảng 10 ms/trang):
-   - dò khuông và gom thành hệ;
+   - dò khuông và gom thành hệ; dòng kẻ mảnh bị thu nhỏ rơi giữa hai hàng điểm ảnh (mỗi hàng chỉ xám nhạt) vẫn được
+     nhận bằng cách cộng độ đậm của hai hàng;
    - gán vai trò từng khuông: cặp có ngoặc nhọn là piano, khuông còn lại là giọng hát;
    - đếm vạch nhịp để biết số ô của từng hệ.
 2. **Kiểm tra**: kern của mỗi trang phải có số spine bằng số khuông, và số ô gần bằng số ô đếm được trên ảnh.
@@ -220,6 +223,8 @@ hoặc gộp spine sai, hoặc đọc xong một hệ lại quay về đọc l�
    - đọc lại bằng beam search.
 
    Kết quả mới chỉ thay kết quả cả trang khi có điểm cấu trúc cao hơn, và bước này chỉ dùng thời gian còn dư của job.
+   Ô đầu/cuối hệ ngắn hơn số chỉ nhịp mà đọc đủ đúng số đầu nốt trên ảnh được nới như ô lấy đà (thường là nửa của ô bị
+   vạch nhịp chia đôi ở chỗ xuống dòng), không tốn lượt đọc lại.
 4. **Bỏ khối lặp**: nếu kern vẫn thừa ô so với ảnh, bỏ các khối ô nhịp lặp liền nhau giống hệt, cho tới khi bằng số ô
    trên ảnh.
 5. **Gán vai trò vào kern**: `merged.krn` có thêm `*Ivox` / `*Ipiano`. Khi xuất, mỗi khuông giọng hát thành một part
@@ -252,10 +257,25 @@ Kết quả nằm trong `result_data` của job:
   - bỏ trang rỗng và cắt các dòng lặp vô hạn;
   - trang sau kế thừa khóa nhạc, hóa biểu và số chỉ nhịp từ trang trước;
   - đánh lại số ô nhịp liên tục;
-  - cảnh báo ô sai tổng trường độ (ô lấy đà và ô cuối được phép ngắn hơn);
+  - sửa đoạn tách bè lệch nhau, kể cả khi model gộp bè (`*v`) lúc nốt dài của bè kia còn ngân: chỗ gộp được dời
+    xuống sau nốt đó, không đổi nốt nào;
+  - sửa dấu nối (tie) thiếu một đầu; `[` và `]` nối hai nốt khác cao độ được đổi thành dấu luyến. Khi kern hợp lệ
+    nhưng ảnh cho thấy nốt cuối dấu nối nằm ở dòng kẻ khác (model đọc dấu luyến thành dấu nối rồi chép cao độ nốt đầu,
+    có khi thêm nốt bịa vào hợp âm), `tie_check.py` lấy cao độ theo đầu nốt trên ảnh và đổi thành dấu luyến; chỉ sửa khi
+    ô đó chỉ lệch ảnh đúng ở nốt cuối dấu nối, ô được gắn `AUTO_FIXED` (mã sửa `SLURS_FIXED`);
+  - cảnh báo ô sai tổng trường độ. Không báo các **ô thiếu hợp lệ** (`convert/incomplete_measures.py`): ô lấy đà, ô
+    cuối bài, hai phần của một ô bị vạch nhịp chia đôi (hai ô ngắn liền nhau cộng lại vừa đủ số chỉ nhịp, hai ô kề
+    bên đủ trường độ; thường ở chỗ cuối phiên khúc / đầu điệp khúc), và ô mở đầu đoạn lặp cùng ô trước dấu lặp `:|`
+    bù nhau. Bản in không có ký hiệu riêng cho ô chia đôi, chỉ nhận ra qua trường độ. Các ô này có ghi chú trong
+    `measureMap`, không bị bước sửa trường độ thêm chấm dôi;
   - cuối cùng cho music21 đọc thử `merged.krn`.
 - **kern → MusicXML** (`convert/kern.py`, `convert/musicxml.py`):
   - music21 ghi MusicXML thô, sau đó bước chuẩn hóa gộp các khuông thành một part "Piano" nhiều staff;
+  - ô thiếu hợp lệ giữ nguyên độ dài (không bị music21 lấp dấu lặng ẩn) và có `implicit="yes"`: hai phần của ô chia
+    đôi phát liền nhau, trình sửa trên web không tô đỏ các ô này;
+  - spine tách đôi giữa ô (`*^` sau vài nốt): music21 ghi nốt của hai bè lên phách 1; ở đây bè trái được gộp với nốt
+    trước/sau chỗ tách thành một voice, bè phải là voice riêng, nốt đúng phách;
+  - dấu luyến `(`/`)` của kern được đưa sang MusicXML (music21 tự nó bỏ qua dấu luyến);
   - đồng bộ `divisions`, đánh lại `<staff>` / `<voice>`, thêm tempo;
   - rút metadata (số ô, giọng, nhịp, tempo, số khuông) từ chính file MusicXML này.
 - **MusicXML → MIDI** (`convert/midi.py`):
@@ -316,7 +336,10 @@ so với xác suất do model Keras gốc tính (sai khác < 1e-5).
    giọng (số dấu thăng), đúng như đầu vào lúc tác giả train.
 2. Chạy model tự hồi quy: mỗi bước nhìn 32 bước giai điệu hai bên và 32 hợp âm vừa chọn, ra xác suất 1450 hợp âm.
 3. **Lấy mẫu** thay vì luôn chọn hợp âm xác suất cao nhất như mã gốc, nên mỗi lần chạy ra cách đệm khác (truyền `seed` để
-   tái hiện). Chạy song song 3 dãy, bỏ trùng, xếp theo log xác suất trung bình của model: phương án A hợp tai nhất.
+   tái hiện). Rút song song 8 dãy, bỏ trùng, xếp theo log xác suất trung bình của model cộng tỉ lệ nốt giai điệu nằm trong
+   hợp âm (trọng số theo độ mạnh phách, `melody_fit`, `FIT_WEIGHT` = 1) rồi lấy 3 phương án đầu. Chỉ xếp theo model thì
+   phương án A trùng hợp âm in trên bản gốc kém cả baseline theo luật (mục Đánh giá); cộng độ khớp giai điệu thì phương án
+   A đúng nốt gốc 53,5% (từ 49,1%), nốt giai điệu thuộc hợp âm 75,4% (từ 71,8%, bản in 75,2%).
 4. Chèn `<harmony>` thẳng vào XML gốc ở mỗi chỗ đổi hợp âm, giữ nguyên mọi phần khác.
 
 Điều khiển (đều là cách chỉnh xác suất của model, kiểu `gamma_sampling` của tác giả: tổng xác suất x của một nhóm hợp âm →
@@ -327,6 +350,14 @@ x^tan(πγ/2)):
 | `creativity` | `SAFE` / `BALANCED` / `BOLD` | Nhiệt độ lấy mẫu 0,6 / 1,0 / 1,4 và top-p 0,85 / 0,92 / 0,97 |
 | `density` | `SPARSE` / `NORMAL` / `DENSE` | Đổi hợp âm ở phách mạnh / đầu phách / thêm chỗ nốt móc đơn; gamma của hợp âm vừa chọn 0,3 / 0,5 / 0,6 |
 | `style` (màu hợp âm) | `NATURAL` / `SIMPLE` / `COLORFUL` / `JAZZY` | Tăng / giảm nhóm hợp âm (`STYLE_GAMMAS` trong `harmonize.py`): tự nhiên (model tự chọn) / ưu tiên hợp âm ba / ưu tiên maj7, m7, sus, 6 / ưu tiên hợp âm 7 và mở rộng. Model không có khái niệm thể loại nên không có lựa chọn theo thể loại nhạc |
+
+### Đánh giá
+
+`scripts/chord_benchmark.py` chấm gợi ý so với hợp âm in trên bản gốc (`app/chords/evaluate.py`), theo từng nốt giai điệu
+có trọng số trường độ: đúng nốt gốc, đúng tính chất trưởng/thứ (kiểu "majmin" của MIREX), đúng nguyên hợp âm, tỉ lệ nốt
+giai điệu thuộc hợp âm và mật độ đổi hợp âm. Mốc so sánh là baseline theo luật (`app/chords/baseline.py`: hợp âm ba của
+giọng, chọn theo số phách nốt thuộc hợp âm, ưu tiên bậc I > V > IV). Bản tham chiếu: dân ca Nottingham và lead sheet có
+sẵn trong kho music21 (`prepare`) và bài trong benchmark OMR có ground truth giai điệu kèm hợp âm chép từ bản in (`add`).
 
 Mặc định, ô đã có hợp âm sẵn được giữ lại (model vẫn thấy chúng trong 32 hợp âm trước); mọi ô đều đã có thì báo
 `ALREADY_HARMONIZED`. Gửi `replaceExisting: true` thì gỡ hết `<harmony>` cũ rồi gợi ý lại cả bài. Bài quá 4096 nốt móc kép
@@ -340,8 +371,9 @@ Chạy từ thư mục `music-ai`. Mở đầu mỗi file có ghi đủ các cá
 |---|---|
 | `scripts/check_env.py` | Kiểm tra phiên bản Python và các gói đã cài |
 | `scripts/omr_check.py` | So số khuông / số ô trên ảnh với kern đã lưu; chạy lại pipeline với nhiều cấu hình để so sánh; lưu ảnh và kern từng lần đọc (`--dump`) |
-| `scripts/omr_benchmark.py` | Đo chất lượng OMR trên bộ kiểm thử cố định `benchmark/cases.json` (thư mục chỉ có trên máy cục bộ, không commit) |
-| `scripts/omr_quality_report.py` | So bản OMR `v1` với bản đã sửa mới nhất của mọi bản nhạc trong storage, ghi `reports/omr-quality.csv` |
+| `scripts/omr_benchmark.py` | Đo chất lượng OMR trên bộ kiểm thử cố định `benchmark/cases.json` (thư mục chỉ có trên máy cục bộ, không commit). Chế độ `summary` gộp các file kết quả thành bảng cho báo cáo (theo biến thể, loại bản nhạc, nguồn ảnh); mọi chế độ có ground truth đều đo độ tin cậy của cờ ô cần kiểm tra (`app/eval/flags.py`) |
+| `scripts/omr_quality_report.py` | So bản OMR `v1` với bản đã sửa mới nhất của mọi bản nhạc trong storage, ghi `reports/omr-quality.csv`. `--measure-maps <thư mục>` (mỗi file `<scoreId>.json` là `result_data.measureMap` xuất từ DB): đo cờ ô cần kiểm tra có chỉ đúng các ô người dùng đã sửa không |
+| `scripts/chord_benchmark.py` | Chấm gợi ý hợp âm so với hợp âm in trên bản gốc và so với baseline theo luật (`prepare` / `add` / `run`, xem mục Gợi ý hợp âm) |
 | `scripts/autoharmonizer_convert.py` | Chuyển trọng số `weights.hdf5` và `chord_types.bin` của AutoHarmonizer gốc sang `weights.npz` + `chords.json` (đã chạy sẵn) |
 
 ## Test
@@ -386,7 +418,7 @@ app/
 ├── storage.py      kiểm tra và phân giải đường dẫn trong storage
 ├── schemas.py      model Pydantic của request
 ├── omr/            pipeline OMR: preprocess, layout, barlines, textstrip, transcoda, engines, routing, combine,
-│                   merge, ottava, pitch_check, rhythm_fix, review, stability, llm_check, measure_map,
+│                   merge, ottava, pitch_check, tie_check, rhythm_fix, review, stability, llm_check, measure_map,
 │                   vector_pdf, glyphs (PDF xuất từ phần mềm), arbiter, extra_engines (engine thêm)
 ├── convert/        kern / MusicXML / MIDI, normalize, prepare
 ├── analysis/       so sánh hai MusicXML
@@ -416,6 +448,10 @@ như Leland/Bravura, Maestro/Anastasia...). Với loại PDF này (tự nhận t
   `pitch_check` sửa cả tên nốt lẫn quãng tám theo từng ô ở mọi khuông (mã `PDF_PITCH_FIXED`), mỗi ô được so số đầu nốt,
   số chấm dôi, cao độ với PDF (cờ `PDF_MISMATCH`; ô khớp hoàn toàn thì bỏ các cờ đoán theo nhạc lý), trọng tài engine thêm
   ưu tiên cách đọc khớp PDF.
+- Ô in vắt qua hai hệ (xuống dòng giữa ô, hệ trên không có vạch nhịp ở mép phải) được ghép phần cuối hệ trước với phần đầu
+  hệ sau khi nhờ vậy số ô ảnh mới khớp số ô kern (`PageLayout.measure_segments`), nên vẫn được so với PDF, sửa cao độ và
+  kiểm dấu nối như ô thường. Hệ một khuông của trang hỗn hợp (phần lời xen điệp khúc hai khuông) được so với cột kern đã độn
+  tương ứng (`pitch_check.staff_columns`).
 
 Trang PDF là ảnh scan (một ảnh phủ kín trang, không có font nhạc) mà loại nguồn là "PDF gốc" thì được khử nhiễu như bản
 scan (cảnh báo `PAGE_SCANNED_PDF`); trang tải lên cũng tự chọn "Bản scan" cho PDF loại này.

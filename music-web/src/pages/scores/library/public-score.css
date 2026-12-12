@@ -89,6 +89,11 @@
   font-weight: 600;
 }
 
+.ps-listen {
+  height: 44px;
+  margin-top: 1.25rem;
+}
+
 /* ---- lời mời đăng nhập ---- */
 .ps-cta {
   display: flex;

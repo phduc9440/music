@@ -45,33 +45,28 @@
     "stop": "Dừng",
     "options": "Tùy chọn phát",
     "optionsCustom": "Tùy chọn phát (có cài đặt khác mặc định)",
-    "measureOf": "Ô {current} / {total}"
+    "measureOf": "Ô {current} / {total}",
+    "metronome": "Metronome (gõ nhịp)",
+    "metronomeOnTitle": "Đang gõ nhịp theo phách, phách đầu ô gõ mạnh hơn. Bấm để tắt",
+    "metronomeOffTitle": "Bật metronome: gõ nhịp theo phách khi phát để dễ bám nhịp"
   },
   "tabs": {
     "tempo": "Tốc độ",
     "loop": "Lặp",
     "transpose": "Giọng",
-    "chords": "Hợp âm",
     "group": "Nhóm tùy chọn"
   },
   "chords": {
-    "label": {
-      "on": "Đệm hợp âm: đang bật",
-      "off": "Đệm hợp âm: đang tắt",
-      "only": "Đang chỉ nghe hợp âm"
-    },
-    "title": "Đệm hợp âm",
-    "trigger": "Hợp âm",
     "carry": "Đánh lại ở ô không ghi hợp âm",
     "carryOn": "Ô nào không ghi hợp âm sẽ đánh lại hợp âm đang hiệu lực ở đầu ô.",
     "carryOff": "Ô nào không ghi hợp âm sẽ im phần đệm; hợp âm chỉ đánh ở ô có ghi.",
-    "note": "Chỉnh to nhỏ từng phần trong Mixer (hàng \"Hợp âm\"). Bản một khuông: giai điệu là tay phải, hợp âm là tay trái.",
-    "triggerOnly": "Chỉ hợp âm",
-    "listen": {
-      "title": "Nghe",
-      "both": "Cả hai",
-      "melody": "Chỉ giai điệu",
-      "chords": "Chỉ hợp âm"
+    "style": {
+      "label": "Kiểu đệm",
+      "hint": "Chỉ đổi cách phát phần đệm, áp dụng cho mọi bản nhạc; bản nhạc không thay đổi.",
+      "sustain": "Hợp âm ngân",
+      "arpeggio": "Rải – trữ tình",
+      "bounce": "Bass – hợp âm (vui tươi, valse)",
+      "march": "Hành khúc – hào hùng"
     }
   },
   "loop": {
@@ -111,10 +106,10 @@
     "soloActive": "Đang chỉ nghe các khuông Solo"
   },
   "tempo": {
-    "label": "Tốc độ phát: {percent}% ({bpm} BPM)",
+    "label": "Tốc độ phát: {bpm} BPM",
     "title": "Tốc độ phát",
     "head": "Tốc độ",
-    "slider": "Tốc độ phát (%)",
+    "slider": "Tốc độ phát (BPM)",
     "presets": "Mức tốc độ nhanh"
   },
   "transport": {

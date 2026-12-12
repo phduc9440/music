@@ -4,8 +4,8 @@ Khác mã gốc (luôn chọn hợp âm xác suất cao nhất nên cùng giai �
 
 - **Lấy mẫu**: mỗi bước rút ngẫu nhiên theo xác suất của model (chia nhiệt độ theo độ sáng tạo, cắt top-p để bỏ hợp âm quá
   hiếm), nên mỗi lần chạy ra cách đệm khác. Hạt giống cố định thì tái hiện được.
-- **Nhiều phương án**: chạy song song vài dãy, bỏ trùng, xếp theo log xác suất trung bình của model (phương án A hợp tai
-  nhất).
+- **Nhiều phương án**: chạy song song vài dãy, bỏ trùng, xếp theo log xác suất trung bình của model cộng độ khớp giai
+  điệu (``melody_fit``: nốt giai điệu thuộc hợp âm, nặng ở phách mạnh); phương án A đứng đầu.
 - **Mật độ**: như ``gamma_sampling`` của tác giả (x → x^tan(πγ/2)) trên hợp âm vừa chọn, cộng với giới hạn chỗ được đổi
   hợp âm (thưa: phách mạnh; vừa: đầu phách; dày: thêm chỗ nốt giai điệu bắt đầu).
 - **Chỉ đổi hợp âm ở chỗ có nốt bắt đầu**: hợp âm luôn gắn thẳng vào nốt, không có ``<offset>`` (offset làm chữ hợp âm hiện
@@ -81,6 +81,21 @@ class Grid:
 class Option:
     tokens: np.ndarray  # [N]
     score: float  # log xác suất trung bình của model trên các bước tự chọn
+    fit: float = 0.0  # tỉ lệ nốt giai điệu thuộc hợp âm (có trọng số phách), xem melody_fit
+
+    @property
+    def rank(self) -> float:
+        """Điểm xếp hạng phương án: model thấy hợp (log xác suất) cộng giai điệu nằm trong hợp âm (:data:`FIT_WEIGHT`)."""
+        return self.score + FIT_WEIGHT * self.fit
+
+
+FIT_WEIGHT = 1.0
+"""Trọng số của độ khớp giai điệu khi xếp hạng phương án. 0 = chỉ theo model (như trước). Benchmark
+``scripts/chord_benchmark.py`` trên 6 bài có hợp âm in sẵn: chỉ xếp theo model thì phương án A trùng nốt gốc với bản in
+kém cả baseline theo luật; cộng độ khớp giai điệu thì phương án A ít nốt nghịch hơn và trùng bản in nhiều hơn."""
+
+CANDIDATES = 8
+"""Số dãy rút mỗi lượt để chọn ra các phương án (nhiều hơn số phương án trả về để việc xếp hạng có cái mà chọn)."""
 
 
 @lru_cache(maxsize=1)
@@ -295,7 +310,7 @@ def sample_options(
     count: int = MAX_OPTIONS,
     net: Optional[AutoHarmonizerNet] = None,
 ) -> list[Option]:
-    """Rút ``count`` dãy hợp âm song song, trả các dãy khác nhau xếp theo điểm giảm dần."""
+    """Rút ``count`` dãy hợp âm song song; mỗi dãy có điểm model (``score``) và độ khớp giai điệu (``fit``)."""
     net = net or load_net()
     temperature, top_p = CREATIVITY[creativity]
     prev_gamma, min_beat, at_onsets = DENSITY[density]
@@ -338,7 +353,7 @@ def sample_options(
         history[:, i + SEGMENT] = chosen
     tokens = history[:, SEGMENT:]
     scores = log_score / max(free_steps, 1)
-    return [Option(tokens=tokens[k], score=float(scores[k])) for k in range(count)]
+    return [Option(tokens=tokens[k], score=float(scores[k]), fit=melody_fit(grid, tokens[k])) for k in range(count)]
 
 
 def change_mask(grid: Grid, min_beat: int, at_onsets: bool) -> np.ndarray:
@@ -360,6 +375,36 @@ def _draw(probs: np.ndarray, rng: np.random.Generator) -> np.ndarray:
     cumulative = np.cumsum(probs, axis=1)
     u = rng.random((len(probs), 1)) * cumulative[:, -1:]
     return np.minimum((cumulative < u).sum(axis=1), probs.shape[1] - 1)
+
+
+@lru_cache(maxsize=1)
+def _token_pcs() -> tuple[frozenset[int], ...]:
+    """Lớp cao độ (0–11) của từng token; "không hợp âm" là tập rỗng."""
+    out = []
+    for chord in chord_table():
+        if chord["rest"]:
+            out.append(frozenset())
+            continue
+        root = (_STEP_PC[chord["root"][0]] + chord["root"][1]) % 12
+        mods = symbols.modifications(chord["figure"]) if chord.get("added") else []
+        kind = chord["kind"]
+        intervals = symbols.pitch_classes(kind, mods) if kind in symbols.KIND_INTERVALS else {0}
+        out.append(frozenset((root + i) % 12 for i in intervals))
+    return tuple(out)
+
+
+def melody_fit(grid: Grid, tokens: np.ndarray) -> float:
+    """Tỉ lệ (0–1) các bước có nốt giai điệu mà nốt thuộc hợp âm đang vang, trọng số theo độ mạnh phách (phách mạnh
+    nặng gấp năm phách yếu nhất). Không cần đáp án: hợp âm chứa nốt giai điệu ở phách mạnh là nguyên tắc cơ bản của hòa
+    âm phổ thông."""
+    pcs = _token_pcs()
+    total = hit = 0.0
+    for i in np.flatnonzero(grid.melody):
+        weight = 1.0 + float(grid.beat[i])
+        total += weight
+        if int(grid.melody[i]) % 12 in pcs[int(tokens[i])]:
+            hit += weight
+    return hit / total if total else 0.0
 
 
 def placements(grid: Grid, tokens: np.ndarray, locked_measures: set[int]) -> list[tuple[int, Fraction, int]]:

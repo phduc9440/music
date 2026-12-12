@@ -7,6 +7,7 @@ import java.util.List;
 
 import jakarta.persistence.*;
 
+import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
@@ -16,6 +17,10 @@ import lombok.experimental.FieldDefaults;
 /** Nhạc sĩ (mục 5.4). Bản nhạc trỏ tới qua {@code scores.composer_id}, do backend tự gắn theo tên (ComposerMatcher). */
 @Entity
 @Table(name = "composers")
+// Score.composer là EAGER kèm @NotFound nên nhạc sĩ được nạp bằng câu riêng: gom theo lô để danh sách bản nhạc không
+// tốn
+// một câu cho mỗi nhạc sĩ (N+1)
+@BatchSize(size = 50)
 @Getter
 @Setter
 @Builder

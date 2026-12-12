@@ -12,6 +12,7 @@ import {
 } from '../../../utils/score';
 import Modal from '../common/Modal';
 import { Icon } from '../../ui';
+import InfoHint from '../../ui/InfoHint';
 import ComposerDatalist from '../../composers/ComposerDatalist';
 import { SCORE_LICENSES } from '../../../types';
 import type { Difficulty, ScoreDetail, ScoreLicense, Tag, Visibility } from '../../../types';
@@ -125,7 +126,10 @@ export default function EditScoreModal({ score, onClose, onSaved }: Props) {
   return (
     <Modal title={t('scores.edit.title')} onClose={onClose}>
       <form onSubmit={handleSubmit}>
-        <span className="sc-label">{t('scores.cover.label')}</span>
+        <span className="sc-label">
+          {t('scores.cover.label')}
+          <InfoHint text={coverFile || coverRemoved ? t('scores.cover.pending') : t('scores.cover.hint')} />
+        </span>
         <div className="sc-coveredit">
           <span className="sc-coveredit__thumb">
             {shownCover ? (
@@ -146,9 +150,6 @@ export default function EditScoreModal({ score, onClose, onSaved }: Props) {
                 </button>
               )}
             </div>
-            <p className="sc-upload__hint">
-              {coverFile || coverRemoved ? t('scores.cover.pending') : t('scores.cover.hint')}
-            </p>
           </div>
           <input ref={coverInput} type="file" accept="image/jpeg,image/png" hidden onChange={pickCover} />
         </div>
@@ -201,6 +202,7 @@ export default function EditScoreModal({ score, onClose, onSaved }: Props) {
           <>
             <label className="sc-label" htmlFor="sc-visibility">
               {t('scores.edit.visibility')}
+              <InfoHint text={t('scores.edit.visHint')} />
             </label>
             <select
               id="sc-visibility"
@@ -211,9 +213,6 @@ export default function EditScoreModal({ score, onClose, onSaved }: Props) {
               <option value="PRIVATE">{t('scores.edit.visPrivate')}</option>
               <option value="PUBLIC">{t('scores.edit.visPublic')}</option>
             </select>
-            {visibility === 'PUBLIC' && score.visibility !== 'PUBLIC' && (
-              <p className="sc-upload__hint">{t('scores.edit.visHint')}</p>
-            )}
           </>
         )}
 
@@ -228,6 +227,7 @@ export default function EditScoreModal({ score, onClose, onSaved }: Props) {
           <>
             <label className="sc-label" htmlFor="edit-license">
               {t('scores.edit.license')}
+              <InfoHint text={licenseLocked ? t('scores.edit.licenseLocked') : t(`scores.licenseHint.${license}`)} />
             </label>
             <select
               id="edit-license"
@@ -246,9 +246,6 @@ export default function EditScoreModal({ score, onClose, onSaved }: Props) {
                 </option>
               ))}
             </select>
-            <p className="sc-upload__hint">
-              {licenseLocked ? t('scores.edit.licenseLocked') : t(`scores.licenseHint.${license}`)}
-            </p>
             <label className="sc-check">
               <input
                 type="checkbox"

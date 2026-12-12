@@ -12,6 +12,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import com.cloudinary.Cloudinary;
 import com.cloudinary.utils.ObjectUtils;
+import com.ptit.music_be.utils.DefaultAvatars;
 import com.ptit.music_be.dto.request.auth.UpdateLocaleRequest;
 import com.ptit.music_be.dto.request.auth.UpdateProfileRequest;
 import com.ptit.music_be.dto.request.auth.UpdateThemeRequest;
@@ -127,13 +128,14 @@ public class MemberServiceImpl implements MemberService {
     @Transactional
     public MemberResponse deleteAvatar() {
         Member member = currentMember();
-        if (member.getAvatarUrl() != null) {
+        // Xóa ảnh tự tải (hoặc ảnh Google) thì quay về ảnh mặc định
+        if (member.getAvatarUrl() != null && !DefaultAvatars.isDefault(member.getAvatarUrl())) {
             try {
                 cloudinary.uploader().destroy(publicId(member), ObjectUtils.asMap("invalidate", true));
             } catch (Exception e) {
                 throw new AppException(ScoreErrorCode.FILE_STORAGE_ERROR);
             }
-            member.setAvatarUrl(null);
+            member.setAvatarUrl(DefaultAvatars.forEmail(member.getEmail()));
         }
         return memberMapper.toMemberResponse(memberRepository.save(member));
     }

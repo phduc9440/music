@@ -1,0 +1,59 @@
+/* Nhật ký thanh toán của một đơn (P-05), mở từ danh sách đơn ở trang doanh thu. Màu lấy từ token --ui-*. */
+.sc-modal.pe-modal {
+  width: min(880px, calc(100vw - 2rem));
+  max-height: calc(100vh - 3rem);
+  overflow-y: auto;
+}
+
+.pe-hint {
+  margin: 0 0 1rem;
+  color: var(--ui-text-2);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.pe-payload summary {
+  cursor: pointer;
+  color: var(--ui-text-2);
+  font-size: 0.8125rem;
+  border-radius: var(--ui-radius);
+}
+
+.pe-payload summary:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.pe-payload pre {
+  margin: 0.5rem 0 0;
+  padding: 0.5rem 0.75rem;
+  max-width: 420px;
+  max-height: 220px;
+  overflow: auto;
+  background: var(--ui-surface-muted);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+/* Bộ lọc và nhãn "cần xem lại" (P-04) trong danh sách đơn */
+.pe-review-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 2.25rem;
+  color: var(--ui-text-2);
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.pe-status {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}

@@ -65,7 +65,7 @@ export function useExportTask(onFinished: (task: AiTaskInfo) => void, resume?: A
       counter.current += 1;
     };
     // Chỉ chạy lúc gắn component: `resume` chỉ là trạng thái ban đầu
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ chạy lúc gắn component (xem dòng trên)
   }, []);
 
   const track = useCallback(

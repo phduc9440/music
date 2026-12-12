@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { FreeRunScorer } from '../../src/components/player/engine/FreeRunScorer.ts';
+import {
+  DEFAULT_TOLERANCE_WINDOW_MS,
+  FreeRunScorer,
+  hasReachedFreeRunEnd,
+} from '../../src/components/player/engine/FreeRunScorer.ts';
 
 const expected = (noteId, midi, expectedMs, measure = 1, hand = 'RIGHT') => ({
   noteId,
@@ -12,6 +16,14 @@ const expected = (noteId, midi, expectedMs, measure = 1, hand = 'RIGHT') => ({
 });
 
 const NARROW = { perfectWindowMs: 40, toleranceWindowMs: 100 };
+
+test('auto-finishes one-pass ranges at the end tolerance, but keeps explicit loops running', () => {
+  const durationMs = 5000;
+
+  assert.equal(hasReachedFreeRunEnd(durationMs + DEFAULT_TOLERANCE_WINDOW_MS - 1, durationMs, false), false);
+  assert.equal(hasReachedFreeRunEnd(durationMs + DEFAULT_TOLERANCE_WINDOW_MS, durationMs, false), true);
+  assert.equal(hasReachedFreeRunEnd(durationMs + DEFAULT_TOLERANCE_WINDOW_MS, durationMs, true), false);
+});
 
 test('classifies perfect, early, and late hits at configurable boundaries', () => {
   const scorer = new FreeRunScorer(NARROW);
@@ -124,7 +136,16 @@ test('rejects invalid scoring windows and non-monotonic input time', () => {
 
   const scorer = new FreeRunScorer();
   scorer.advanceTo(100);
-  assert.throws(() => scorer.play({ midi: 60, playedMs: 99 }), /monotonic/);
+  assert.throws(() => scorer.advanceTo(99), /monotonic/);
+});
+
+test('a note whose callback runs late is scored at the time it was really pressed', () => {
+  const scorer = new FreeRunScorer();
+  scorer.scheduleExpectedNotes([expected('n1', 60, 1000)]);
+  scorer.advanceTo(1100); // the clock already moved on while the main thread was busy
+  const [event] = scorer.play({ midi: 60, playedMs: 1010 });
+  assert.deepEqual([event.result, event.deltaMs], ['PERFECT', 10]);
+  assert.deepEqual(scorer.advanceTo(1101), []);
 });
 
 test('default windows: within 60 ms is perfect, up to 150 ms is early / late', () => {
@@ -193,4 +214,16 @@ test('a long note is not reported missed until half of it has passed', () => {
     scorer.advanceTo(1401).map(({ result }) => result),
     ['MISSED'],
   );
+});
+
+test('a wrong octave is linked to the note it should have been, not to a nearer unrelated note', () => {
+  const scorer = new FreeRunScorer();
+  scorer.scheduleExpectedNotes([expected('c4', 60, 1000), expected('e4', 64, 1050)]);
+
+  const [octave] = scorer.play({ midi: 72, playedMs: 1050 });
+  assert.deepEqual([octave.result, octave.noteId, octave.expectedMidi], ['WRONG_PITCH', 'c4', 60]);
+  const [wrong] = scorer.play({ midi: 61, playedMs: 1050 });
+  assert.deepEqual([wrong.result, wrong.noteId, wrong.expectedMidi], ['WRONG_PITCH', 'e4', null]);
+  // nốt đúng vẫn đánh được sau đó
+  assert.equal(scorer.play({ midi: 60, playedMs: 1055 })[0].result, 'PERFECT');
 });

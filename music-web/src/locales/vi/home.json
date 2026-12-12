@@ -236,5 +236,22 @@
     "viewAll": "Xem diễn đàn",
     "title": "Hỏi đáp cùng cộng đồng",
     "lead": "Chủ đề mới nhất từ những người cùng chơi nhạc"
+  },
+  "top": {
+    "scoresTitle": "Top bản nhạc",
+    "usersTitle": "Top người đóng góp",
+    "viewAll": "Xem thêm",
+    "rank": "Hạng {n}",
+    "views": "Lượt xem trong khoảng",
+    "rating": "Điểm đánh giá",
+    "periodLabel": "Khoảng thời gian",
+    "period": {
+      "WEEK": "Tuần",
+      "MONTH": "Tháng",
+      "YEAR": "Năm"
+    },
+    "empty": "Chưa có dữ liệu trong khoảng này",
+    "pointsHint": "Điểm đóng góp = XP kiếm được trong khoảng từ công khai bản nhạc, đề xuất sửa được nhận, trả lời diễn đàn…",
+    "pointsUnit": "điểm đóng góp"
   }
 }

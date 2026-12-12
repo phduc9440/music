@@ -6,7 +6,7 @@ import { useNavigate } from '../../../routes/useTransitionNavigate';
 import ContextMenu from '../../ui/ContextMenu';
 import type { MenuItem } from '../../ui/ContextMenu';
 import Icon from '../../ui/Icon';
-import PlaylistPicker from './PlaylistPicker';
+import AlbumPicker from './AlbumPicker';
 import ScoreCard from './ScoreCard';
 import { t } from '../../../i18n/core';
 import { getScorePath } from '../../../utils/score';
@@ -38,7 +38,7 @@ const isReady = (s: ScoreSummary): boolean => s.processingStatus === 'COMPLETED'
 
 /**
  * Lưới thẻ bản nhạc dùng chung cho mọi danh sách: mở bản nhạc khi bấm, menu thao tác nhanh (chuột phải / nút ⋯ / phím
- * Menu) gồm mở, phát, tab mới, thêm vào playlist, sao chép liên kết; trang "Bản nhạc của tôi" thêm đổi tên và xóa.
+ * Menu) gồm mở, phát, tab mới, thêm vào album, sao chép liên kết; trang "Bản nhạc của tôi" thêm đổi tên và xóa.
  * Khách chưa đăng nhập vào trang công khai /s/:id và không có các thao tác cần tài khoản.
  */
 export default function ScoreGrid({ scores, owned = false, refetching = false, owner, showTip = false }: Props) {
@@ -116,8 +116,8 @@ export default function ScoreGrid({ scores, owned = false, refetching = false, o
     }
     if (!guest) {
       items.push({
-        id: 'playlist',
-        label: t('scores.libMenu.addToPlaylist'),
+        id: 'album',
+        label: t('scores.libMenu.addToAlbum'),
         icon: <Icon name="listPlus" size={16} />,
         onSelect: () => setSaving(s),
       });
@@ -202,7 +202,7 @@ export default function ScoreGrid({ scores, owned = false, refetching = false, o
           onClose={closeMenu}
         />
       )}
-      {saving && <PlaylistPicker score={saving} onClose={() => setSaving(null)} />}
+      {saving && <AlbumPicker score={saving} onClose={() => setSaving(null)} />}
     </>
   );
 }

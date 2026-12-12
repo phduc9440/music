@@ -162,7 +162,7 @@ export default function AdminAnnouncements() {
                             title={locked ? t('admin.announcements.lockedHint') : undefined}
                             onClick={() => add(m)}
                           >
-                            {chosen ? t('admin.announcements.chosen') : t('scores.playlistPicker.add')}
+                            {chosen ? t('admin.announcements.chosen') : t('scores.albumPicker.add')}
                           </Button>
                         </li>
                       );

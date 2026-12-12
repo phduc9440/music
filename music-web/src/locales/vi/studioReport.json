@@ -3,7 +3,7 @@
     "WAIT": "Chờ nốt",
     "FREE_RUN": "Chạy tự do"
   },
-  "score": "Điểm: {score} · Hạng {grade}",
+  "score": "Độ chính xác: {pct}",
   "durationMinutes": "{minutes} phút {seconds} giây",
   "durationSeconds": "{seconds} giây",
   "history": {
@@ -29,14 +29,13 @@
     "mode": "Chế độ",
     "date": "Thời gian",
     "counts": "Kết quả nốt",
-    "comparison": "So sánh",
-    "previous": "Phiên trước",
-    "best": "Điểm cao nhất",
+    "status": "Trạng thái phiên",
     "newBest": "Đạt kỷ lục mới!",
     "completed": "Hoàn thành hết bài",
     "measures": "Chi tiết theo ô nhịp",
     "weakest": "Ô nhịp cần luyện thêm",
     "measure": "Ô nhịp",
+    "wrongOctave": "Trong số nốt sai có {count} nốt đúng tên nhưng sai quãng tám.",
     "noMeasureData": "Chưa có dữ liệu theo ô nhịp"
   },
   "counts": {

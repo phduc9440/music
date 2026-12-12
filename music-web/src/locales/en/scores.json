@@ -85,21 +85,21 @@
     "measures_one": "{count} measure",
     "measures_other": "{count} measures"
   },
-  "playlistPicker": {
-    "title": "Save to playlist",
-    "loadFailed": "Couldn't load your playlists",
+  "albumPicker": {
+    "title": "Save to album",
+    "loadFailed": "Couldn't load your albums",
     "added": "Added to \"{name}\"",
-    "addFailed": "Couldn't add to the playlist",
-    "createFailed": "Couldn't create the playlist",
-    "empty": "You don't have any playlists yet.",
+    "addFailed": "Couldn't add to the album",
+    "createFailed": "Couldn't create the album",
+    "empty": "You don't have any albums yet.",
     "itemCount_one": "{count} piece",
     "itemCount_other": "{count} pieces",
     "addedShort": "Added",
     "adding": "Adding…",
     "add": "Add",
-    "newName": "New playlist name",
+    "newName": "New album name",
     "createAndAdd": "Create and add",
-    "openPlaylists": "Open Playlists"
+    "openAlbums": "Open Albums"
   },
   "explore": {
     "title": "Explore",
@@ -115,7 +115,9 @@
     "sort": {
       "NEWEST": "Newest",
       "VIEWS": "Most viewed",
-      "RATING": "Top rated"
+      "RATING": "Top rated",
+      "BEST": "Best match",
+      "CONTRIBUTORS": "Top contributors"
     },
     "staffsTitle": "Instrument / staves",
     "staffs": {
@@ -305,7 +307,8 @@
     "createdAt": "Created",
     "cancelled": "You cancelled this digitizing. You can run it again on the uploaded files.",
     "aiMenu": "AI",
-    "moreMenu": "More actions"
+    "moreMenu": "More actions",
+    "requantize": "Re-round the keyboard recording"
   },
   "edit": {
     "tagsFailed": "Couldn't load the genres",
@@ -600,12 +603,12 @@
     "label": "Score actions",
     "open": "Actions for “{title}”",
     "openTitle": "Actions (or right-click the card)",
-    "tip": "Tip: right-click a score to open, rename, add to a playlist or delete it quickly.",
-    "tipPublic": "Tip: right-click a score to open it, open it in a new tab, add it to a playlist or copy its link.",
+    "tip": "Tip: right-click a score to open, rename, add to an album or delete it quickly.",
+    "tipPublic": "Tip: right-click a score to open it, open it in a new tab, add it to an album or copy its link.",
     "openDetail": "Open score page",
     "newTab": "Open in new tab",
     "rename": "Rename…",
-    "addToPlaylist": "Add to playlist…",
+    "addToAlbum": "Add to album…",
     "copyLink": "Copy link",
     "linkCopied": "Link copied",
     "linkFailed": "Could not copy the link",

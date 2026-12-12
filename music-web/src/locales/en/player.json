@@ -45,33 +45,28 @@
     "stop": "Stop",
     "options": "Playback options",
     "optionsCustom": "Playback options (some settings differ from the defaults)",
-    "measureOf": "Measure {current} / {total}"
+    "measureOf": "Measure {current} / {total}",
+    "metronome": "Metronome",
+    "metronomeOnTitle": "Clicking on every beat, louder on the first beat of each measure. Click to turn off",
+    "metronomeOffTitle": "Turn on the metronome: click on every beat while playing to keep time"
   },
   "tabs": {
     "tempo": "Speed",
     "loop": "Loop",
     "transpose": "Key",
-    "chords": "Chords",
     "group": "Option groups"
   },
   "chords": {
-    "label": {
-      "on": "Chord accompaniment: on",
-      "off": "Chord accompaniment: off",
-      "only": "Playing chords only"
-    },
-    "title": "Chord accompaniment",
-    "trigger": "Chords",
     "carry": "Repeat the chord in measures without one",
     "carryOn": "Measures without a chord repeat the chord in effect at the start of the measure.",
     "carryOff": "Measures without a chord stay silent; chords only play where they are written.",
-    "note": "Adjust each part's volume in the Mixer (\"Chords\" row). On a single-staff score the melody is the right hand and the chords are the left hand.",
-    "triggerOnly": "Chords only",
-    "listen": {
-      "title": "Listen to",
-      "both": "Both",
-      "melody": "Melody only",
-      "chords": "Chords only"
+    "style": {
+      "label": "Accompaniment style",
+      "hint": "Only changes how the accompaniment is played, for every score; the score itself is not changed.",
+      "sustain": "Held chords",
+      "arpeggio": "Broken chords – lyrical",
+      "bounce": "Bass – chord (lively, waltz)",
+      "march": "March – heroic"
     }
   },
   "loop": {
@@ -111,10 +106,10 @@
     "soloActive": "Only the soloed staves are playing"
   },
   "tempo": {
-    "label": "Playback speed: {percent}% ({bpm} BPM)",
+    "label": "Playback speed: {bpm} BPM",
     "title": "Playback speed",
     "head": "Speed",
-    "slider": "Playback speed (%)",
+    "slider": "Playback speed (BPM)",
     "presets": "Speed presets"
   },
   "transport": {

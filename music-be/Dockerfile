@@ -1,18 +1,27 @@
+# Image nền lấy từ mirror.gcr.io (bản sao Docker Hub của Google): mạng tới registry-1.docker.io hay chập chờn làm
+# bước "load metadata" quá thời gian chờ. Ghim theo digest: cùng một image dù tải từ đâu, và BuildKit dùng lại bản đã
+# cache. Muốn lấy thẳng từ Docker Hub: docker compose build --build-arg BASE_REGISTRY=docker.io/library
+ARG BASE_REGISTRY=mirror.gcr.io/library
 # ---- Tầng 1: build jar bằng Maven + Java 21 ----
-FROM eclipse-temurin:21-jdk-jammy AS build
+# File jar chạy được trên mọi kiến trúc nên tầng build chạy theo kiến trúc của máy build ($BUILDPLATFORM). Nhờ vậy
+# trên Mac chip Apple, Maven chạy native thay vì qua Rosetta dù image cuối là linux/amd64 (nhanh hơn nhiều lần).
+FROM --platform=$BUILDPLATFORM ${BASE_REGISTRY}/eclipse-temurin:21-jdk-jammy@sha256:d8f38a1b0dd10ea48bfdd161614157d29ef6154ca86371446dcd54cadcda8faf AS build
 WORKDIR /src
 COPY .mvn .mvn
 COPY mvnw pom.xml ./
-RUN chmod +x mvnw && ./mvnw -B -q dependency:go-offline
+# Cache ~/.m2 của BuildKit giữ lại giữa các lần build: sửa pom.xml chỉ tải thêm thư viện mới, không tải lại từ đầu.
+RUN --mount=type=cache,target=/root/.m2 \
+    chmod +x mvnw && ./mvnw -B -q dependency:go-offline
 COPY src src
 # application.yaml bị .gitignore (chứa bí mật) nên image dùng bản .example; mọi giá trị thật được ghi đè
 # bằng biến môi trường trong docker-compose.yml.
-RUN cp src/main/resources/application.yaml.example src/main/resources/application.yaml \
+RUN --mount=type=cache,target=/root/.m2 \
+    cp src/main/resources/application.yaml.example src/main/resources/application.yaml \
     && ./mvnw -B -q -DskipTests package \
     && cp target/*.jar /app.jar
 
 # ---- Tầng 2: chạy trên JRE 21 cùng MuseScore 3.6.2 (nếu máy chạy được) ----
-FROM eclipse-temurin:21-jre-jammy
+FROM ${BASE_REGISTRY}/eclipse-temurin:21-jre-jammy@sha256:a1f290685211bdddc1bae17d9de360807e6e2c21db84111d9420416786905e9c
 ARG MUSESCORE_URL=https://github.com/musescore/MuseScore/releases/download/v3.6.2/MuseScore-3.6.2.548021370-x86_64.AppImage
 RUN apt-get update && apt-get install -y --no-install-recommends \
         ca-certificates curl libasound2 libfontconfig1 libfreetype6 libgl1 libglib2.0-0 libnss3 libpulse0 \

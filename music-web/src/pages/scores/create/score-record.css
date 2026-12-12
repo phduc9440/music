@@ -1,0 +1,620 @@
+/* Trang "Ghi từ đàn MIDI" (/scores/record). Khối nền dùng lại .sc-create-blank; màu chỉ qua biến --sc-*. */
+.sc-record {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+/* Thiết lập bản nhạc ở trên, đàn và cách ghi ở dưới */
+.sc-record__top {
+  display: grid;
+  grid-template-columns: 480px minmax(0, 1fr);
+  align-items: stretch;
+  /* một khung chung cho thiết lập và đàn/cách ghi */
+  background: var(--sc-card);
+  border: 1px solid var(--sc-line);
+  border-radius: var(--sc-radius);
+  box-shadow: var(--sc-shadow);
+}
+.sc-record__top > .sc-create-blank {
+  padding: 1.25rem;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.sc-record__top > .sc-record__setup {
+  border-right: 1px solid var(--sc-line);
+}
+.sc-record__setup .sc-create-blank__grid {
+  grid-template-columns: 1fr;
+  gap: 0.6rem;
+}
+.sc-record__setup h2 {
+  margin: 0 0 0.6rem;
+  font-size: 1rem;
+}
+.sc-record__setup .sc-label {
+  font-size: 0.8rem;
+}
+.sc-record__setup .sc-input {
+  min-height: 36px;
+  padding: 0.3rem 0.6rem;
+  font-size: 0.9rem;
+}
+.sc-record__custom {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.5rem;
+}
+.sc-record__custom .sc-input {
+  width: 4.5rem;
+}
+.sc-record.is-setup-folded .sc-record__top {
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (max-width: 900px) {
+  .sc-record__top {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sc-record__top > .sc-record__setup {
+    border-right: 0;
+    border-bottom: 1px solid var(--sc-line);
+  }
+}
+
+/* Đang ghi: những phần đã chọn xong (thiết lập bản nhạc, thiết bị, chế độ, lưới/nhịp) được ẩn đi để bản nhạc vừa gõ hiện
+   ngay dưới nút Dừng thay vì nằm cuối trang, bị các phần đó che khuất */
+.sc-record.is-setup-folded .sc-record__setup,
+.sc-record.is-setup-folded .sc-record__device,
+.sc-record.is-setup-folded .midi-device-picker,
+.sc-record.is-setup-folded .sc-record__tools,
+.sc-record.is-setup-folded .sc-record__modes,
+.sc-record.is-setup-folded .sc-record__prefs {
+  display: none;
+}
+
+/* thanh tóm tắt thay cho phần thiết lập khi đang ghi */
+.sc-record__summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 1rem;
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--sc-line, var(--ui-border));
+  border-radius: var(--ui-radius-lg, 12px);
+  background: var(--sc-surface, var(--ui-surface));
+}
+.sc-record__summary span {
+  color: var(--sc-muted);
+  font-size: 0.9rem;
+}
+.sc-record__toggle {
+  margin-left: auto;
+}
+
+/* chú thích hiện khi rê chuột (thay cho dòng chữ giải thích nhỏ) */
+.sc-record__info {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  margin-left: 0.4rem;
+  color: var(--sc-muted);
+  cursor: help;
+  border-radius: 50%;
+}
+.sc-record__info:hover,
+.sc-record__info:focus-visible {
+  color: var(--sc-ink);
+}
+.sc-record__info:focus-visible {
+  outline: 2px solid var(--sc-accent, var(--ui-primary));
+  outline-offset: 2px;
+}
+.sc-record h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.05rem;
+}
+.sc-record__hint {
+  margin: 0.4rem 0 0;
+  font-size: 0.85rem;
+  color: var(--sc-muted);
+}
+.sc-record__hint--end {
+  text-align: right;
+}
+
+/* Thiết bị nhập */
+.sc-record__device {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem 1.25rem;
+}
+.sc-record__device h2 {
+  margin: 0;
+}
+.sc-record__midi {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--sc-muted);
+}
+.sc-record__midi.is-ready {
+  color: var(--sc-ink);
+  font-weight: 600;
+}
+.sc-record__check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+.sc-record__check input {
+  width: 1.1rem;
+  height: 1.1rem;
+  accent-color: var(--sc-accent);
+}
+
+.sc-record .midi-device-picker {
+  max-width: 22rem;
+  margin-top: 0.75rem;
+}
+.sc-record__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 1.25rem;
+  margin-bottom: 1rem;
+}
+.sc-record__tools .sc-record__hint {
+  margin: 0;
+}
+.sc-record__latency {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  flex-basis: 100%;
+  font-size: 0.9rem;
+  color: var(--sc-muted);
+  font-variant-numeric: tabular-nums;
+}
+.sc-record__tap {
+  min-height: 44px;
+  touch-action: manipulation;
+}
+.sc-record__listen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem 1rem;
+  margin-bottom: 1rem; /* nút Nghe lại không dính sát khung bản nhạc */
+}
+/* Gợi ý khóa nhạc: bên trái hàng Nghe lại */
+.sc-record__key-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-right: auto;
+  font-size: 0.9rem;
+}
+.sc-record__split {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+.sc-record__split .sc-input {
+  width: auto;
+  min-width: 8rem;
+}
+.sc-record__listen .sc-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.sc-record__raw {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-right: auto;
+}
+
+/* Hai cách ghi */
+.sc-record__modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+/* nút vừa với chữ (giải thích nằm trong chú thích khi rê chuột), không kéo giãn thành hai thẻ lớn */
+.sc-record__mode {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0.4rem 1.1rem;
+  font: inherit;
+  font-size: 0.95rem;
+  text-align: center;
+  white-space: nowrap;
+  color: var(--sc-muted);
+  background: var(--sc-card);
+  border: 1px solid var(--sc-line);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: border-color 150ms ease-out;
+}
+.sc-record__mode strong {
+  color: var(--sc-ink);
+}
+.sc-record__mode.is-active {
+  border-color: var(--sc-accent);
+  box-shadow: inset 0 0 0 1px var(--sc-accent);
+}
+.sc-record__mode:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.sc-record__mode:focus-visible {
+  outline: 2px solid var(--sc-accent);
+  outline-offset: 2px;
+}
+
+.sc-record__controls {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.75rem;
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--sc-line);
+}
+/* mỗi lựa chọn một hàng: nhãn ở cột trái, các nút ở cột phải */
+.sc-record__controls > .sc-create-blank__segment {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0;
+}
+.sc-record__controls > .sc-create-blank__segment > .sc-record__inline-label {
+  flex: 0 0 7.5rem;
+}
+.sc-record__inline-label {
+  align-self: center;
+  font-size: 0.85rem;
+  color: var(--sc-muted);
+}
+.sc-record__controls .sc-record__latency {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  color: var(--sc-muted);
+  font-size: 0.85rem;
+}
+.sc-record__kbd {
+  margin-left: 0.35rem;
+  padding: 0 0.3rem;
+  font: inherit;
+  font-size: 0.75em;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  opacity: 0.65;
+}
+.sc-record__hint--full {
+  flex-basis: 100%;
+  margin-top: 0;
+}
+.sc-record__rec {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  align-self: flex-end;
+  order: 10;
+  margin-top: auto;
+}
+.sc-record__dot {
+  width: 0.7rem;
+  height: 0.7rem;
+  background: currentColor;
+  border-radius: 50%;
+}
+.sc-record__rec.is-on .sc-record__dot {
+  border-radius: 2px;
+  animation: sc-record-pulse 1s ease-in-out infinite;
+}
+@keyframes sc-record-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.sc-record__status {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.5rem;
+  margin: 1rem 0 0;
+  font-size: 0.95rem;
+}
+.sc-record__count {
+  display: inline-grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  font-size: 1.3rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--sc-accent);
+  border: 2px solid var(--sc-accent);
+  border-radius: 50%;
+}
+
+.sc-record__preview {
+  min-height: 220px;
+  overflow-x: auto;
+}
+
+.sc-record__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.75rem;
+}
+
+@media (max-width: 720px) {
+  .sc-record__rec {
+    margin-left: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sc-record__rec.is-on .sc-record__dot {
+    animation: none;
+  }
+}
+
+/* khuông nhạc: hai lựa chọn nằm cùng một hàng, ô chia hai tay đủ rộng để không bị cắt chữ */
+.sc-record__setup .sc-create-blank__segment .sc-btn {
+  white-space: nowrap;
+}
+.sc-record__split {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+.sc-record__split .sc-input {
+  width: auto;
+  min-width: 13rem;
+  padding-right: 2rem;
+}
+
+/* Dải phím: phím trắng chia đều độ rộng, phím đen nằm giữa hai phím trắng */
+.sc-record-keys {
+  display: flex;
+  height: 88px;
+  margin: 1rem 0 0.5rem;
+  touch-action: none; /* vuốt trên phím là đánh đàn, không cuộn trang */
+  user-select: none;
+  cursor: pointer;
+  border: 1px solid var(--sc-line);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.sc-record-key {
+  position: relative;
+  flex: 1;
+  background: var(--sc-card);
+  border-right: 1px solid var(--sc-line);
+  transition: background-color 80ms ease-out;
+}
+.sc-record-key:last-child {
+  border-right: 0;
+}
+.sc-record-key.is-mark {
+  box-shadow: inset 0 -4px 0 var(--sc-accent-soft);
+}
+.sc-record-key--black {
+  position: absolute;
+  top: 0;
+  right: -30%;
+  z-index: 1;
+  width: 60%;
+  height: 60%;
+  background: var(--sc-ink);
+  border-right: 0;
+  border-radius: 0 0 3px 3px;
+}
+.sc-record-key.is-lit {
+  background: var(--sc-accent);
+}
+@media (max-width: 720px) {
+  .sc-record-keys {
+    height: 72px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sc-record-key {
+    transition: none;
+  }
+}
+
+/* nút Bắt đầu/Dừng ghi cố định ở góc dưới bên phải của khung Đàn và cách ghi */
+.sc-record__top > .sc-record__panel {
+  display: flex;
+  flex-direction: column;
+}
+.sc-record__panel > .sc-record__controls {
+  flex: 1;
+}
+
+/* nút tắt (chưa có bản ghi) vẫn đọc được chữ và nhìn rõ là đang tắt */
+.sc-record__actions .sc-btn:disabled,
+.sc-record__listen .sc-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* nút thu nhỏ cả khung (thiết lập + đàn và cách ghi): góc trên bên phải, luôn hiện khi chưa ghi */
+.sc-record__top {
+  position: relative;
+}
+.sc-record__fold {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  z-index: 2;
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  color: var(--sc-muted);
+  background: var(--sc-card);
+  border: 1px solid var(--sc-line);
+  border-radius: 50%;
+  cursor: pointer;
+}
+.sc-record__fold:hover {
+  color: var(--sc-ink);
+  border-color: var(--sc-accent);
+}
+.sc-record__fold:focus-visible {
+  outline: 2px solid var(--sc-accent);
+  outline-offset: 2px;
+}
+/* thu gọn: chỉ còn dải phím và nút Bắt đầu/Dừng/Ghi tiếp, giống nhau cả lúc đang ghi lẫn khi đã dừng */
+.sc-record.is-setup-folded .sc-record__fold {
+  display: none;
+}
+
+/* đang ghi: nút thu gọn trong khung ẩn đi, chỉ còn mũi tên trên thanh tóm tắt (cùng một kiểu với lúc chưa ghi) */
+.sc-record__toggle {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 50%;
+}
+
+/* thu gọn: dải phím thấp hơn, nút và dấu "?" nằm cùng một hàng, bỏ vạch kẻ và khoảng đệm thừa */
+.sc-record.is-setup-folded .sc-record__top > .sc-record__panel {
+  padding: 0.75rem 1rem;
+}
+.sc-record.is-setup-folded .sc-record-keys {
+  margin: 0 0 0.5rem;
+}
+.sc-record.is-setup-folded .sc-record__panel > .sc-record__controls {
+  flex: none;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+.sc-record.is-setup-folded .sc-record__rec {
+  align-self: center;
+  margin-top: 0;
+}
+.sc-record.is-setup-folded .sc-record__status {
+  min-height: 0;
+  margin: 0.25rem 0 0;
+}
+.sc-record.is-setup-folded .sc-record__status .sc-record__info {
+  display: none;
+}
+.sc-record.is-setup-folded .sc-record__status:empty {
+  display: none;
+}
+
+/* xóa đoạn: chọn khoảng ô nhịp rồi xóa và dồn lại */
+.sc-record__cut {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-bottom: 0.75rem;
+  padding: 0.6rem 0.9rem;
+  background: var(--sc-accent-soft, rgb(0 0 0 / 0.04));
+  border: 1px solid var(--sc-line);
+  border-radius: var(--sc-radius);
+  font-size: 0.9rem;
+}
+.sc-record__cut-label {
+  font-weight: 700;
+}
+.sc-record__cut label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.sc-record__cut .sc-input {
+  width: 4.5rem;
+  min-height: 34px;
+  padding: 0.2rem 0.5rem;
+}
+.sc-record__cut-of {
+  color: var(--sc-muted);
+}
+.sc-record__cut-label {
+  margin-right: auto;
+}
+
+/* thiết lập rộng hơn: khuông nhạc và chia hai tay có nhãn ở bên trái, nút/ô chọn nằm cùng hàng */
+.sc-record__setup .sc-create-blank__grid > div:has(#rec-layout) {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+.sc-record__setup #rec-layout {
+  grid-column: 1;
+}
+.sc-record__setup #rec-layout + .sc-create-blank__segment {
+  grid-column: 2;
+  margin-top: 0;
+}
+.sc-record__setup .sc-record__split {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 0;
+}
+.sc-record__setup .sc-record__split .sc-input {
+  justify-self: start;
+}
+.sc-record__setup .sc-record__info {
+  grid-column: 2;
+}
+
+/* xóa đoạn: bấm thẳng vào ô nhịp trên bản nhạc; ô được chọn tô đỏ */
+.sc-record__preview [data-studio-measure].is-measure-selectable {
+  cursor: pointer;
+  transition: filter 120ms ease;
+}
+.sc-record__preview [data-studio-measure].is-measure-selectable:hover {
+  filter: drop-shadow(0 0 3px rgb(220 38 38 / 0.55));
+}
+.sc-record__preview [data-studio-measure].is-measure-selected {
+  filter: drop-shadow(0 0 4px rgb(220 38 38 / 0.8));
+}
+.sc-record__preview [data-studio-measure].is-measure-selected path {
+  fill: #dc2626;
+  stroke: #dc2626;
+}

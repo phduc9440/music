@@ -36,6 +36,15 @@ export const NAV_GROUPS: NavGroup[] = [
           return t('common.nav.items.publicScores');
         },
         icon: 'globe',
+        // Không sáng khi đang ở /explore/albums (mục Album công khai bên dưới)
+        match: (p) => p === '/explore',
+      },
+      {
+        to: '/explore/albums',
+        get label() {
+          return t('common.nav.items.publicAlbums');
+        },
+        icon: 'layers',
       },
       {
         to: '/scores/official',
@@ -111,9 +120,9 @@ export const NAV_GROUPS: NavGroup[] = [
         icon: 'share',
       },
       {
-        to: '/playlists',
+        to: '/albums',
         get label() {
-          return t('common.nav.items.playlists');
+          return t('common.nav.items.albums');
         },
         icon: 'list',
       },

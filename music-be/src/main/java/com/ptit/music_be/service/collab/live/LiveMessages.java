@@ -34,10 +34,21 @@ public final class LiveMessages {
     /** Gói thao tác: hoặc {@code measures} hoặc {@code structural}. */
     public record OpsRequest(String opId, long baseSeq, List<MeasureChange> measures, StructuralChange structural) {}
 
+    /** Giữ / nhả việc tự lưu khi yên (đang xem bản nháp hợp âm AI). */
+    public record HoldRequest(boolean hold) {}
+
     // ---------------------------------------------------------------- server phát xuống
 
+    /** {@code reviewingDraft}: đang mở bản nháp hợp âm AI; mỗi phiên chỉ một người được mở cùng lúc. */
     public record Participant(
-            String sessionId, String memberId, String name, int colorIndex, boolean editing, Selection selection) {}
+            String sessionId,
+            String memberId,
+            String name,
+            int colorIndex,
+            boolean editing,
+            Selection selection,
+            boolean reviewingDraft,
+            String avatarUrl) {}
 
     public record PresenceBroadcast(String scoreId, List<Participant> participants) {}
 
@@ -56,6 +67,10 @@ public final class LiveMessages {
      * Một thao tác đã được nhận. {@code structuralXml} khác null là thao tác cấu trúc (thay cả bài); khi đó
      * {@code structuralHashes} là mã băm mọi ô của bài mới.
      */
+    /**
+     * {@code draft}: người gửi đang mở bản nháp hợp âm AI lúc gửi (nạp, đổi phương án, sửa, gỡ bản nháp...). Ghi kèm
+     * nhật ký để khi máy chủ khởi động lại không lưu bản nháp chưa duyệt thành version.
+     */
     public record OpBroadcast(
             String scoreId,
             long seq,
@@ -64,7 +79,8 @@ public final class LiveMessages {
             String memberId,
             List<MeasureXml> measures,
             String structuralXml,
-            List<List<String>> structuralHashes) {}
+            List<List<String>> structuralHashes,
+            boolean draft) {}
 
     /** Thao tác bị từ chối, gửi riêng người gửi, kèm nội dung hiện tại của các ô để họ tải lại. */
     public record OpRejected(

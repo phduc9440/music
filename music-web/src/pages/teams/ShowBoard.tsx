@@ -29,6 +29,7 @@ import { daysUntil, memberName } from './teamUtils';
 import '../../components/scores/scores.css';
 import './teams.css';
 import { BackLink } from '../../components/ui';
+import InfoHint from '../../components/ui/InfoHint';
 
 type View = 'board' | 'list';
 
@@ -283,9 +284,7 @@ export default function ShowBoard() {
               </button>
             )}
             {data && data.items.length > 0 && (
-              <span className="tm-toolbar__hint">
-                {view === 'board' ? t('teams.board.dragHint') : t('teams.board.orderHint')}
-              </span>
+              <InfoHint text={view === 'board' ? t('teams.board.dragHint') : t('teams.board.orderHint')} />
             )}
           </div>
 

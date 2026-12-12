@@ -84,7 +84,10 @@
     },
     "bannedButton": "Bị cấm đến {date}",
     "switch": "Đổi sang gói này",
-    "switchHint": "Gói {plan} đang dùng sẽ dừng ngay khi mua gói này.",
+    "switchHint": "Gói {plan} đang dùng sẽ dừng ngay khi mua gói này, phần ngày còn lại không được quy đổi.",
+    "switchConfirmTitle": "Đổi sang gói {plan}?",
+    "switchConfirmMessage": "Gói {current} của bạn còn {count} ngày (hết hạn ngày {date}). Khi thanh toán xong, gói {current} dừng ngay và phần ngày còn lại không được quy đổi sang gói mới hay hoàn tiền. Gói {plan} tính 1 {period} từ lúc thanh toán.",
+    "switchConfirm": "Vẫn đổi gói",
     "signInToBuy": "Đăng nhập để mua"
   },
   "result": {

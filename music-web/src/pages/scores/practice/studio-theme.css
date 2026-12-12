@@ -34,7 +34,6 @@
 /* ---------- khung kính chung ---------- */
 .studio-player
   :is(
-    .studio-player__header,
     .studio-player__setup,
     .studio-player__score,
     .studio-player__practice-board,
@@ -287,6 +286,17 @@
   margin-left: 0.1rem;
   color: var(--ui-text-3);
   font-size: 0.9rem;
+}
+.studio-player__tempo-volume {
+  margin-top: 0.75rem;
+}
+.studio-player__tempo-volume .studio-player__tempo-head output {
+  font-size: var(--ui-text-sm);
+}
+.studio-player__tempo-volume > small {
+  display: block;
+  color: var(--ui-text-3);
+  line-height: 1.4;
 }
 .studio-player .studio-player__tempo input[type='range'] {
   width: 100%;
@@ -695,8 +705,22 @@
   font-variant-numeric: tabular-nums;
   line-height: 1;
   text-shadow: 0 0 22px color-mix(in srgb, var(--ui-fx-2) 45%, transparent);
-  /* mỗi giây số mới (key đổi) nảy vào một lần */
-  animation: studio-countdown-pop 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  /* mỗi phách số mới (key đổi) nảy vào một lần; ngắn để kịp cả tempo nhanh */
+  animation: studio-countdown-pop 0.18s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.studio-player__countdown-dots {
+  display: flex;
+  gap: 0.35rem;
+  margin-top: 0.4rem;
+}
+.studio-player__countdown-dots b {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ui-border-strong);
+}
+.studio-player__countdown-dots b.is-done {
+  background: var(--ui-primary);
 }
 @keyframes studio-countdown-pop {
   from {
@@ -810,24 +834,9 @@
   display: none;
 }
 
-/* khuôn (thẻ, khung) trong Studio luôn màu trắng, kể cả khi web đang ở theme tối: ghim bộ màu sáng cho cả trang Studio
-   để chữ và viền vẫn đủ tương phản trên nền trắng */
+/* khuôn (thẻ, khung) trong Studio luôn màu trắng: bộ màu sáng ghim ở khối .studio-player trong tokens.css */
 .studio-player {
-  color-scheme: light;
-  --ui-bg: #fff7f1;
-  --ui-surface: #ffffff;
-  --ui-surface-muted: #f6f1ed;
-  --ui-surface-hover: #ffe1ce;
-  --ui-border: #f1cfb9;
-  --ui-border-strong: #f0a77f;
-  --ui-text: #232114;
-  --ui-text-2: #4b4737;
-  --ui-text-3: #5c5744;
-  --ui-primary: #b33a00;
-  --ui-primary-hover: #8f2e00;
-  --ui-primary-soft: #ffe0cc;
-  --ui-primary-ring: rgba(253, 85, 10, 0.3);
-  --studio-glass: #ffffff;
+  --studio-glass: var(--ui-paper);
   color: var(--ui-text);
 }
 

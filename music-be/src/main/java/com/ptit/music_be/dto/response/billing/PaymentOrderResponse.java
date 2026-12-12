@@ -29,6 +29,11 @@ public class PaymentOrderResponse {
     Integer months;
     /** Chỉ có ở admin. */
     String memberEmail;
+    /**
+     * Chỉ có ở admin (P-04): đơn đã trả mà cùng người còn đơn khác đã trả sát đó, có thể trả nhầm hai
+     * lần. Tính lúc đọc, không lưu.
+     */
+    Boolean needsReview;
     /** Chỉ có khi vừa tạo đơn: địa chỉ trang thanh toán của cổng. */
     String payUrl;
 }

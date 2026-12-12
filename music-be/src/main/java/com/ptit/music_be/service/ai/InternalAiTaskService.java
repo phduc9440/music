@@ -50,4 +50,10 @@ public interface InternalAiTaskService {
      * khi có chỗ và trang tiến độ báo "hệ thống đang bận" thay vì lỗi (OMR-10).
      */
     void markBusy(String taskId);
+
+    /**
+     * Task QUEUED được gửi lại và music-ai nhận như job mới, tức music-ai đã làm mất nó (khởi động lại). Đặt lại
+     * updated_at để hạn chờ trong hàng tính từ lần gửi mới.
+     */
+    void markRequeued(String taskId);
 }

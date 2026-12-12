@@ -1287,6 +1287,10 @@ components:
         wrongPitch:
           type: integer
           format: int32
+        wrongOctave:
+          type: integer
+          format: int32
+          description: Trong số wrongPitch, các nốt đúng tên nhưng sai quãng tám
         missed:
           type: integer
           format: int32

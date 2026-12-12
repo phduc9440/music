@@ -96,6 +96,14 @@ public class LiveSessionRegistry {
         return inScore == null ? 0 : editorCount(inScore);
     }
 
+    /** Ảnh đại diện hiện cạnh tên trong phiên cùng sửa. */
+    public synchronized void setAvatar(String scoreId, String sessionId, String avatarUrl) {
+        LiveParticipant participant = sessions.getOrDefault(scoreId, Map.of()).get(sessionId);
+        if (participant != null) {
+            participant.avatarUrl = avatarUrl;
+        }
+    }
+
     public synchronized LiveParticipant remove(String scoreId, String sessionId) {
         Map<String, LiveParticipant> inScore = sessions.get(scoreId);
         if (inScore == null) {

@@ -60,7 +60,8 @@ public final class MusicXmlTimelineParser {
         }
 
         Map<Integer, TimeSignature> signatures = new TreeMap<>();
-        Map<Integer, Integer> tempos = new TreeMap<>();
+        Map<Integer, List<TempoMark>> tempos = new HashMap<>();
+        boolean[] implicitMeasures = new boolean[measureCount + 1];
         double[] measureLengths = new double[measureCount + 1];
         List<RawNote> rawNotes = new ArrayList<>();
         boolean hasJumps = false;
@@ -85,6 +86,8 @@ public final class MusicXmlTimelineParser {
                 int nextEntryIndex = 0;
                 Map<String, RawNote> previousNoteByVoice = new HashMap<>();
                 Map<String, Integer> entryIndices = new LinkedHashMap<>();
+                List<TempoMark> measureTempos = new ArrayList<>();
+                implicitMeasures[measureNumber] |= "yes".equals(measure.getAttribute("implicit"));
 
                 for (Element child : childElements(measure, null)) {
                     switch (child.getTagName()) {
@@ -107,9 +110,10 @@ public final class MusicXmlTimelineParser {
                         }
                         case "direction" -> {
                             hasJumps |= hasJump(child);
-                            Integer bpm = firstTempo(child);
-                            if (bpm != null) {
-                                tempos.putIfAbsent(measureNumber, bpm);
+                            double offset = cursor + signedDuration(childText(child, "offset"), divisions);
+                            NodeList sounds = child.getElementsByTagName("sound");
+                            for (int index = 0; index < sounds.getLength(); index++) {
+                                addTempo(measureTempos, (Element) sounds.item(index), offset);
                             }
                         }
                         case "note" -> {
@@ -189,7 +193,10 @@ public final class MusicXmlTimelineParser {
                             }
                             hasJumps |= hasJump(child);
                         }
-                        case "sound" -> hasJumps |= hasJump(child);
+                        case "sound" -> {
+                            hasJumps |= hasJump(child);
+                            addTempo(measureTempos, child, cursor);
+                        }
                         default -> {
                             // Other MusicXML elements do not affect note timing.
                         }
@@ -197,10 +204,16 @@ public final class MusicXmlTimelineParser {
                 }
 
                 measureLengths[measureNumber] = Math.max(measureLengths[measureNumber], furthestBeat);
+                // Như Player: tempo của một ô lấy ở part đầu tiên có ghi
+                if (!measureTempos.isEmpty()) {
+                    tempos.putIfAbsent(measureNumber, measureTempos);
+                }
             }
         }
 
-        // Độ dài từng ô trên bản nhạc (theo chỉ nhịp đang có hiệu lực, hoặc dài hơn nếu nốt tràn)
+        // Độ dài từng ô trên bản nhạc: theo chỉ nhịp đang có hiệu lực (hoặc dài hơn nếu nốt tràn). Ô cố ý ngắn - ô lấy đà
+        // đầu bài, ô implicit, ô bị dấu nhắc lại chia đôi - giữ độ dài ghi trên bản nhạc như Player; ô thiếu nốt ở chỗ
+        // khác (thường do nhận dạng sai) vẫn tính đủ phách để không lệch nhịp phần sau.
         double[] sourceLengths = new double[measureCount + 1];
         TimeSignature activeSignature = null;
         for (int measureNumber = 1; measureNumber <= measureCount; measureNumber++) {
@@ -210,7 +223,13 @@ public final class MusicXmlTimelineParser {
             }
             double signatureLength =
                     activeSignature == null ? 0 : activeSignature.beats() * 4.0 / activeSignature.beatType();
-            double length = roundBeat(Math.max(signatureLength, measureLengths[measureNumber]));
+            boolean shortByDesign = measureNumber == 1
+                    || implicitMeasures[measureNumber]
+                    || repeatInfo[measureNumber].forward
+                    || repeatInfo[measureNumber].backward;
+            double written = measureLengths[measureNumber];
+            double length = roundBeat(
+                    shortByDesign && written > 0 ? written : Math.max(signatureLength, written));
             if (length <= 0) {
                 throw new AppException(ScoreErrorCode.MUSICXML_INVALID);
             }
@@ -225,7 +244,8 @@ public final class MusicXmlTimelineParser {
         double[] playStarts = new double[playedCount + 1];
         List<Measure> measures = new ArrayList<>(playedCount);
         List<TimeSignature> timeSignatures = new ArrayList<>();
-        Map<Integer, Integer> playedTempos = new TreeMap<>();
+        List<TempoChange> playedTempos = new ArrayList<>();
+        Integer firstTempo = null;
         for (int position = 1; position <= playedCount; position++) {
             int source = playOrder.get(position - 1);
             double length = sourceLengths[source];
@@ -235,9 +255,17 @@ public final class MusicXmlTimelineParser {
             if (signature != null && (timeSignatures.isEmpty() || !sameMeter(timeSignatures.getLast(), signature))) {
                 timeSignatures.add(new TimeSignature(position, signature.beats(), signature.beatType()));
             }
-            Integer bpm = tempos.get(source);
-            if (bpm != null) {
-                playedTempos.put(position, bpm);
+            // Cùng một vị trí ghi nhiều lần thì lấy lần sau cùng
+            Map<Double, Integer> marks = new TreeMap<>();
+            for (TempoMark mark : tempos.getOrDefault(source, List.of())) {
+                marks.put(Math.min(mark.offset(), length), mark.bpm());
+            }
+            for (Map.Entry<Double, Integer> mark : marks.entrySet()) {
+                if (position == 1 && mark.getKey() == 0) {
+                    firstTempo = mark.getValue();
+                } else {
+                    playedTempos.add(new TempoChange(position, mark.getValue(), mark.getKey()));
+                }
             }
         }
 
@@ -296,12 +324,8 @@ public final class MusicXmlTimelineParser {
             steps.add(new Step(stepIndex++, entry.getKey(), List.copyOf(entry.getValue())));
         }
 
-        Integer firstTempo = playedTempos.get(1);
         int tempoBpm = firstTempo == null ? fallbackTempoBpm : firstTempo;
-        List<TempoChange> tempoChanges = playedTempos.entrySet().stream()
-                .filter(entry -> entry.getKey() > 1)
-                .map(entry -> new TempoChange(entry.getKey(), entry.getValue()))
-                .toList();
+        List<TempoChange> tempoChanges = List.copyOf(playedTempos);
         List<String> warnings = new ArrayList<>();
         if (unfolded) {
             warnings.add(WARNING_REPEATS_UNFOLDED);
@@ -573,22 +597,32 @@ public final class MusicXmlTimelineParser {
         }
     }
 
-    private static Integer firstTempo(Element direction) {
-        NodeList sounds = direction.getElementsByTagName("sound");
-        for (int index = 0; index < sounds.getLength(); index++) {
-            String value = ((Element) sounds.item(index)).getAttribute("tempo");
-            if (!value.isBlank()) {
-                try {
-                    double bpm = Double.parseDouble(value.trim());
-                    if (Double.isFinite(bpm) && bpm > 0) {
-                        return (int) Math.round(bpm);
-                    }
-                } catch (NumberFormatException exception) {
-                    throw new AppException(ScoreErrorCode.MUSICXML_INVALID);
-                }
-            }
+    private static void addTempo(List<TempoMark> marks, Element sound, double offset) {
+        String value = sound.getAttribute("tempo");
+        if (value.isBlank()) {
+            return;
         }
-        return null;
+        try {
+            double bpm = Double.parseDouble(value.trim());
+            if (Double.isFinite(bpm) && bpm > 0) {
+                marks.add(new TempoMark(Math.max(0, roundBeat(offset)), (int) Math.round(bpm)));
+            }
+        } catch (NumberFormatException exception) {
+            throw new AppException(ScoreErrorCode.MUSICXML_INVALID);
+        }
+    }
+
+    /** {@code <offset>} của chỉ dẫn (đơn vị divisions, có thể âm) đổi ra nốt đen; thiếu hoặc không đọc được là 0. */
+    private static double signedDuration(String text, int divisions) {
+        if (text == null) {
+            return 0;
+        }
+        try {
+            double value = Double.parseDouble(text);
+            return Double.isFinite(value) ? value / divisions : 0;
+        } catch (NumberFormatException exception) {
+            return 0;
+        }
     }
 
     private static int positiveInteger(String value) {
@@ -614,6 +648,8 @@ public final class MusicXmlTimelineParser {
     private static String beatKey(double beat) {
         return Double.toString(roundBeat(beat));
     }
+
+    private record TempoMark(double offset, int bpm) {}
 
     private record TieKey(int staff, int voice, int midi) {}
 

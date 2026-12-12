@@ -1,0 +1,376 @@
+/* Một phần của trang chủ cho "Top": tiêu đề giữa trang, rồi tab Tuần/Tháng/Năm và danh sách. Dùng chung hai trang chủ. */
+.ht-section {
+  display: grid;
+  gap: 32px;
+  justify-items: center;
+  width: 100%;
+  max-width: 1240px;
+  margin-inline: auto;
+  padding-inline: clamp(1rem, 3vw, 2rem);
+}
+
+.ht-section__title {
+  min-width: 0;
+  margin: 0;
+  font-family: var(--ui-font-display);
+  font-size: clamp(2rem, 3.2vw, 2.625rem);
+  line-height: 1.15;
+  letter-spacing: 0.01em;
+  text-align: center;
+  text-wrap: balance;
+}
+
+/* "Top" ở hai trang chủ (tiền tố ht-). Màu lấy từ token --ui-* nên theo theme sáng/tối. */
+.ht {
+  display: grid;
+  gap: 1.25rem;
+  justify-items: center;
+}
+
+.ht__all {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  min-height: 44px;
+  padding: 0 0.5rem 0 1.1rem;
+  border: 1px solid var(--ui-border);
+  border-radius: 999px;
+  background: var(--ui-surface);
+  color: var(--ui-primary);
+  font-size: 0.92rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.ht__all:hover,
+.ht__all:focus-visible {
+  background: var(--ui-primary-soft);
+}
+
+/* ---- top bản nhạc: hạng 1 là trang nhạc lớn bên trái, hạng 2-10 là một cột bên phải ---- */
+.hts {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: clamp(1.25rem, 3vw, 2.5rem);
+  width: min(100%, 1080px);
+}
+
+.hts--single {
+  grid-template-columns: minmax(0, 420px);
+  justify-content: center;
+}
+
+/* đang tải khoảng thời gian mới: giữ nguyên chiều cao, chỉ làm mờ nhẹ */
+.hts.is-loading {
+  opacity: 0.55;
+  transition: opacity 120ms ease-out;
+  pointer-events: none;
+}
+
+.hts__first,
+.hts__row {
+  color: inherit;
+  text-decoration: none;
+}
+
+.hts__first {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+}
+
+/* tờ nhạc: giấy trắng ở cả hai theme, hai mép giấy phía sau gợi một tập bản nhạc */
+.hts__sheet {
+  position: relative;
+  flex: 1;
+  min-height: 260px;
+  margin: 0 10px 10px 0;
+  border: 1px solid var(--ui-border-strong);
+  border-radius: 4px;
+  background: var(--ui-paper);
+  box-shadow:
+    5px 5px 0 -1px var(--ui-paper),
+    5px 5px 0 0 var(--ui-border-strong),
+    10px 10px 0 -1px var(--ui-paper),
+    10px 10px 0 0 var(--ui-border-strong);
+}
+
+.hts__sheet .hts__page {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border-radius: 3px;
+  object-fit: cover;
+  object-position: top center;
+}
+
+.hts__seal {
+  position: absolute;
+  top: -18px;
+  left: -18px;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--ui-medal-gold);
+  color: var(--ui-medal-ink);
+  box-shadow: var(--ui-shadow-sm);
+  font-family: var(--ui-font-display);
+  font-size: 2rem;
+  font-weight: 800;
+}
+
+.hts__caption,
+.hts__text {
+  display: grid;
+  min-width: 0;
+}
+
+.hts__headline {
+  overflow: hidden;
+  font-family: var(--ui-font-display);
+  font-size: clamp(1.3rem, 2vw, 1.65rem);
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hts__by {
+  overflow: hidden;
+  color: var(--ui-text-2);
+  font-size: 0.86rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hts__first:hover .hts__headline,
+.hts__row:hover strong {
+  color: var(--ui-primary);
+}
+
+.hts__first:focus-visible,
+.hts__row:focus-visible {
+  outline: 2px solid var(--ui-primary);
+  outline-offset: 2px;
+}
+
+.hts__list {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hts__list li + li {
+  border-top: 1px solid var(--ui-border);
+}
+
+.hts__row {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  min-height: 40px;
+  padding: 0.2rem 0.5rem;
+}
+
+.hts__row:hover {
+  background: var(--ui-surface-muted);
+}
+
+.hts__rank {
+  flex: none;
+  width: 2.25rem;
+  color: var(--ui-text-2);
+  font-family: var(--ui-font-display);
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  text-align: center;
+}
+
+.hts__row--medal {
+  min-height: 74px;
+}
+
+.hts__row--medal .hts__rank {
+  font-size: 2.25rem;
+  font-weight: 800;
+}
+
+.hts__row--2 .hts__rank {
+  color: var(--ui-medal-silver-strong);
+}
+
+.hts__row--3 .hts__rank {
+  color: var(--ui-medal-bronze-strong);
+}
+
+.hts__thumb {
+  flex: none;
+  width: 48px;
+  height: 60px;
+  overflow: hidden;
+  border: 1px solid var(--ui-border-strong);
+  border-radius: 3px;
+  background: var(--ui-paper);
+}
+
+.hts__thumb .hts__page {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: cover;
+  object-position: top center;
+}
+
+.hts__text {
+  flex: 1;
+}
+
+.hts__text strong {
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* hạng 4 trở đi: tên bài và tác giả chung một dòng cho gọn */
+.hts__row:not(.hts__row--medal) .hts__text {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+}
+
+.hts__row:not(.hts__row--medal) .hts__text strong {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.hts__row:not(.hts__row--medal) .hts__by {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.hts__stats {
+  display: flex;
+  flex: none;
+  gap: 0.75rem;
+  color: var(--ui-text-2);
+  font-size: 0.86rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.hts__stats span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.3rem;
+  min-width: 3.2rem;
+}
+
+/* dưới trang nhạc hạng nhất: số liệu canh trái theo tên bài */
+.hts__caption .hts__stats span {
+  justify-content: flex-start;
+  min-width: 0;
+}
+
+@media (max-width: 760px) {
+  .hts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hts__sheet {
+    flex: none;
+    height: 260px;
+    margin-left: 12px;
+  }
+
+  .hts__row:not(.hts__row--medal) .hts__text {
+    display: grid;
+    gap: 0;
+  }
+
+  .hts__stats .hts__rating {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hts.is-loading {
+    transition: none;
+  }
+}
+
+/* ---- chọn tuần / tháng / năm ---- */
+.ht__tabs {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--ui-border);
+  border-radius: 999px;
+  background: var(--ui-surface);
+}
+
+.ht__tab {
+  min-height: 36px;
+  padding: 0 1.1rem;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--ui-text-2);
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    background var(--ui-motion-fast, 0.15s) var(--ui-ease, ease),
+    color var(--ui-motion-fast, 0.15s) var(--ui-ease, ease);
+}
+
+.ht__tab:hover {
+  color: var(--ui-text);
+}
+
+.ht__tab:focus-visible {
+  outline: 2px solid var(--ui-primary);
+  outline-offset: 2px;
+}
+
+.ht__tab.is-active {
+  background: var(--ui-primary);
+  color: var(--ui-on-accent);
+}
+
+.ht__skeleton {
+  width: min(100%, 1180px);
+  min-height: 430px;
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-surface-muted);
+  animation: ht-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes ht-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+.ht__empty {
+  margin: 0;
+  padding: 2rem 1rem;
+  color: var(--ui-text-2);
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ht__tab {
+    transition: none;
+  }
+
+  .ht__skeleton {
+    animation: none;
+  }
+}

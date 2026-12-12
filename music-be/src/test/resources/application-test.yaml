@@ -13,3 +13,8 @@ app:
   seed:
     musicxml:
       enabled: false
+
+# Không chạy job đối soát thanh toán theo lịch trong test: PaymentConcurrencyFlowTest tự gọi expirePending và cần biết
+# chắc luồng nào đang hỏi cổng
+billing:
+  order-expiry-cron: "-"

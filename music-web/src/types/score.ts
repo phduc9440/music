@@ -27,6 +27,7 @@ export interface ShareMember {
   memberId: string;
   email: string;
   fullName?: string | null;
+  avatarUrl?: string | null;
   permission: SharePermission;
   source: ShareSource;
 }
@@ -431,6 +432,7 @@ export type NotificationType =
   | 'PLAN_REVOKED'
   | 'PLAN_BANNED'
   | 'PLAN_BAN_LIFTED'
+  | 'PAYMENT_NEEDS_REVIEW'
   | 'TEAM_INVITED'
   | 'TEAM_MEMBER_JOINED'
   | 'TEAM_ROLE_CHANGED'
@@ -475,22 +477,57 @@ export interface AppNotification {
   createdAt: string;
 }
 
-// Playlist luyện tập, BE: PlaylistResponse
-export interface Playlist {
+export type AlbumVisibility = 'PRIVATE' | 'PUBLIC';
+
+// Album luyện tập, BE: AlbumResponse. Ở Khám phá, scoreCount và coverUrls chỉ tính bài đã công khai.
+export interface Album {
   id: string;
   name: string;
   description?: string | null;
   scoreCount: number;
+  /** Số bài người khác xem được khi album công khai (bài PUBLIC). */
+  publicScoreCount?: number;
+  visibility?: AlbumVisibility;
+  ownerName?: string | null;
+  ownerId?: string | null;
+  /** Ảnh bìa của tối đa 4 bài đầu, ghép thành bìa album; rỗng thì dùng bìa màu theo tên. */
+  coverUrls?: string[];
+  likeCount?: number;
+  /** Người đang xem đã thích album chưa (false khi chưa đăng nhập). */
+  likedByMe?: boolean;
+  createdAt?: string | null;
+  updatedAt?: string | null;
 }
 
-// Một bài trong playlist, BE: PlaylistItemResponse (position bắt đầu từ 1)
-export interface PlaylistItem {
+// Người dùng công khai (tìm "Mọi người", hồ sơ /u/:id), BE: PublicMemberResponse. Không có email.
+export interface PublicMember {
+  id: string;
+  fullName: string;
+  avatarUrl?: string | null;
+  publicScoreCount: number;
+  publicAlbumCount: number;
+  /** Điểm đóng góp = XP + 10 điểm mỗi bản nhạc công khai; "Mọi người" được xếp theo số này. */
+  contributionPoints?: number;
+  joinedAt?: string | null;
+}
+
+// Trang hồ sơ công khai, BE: PublicProfileResponse (bản nhạc công khai tải riêng theo trang)
+export interface PublicProfile {
+  member: PublicMember;
+  albums: Album[];
+}
+
+// Một bài trong album, BE: AlbumItemResponse (position bắt đầu từ 1)
+export interface AlbumItem {
   scoreId: string;
   title: string;
   composer?: string | null;
   difficulty?: Difficulty | null;
   measureCount?: number | null;
   position: number;
+  /** PRIVATE / PENDING / PUBLIC: bài không PUBLIC bị ẩn khi người khác xem album công khai. */
+  visibility?: string | null;
+  coverUrl?: string | null;
 }
 
 // Phiên tập, BE: PracticeSessionResponse. mode: 1 = FREE, 2 = LOOP, 3 = TEST. errorLog chỉ có ở chi tiết.

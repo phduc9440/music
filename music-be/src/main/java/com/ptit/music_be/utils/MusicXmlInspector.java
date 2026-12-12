@@ -57,7 +57,19 @@ public final class MusicXmlInspector {
      *     có {@code <measure>} nào
      */
     public static MusicXmlSummary inspect(byte[] xml) {
-        Document document = parseSecure(xml);
+        return summarize(parseSecure(xml));
+    }
+
+    /**
+     * Như {@link #inspect(byte[])} nhưng cho file đã nằm trong kho (bản nhập từ ngoài, bản OMR), vốn được phép kèm
+     * DOCTYPE công khai; xem {@link #parseStored(byte[])}.
+     */
+    public static MusicXmlSummary inspectStored(byte[] xml) {
+        return summarize(parseStored(xml));
+    }
+
+    /** Tóm tắt một tài liệu đã phân tích; MUSICXML_INVALID khi không phải {@code score-partwise} có ô nhịp. */
+    public static MusicXmlSummary summarize(Document document) {
         Element root = document.getDocumentElement();
         if (root == null || !ROOT_ELEMENT.equals(root.getTagName())) {
             throw new AppException(ScoreErrorCode.MUSICXML_INVALID);

@@ -3,6 +3,7 @@ import type { CSSProperties, PointerEvent } from 'react';
 import type { StudioEventResult, StudioInputSource } from '../../../types';
 import type { StudioVisualNote } from '../engine/studioSchedule';
 import { STUDIO_KEYBOARD_MAP } from '../engine/studioKeyboardMap';
+import { visibleStudioNoteOccurrences } from './studioVisualNoteWindow';
 import { t } from '../../../i18n/core';
 
 const SEMITONE_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
@@ -36,6 +37,8 @@ const JUDGE_MARKS: Record<StudioEventResult, string> = {
 export interface StudioVisualFeedback {
   midi: number;
   result: StudioEventResult;
+  /** Đúng tên nốt, sai quãng tám (vẫn là WRONG_PITCH). */
+  wrongOctave?: boolean;
   atMs: number;
   noteId: string | null;
   expectedMs: number | null;
@@ -153,15 +156,7 @@ export function StudioWaterfall({
   feedback,
   waitForInput = false,
 }: VisualNoteProps) {
-  const cycles = visibleCycleOffsets(elapsedMs, durationMs, loop);
-  const visibleNotes = cycles.flatMap((cycleOffset) =>
-    notes
-      .filter((note) => {
-        const untilHit = note.expectedMs + cycleOffset - elapsedMs;
-        return untilHit >= -180 && untilHit <= WATERFALL_WINDOW_MS;
-      })
-      .map((note) => ({ ...note, expectedMs: note.expectedMs + cycleOffset })),
-  );
+  const visibleNotes = visibleStudioNoteOccurrences(notes, elapsedMs, durationMs, loop, WATERFALL_WINDOW_MS);
   const visibleFeedback = feedback.filter(
     (event) => feedbackElapsedMs - event.atMs >= 0 && feedbackElapsedMs - event.atMs <= FEEDBACK_LIFETIME_MS,
   );
@@ -296,7 +291,7 @@ export function StudioWaterfall({
                   <i className="studio-player__judge-mark" aria-hidden="true">
                     {JUDGE_MARKS[event.result]}
                   </i>
-                  {t(`studioPlayer.results.${event.result}`)}
+                  {t(`studioPlayer.results.${event.wrongOctave ? 'WRONG_OCTAVE' : event.result}`)}
                   {combo >= COMBO_MIN && <strong>×{combo}</strong>}
                 </span>
               </span>

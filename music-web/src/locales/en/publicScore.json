@@ -2,11 +2,13 @@
   "notFoundTitle": "Score not found",
   "notFoundText": "The score may have been deleted, made private or is awaiting approval.",
   "backToExplore": "Back to Explore",
-  "ctaTitle": "Open this score",
-  "ctaText": "Sign in to open it in the editor, listen back and practise right in your browser.",
-  "perkPlay": "Listen and practise in time, change tempo, loop hard bars",
+  "ctaTitle": "Do more when you sign in",
+  "ctaText": "Sign in to open it in the editor and practise right in your browser.",
+  "perkPlay": "Practise in time with Studio and track your progress",
   "perkEdit": "View and edit every note in the editor",
-  "perkDownload": "Download in several formats, save to a playlist",
+  "perkDownload": "Download in several formats, save to an album",
   "signIn": "Sign in to open",
-  "free": "Free account, you can sign up with Google."
+  "free": "Free account, you can sign up with Google.",
+  "listen": "Listen to this score",
+  "notReady": "This score has nothing to play yet."
 }

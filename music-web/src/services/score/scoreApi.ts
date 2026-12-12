@@ -39,7 +39,8 @@ export const scoreApi = {
     staffs?: 1 | 2 | 3;
     /** Khóa nhạc, ví dụ "G", "Am". */
     key?: string;
-    sort?: 'NEWEST' | 'VIEWS' | 'RATING';
+    /** BEST: khớp từ khóa + lượt xem + điểm sao + đóng góp của người đăng. CONTRIBUTORS: người đóng góp nhiều lên trước. */
+    sort?: 'NEWEST' | 'VIEWS' | 'RATING' | 'BEST' | 'CONTRIBUTORS';
   }) =>
     // Khách chưa đăng nhập xem Khám phá qua API công khai (cùng bộ lọc, cùng kết quả)
     apiClient.get<ApiResponse<PageResult<ScoreSummary>>>(isGuest() ? '/public/scores' : '/scores/public', { params }),
@@ -104,6 +105,15 @@ export const fetchMusicXmlWithVersion = async (scoreId: string): Promise<{ xml: 
   const match = /v(\d+)/.exec(String(response.headers?.etag ?? ''));
   return { xml: response.data, version: match ? Number(match[1]) : null };
 };
+
+/** MusicXML của một bản công khai, cho khách chưa đăng nhập nghe ở /s/:id/play. */
+export const fetchPublicMusicXml = async (scoreId: string): Promise<string> =>
+  (
+    await apiClient.get<string>(`/public/scores/${scoreId}/musicxml`, {
+      responseType: 'text',
+      transformResponse: (data) => data,
+    })
+  ).data;
 
 /** Chuỗi MusicXML hiện hành của bản nhạc (application/vnd.recordare.musicxml+xml). */
 export const fetchMusicXml = async (scoreId: string): Promise<string> => (await fetchMusicXmlWithVersion(scoreId)).xml;

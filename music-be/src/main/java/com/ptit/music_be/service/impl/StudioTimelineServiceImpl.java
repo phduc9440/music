@@ -111,7 +111,7 @@ public class StudioTimelineServiceImpl implements StudioTimelineService {
     }
 
     /** Tăng khi đổi cách dựng timeline để bỏ cache cũ trong score_timeline. */
-    static final String TIMELINE_VERSION = "timeline-v2";
+    static final String TIMELINE_VERSION = "timeline-v3";
 
     private static String sha256(byte[] content, String version) {
         try {

@@ -2,10 +2,14 @@ import type { MicAudioWindow } from './micAudioWindowBuffer';
 import { MIC_SAMPLE_RATE, MicAudioWindowBuffer, MicNoteTracker } from './micAudioWindowBuffer';
 import type { MicPitchRequest, MicPitchResponse } from './micPitchTypes';
 import { MicResampler } from './micResampler';
+import { activeTimeExcludingPauses } from './studioPauseTiming';
+import type { StudioPauseInterval } from './studioPauseTiming';
 
 export interface RecognizedMicNote {
   midi: number;
   playedMs: number;
+  durationMs?: number;
+  amplitude?: number;
 }
 
 export type StudioMicErrorCode =
@@ -71,6 +75,8 @@ export class StudioMicInput {
   private nextRequestId = 0;
   private queuedWindows = 0;
   private startedAt = 0;
+  private paused = false;
+  private pauseIntervals: StudioPauseInterval[] = [];
   private stopped = false;
   private disposed = false;
   private failure: Error | null = null;
@@ -257,6 +263,27 @@ export class StudioMicInput {
     return this.startedAt;
   }
 
+  pause(): void {
+    if (this.stopped || this.disposed || this.paused || this.startedAt === 0) return;
+    this.paused = true;
+    this.pauseIntervals.push({ startMs: performance.now() - this.startedAt, endMs: null });
+    this.stream.getAudioTracks().forEach((track) => {
+      track.enabled = false;
+    });
+  }
+
+  resume(): void {
+    if (this.stopped || this.disposed || !this.paused) return;
+    const interval = this.pauseIntervals[this.pauseIntervals.length - 1];
+    if (interval?.endMs === null) {
+      interval.endMs = Math.max(interval.startMs, performance.now() - this.startedAt);
+    }
+    this.paused = false;
+    this.stream.getAudioTracks().forEach((track) => {
+      track.enabled = true;
+    });
+  }
+
   async stop(): Promise<number> {
     if (this.stopPromise) return this.stopPromise;
     this.stopPromise = this.stopAndDrain();
@@ -310,7 +337,7 @@ export class StudioMicInput {
   }
 
   private acceptAudio(raw: Float32Array): void {
-    if (this.stopped) return;
+    if (this.stopped || this.paused) return;
     const samples = this.resampler.process(raw);
     if (this.onLevel && samples.length > 0) {
       let sum = 0;
@@ -352,7 +379,9 @@ export class StudioMicInput {
 
   private currentLatencyMs(coveredUntilSample: number): number {
     const coveredUntilMs = (coveredUntilSample / MIC_SAMPLE_RATE) * 1000;
-    return Math.max(0, Math.round(performance.now() - this.startedAt - coveredUntilMs));
+    const wallElapsedMs = performance.now() - this.startedAt;
+    const activeElapsedMs = activeTimeExcludingPauses(wallElapsedMs, this.pauseIntervals, true) ?? 0;
+    return Math.max(0, Math.round(activeElapsedMs - coveredUntilMs));
   }
 
   private fail(error: Error): void {

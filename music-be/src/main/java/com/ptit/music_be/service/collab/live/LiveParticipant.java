@@ -14,6 +14,7 @@ public final class LiveParticipant {
     final String memberId;
     final String name;
     int colorIndex;
+    String avatarUrl;
     boolean editing;
     Selection selection;
     Instant lastSeen;
@@ -60,6 +61,11 @@ public final class LiveParticipant {
     }
 
     LiveMessages.Participant toMessage() {
-        return new LiveMessages.Participant(sessionId, memberId, name, colorIndex, editing, selection);
+        return toMessage(false);
+    }
+
+    /** {@code reviewingDraft}: tab này đang mở bản nháp hợp âm AI (giữ không cho lưu). */
+    LiveMessages.Participant toMessage(boolean reviewingDraft) {
+        return new LiveMessages.Participant(sessionId, memberId, name, colorIndex, editing, selection, reviewingDraft, avatarUrl);
     }
 }

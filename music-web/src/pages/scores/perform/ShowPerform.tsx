@@ -25,6 +25,7 @@ import { ZOOM_STEP, clampZoom } from '../../../utils/viewer';
 import '../../../components/scores/scores.css';
 import '../editor/ScoreViewer.css';
 import './ShowPerform.css';
+import InfoHint from '../../../components/ui/InfoHint';
 
 type Panel = 'list' | 'settings' | null;
 
@@ -240,7 +241,7 @@ export default function ShowPerform() {
           >
             {t('player.perform.start')}
           </button>
-          <p className="pf-hint">{t('player.perform.hint')}</p>
+          <InfoHint text={t('player.perform.hint')} />
           <button type="button" className="pf-btn" onClick={() => navigate(showPath)}>
             {t('player.perform.backToShow')}
           </button>

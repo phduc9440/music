@@ -11,7 +11,9 @@ import { accompanimentInstrument, DEFAULT_INSTRUMENT, getMaster, scheduleVoice }
 import type { InstrumentId, Voice } from '../../editor/audio/instruments';
 import type { PianoSampler } from './sampler';
 import { loopSegments, NO_LOOP, normalizeLoop, pickSegment, sameLoop } from '../state/loop';
-import { scheduleClick } from './metronome';
+import { beatUnit, buildClicks, firstClickAtOrAfter, measureQuarters, scheduleClick } from './metronome';
+import { GRID_STEP } from '../../editor/audio/playback';
+import type { MetronomeClick } from './metronome';
 import type { LoopSegment, LoopSettings } from '../state/loop';
 import { EMPTY_MIXER, pruneMixer, trackGain, withTrackMix } from '../state/mixer';
 import type { MixerState, TrackMix } from '../state/mixer';
@@ -39,6 +41,10 @@ export interface EngineOptions {
   transpose?: number;
   /** Ô không ghi hợp âm có đánh lại hợp âm đang hiệu lực không (mặc định có). */
   chordCarry?: boolean;
+  /** Gõ metronome theo phách khi phát (mặc định tắt). */
+  metronome?: boolean;
+  /** Hẹn một tiếng gõ; mặc định là tiếng tổng hợp {@link scheduleClick} (kiểm thử truyền hàm ghi lại). */
+  click?: (ctx: BaseAudioContext, start: number, accent: boolean) => Voice;
 }
 
 /**
@@ -111,6 +117,11 @@ export class PlayerEngine {
   private transpose = 0;
   /** Đánh lại hợp âm đang hiệu lực ở ô không ghi ký hiệu hợp âm; tắt thì các ô đó im phần đệm. */
   private chordCarry = true;
+  /** Metronome: bật/tắt, các tiếng gõ của dòng thời gian hiện tại và tiếng gõ kế tiếp cần hẹn. */
+  private metronome = false;
+  private clicks: MetronomeClick[] = [];
+  private nextClick = 0;
+  private readonly click: (ctx: BaseAudioContext, start: number, accent: boolean) => Voice;
   private voices: ScheduledVoice[] = [];
   private mixer: MixerState = EMPTY_MIXER;
   private trackIds: string[] = [];
@@ -130,6 +141,8 @@ export class PlayerEngine {
     this.loop = options.loop ?? NO_LOOP;
     this.transpose = clampTranspose(options.transpose ?? 0);
     this.chordCarry = options.chordCarry ?? true;
+    this.metronome = options.metronome ?? false;
+    this.click = options.click ?? scheduleClick;
   }
 
   /** Nạp dòng thời gian mới (sau khi sửa bản nhạc); đang phát thì dừng và về đầu. */
@@ -142,6 +155,8 @@ export class PlayerEngine {
     this.loop = normalizeLoop(this.loop, timeline.measureCount);
     this.segments = loopSegments(timeline, this.loop.a, this.loop.b);
     this.segment = null;
+    this.clicks = buildClicks(timeline.measures, timeline.timeSignature);
+    this.nextClick = 0;
     this.idlePos = this.restPos();
     for (const node of this.trackNodes.values()) node.disconnect();
     this.trackNodes.clear();
@@ -177,6 +192,18 @@ export class PlayerEngine {
   }
 
   /** Số nửa cung đang chuyển giọng khi nghe. */
+  getMetronome(): boolean {
+    return this.metronome;
+  }
+
+  /** Bật / tắt metronome; đang phát thì có hiệu lực từ phách kế tiếp. */
+  setMetronome(on: boolean): void {
+    if (this.metronome === on) return;
+    this.metronome = on;
+    if (on && this.status === 'playing') this.nextClick = firstClickAtOrAfter(this.clicks, this.position());
+    this.emit();
+  }
+
   getTranspose(): number {
     return this.transpose;
   }
@@ -342,6 +369,7 @@ export class PlayerEngine {
    */
   private anchor(pos: number, delay: number, countIn = false): void {
     this.nextIndex = firstEventAtOrAfter(this.timeline, pos);
+    this.nextClick = firstClickAtOrAfter(this.clicks, pos);
     this.segment = this.loop.enabled ? pickSegment(this.segments, measureOrderAt(this.timeline, pos)) : null;
     const atStart = this.segment !== null && Math.abs(pos - this.segment.start) < 1e-6;
     this.anchors = this.passAnchors(this.now() + delay, pos, countIn && this.loop.countIn && atStart);
@@ -354,11 +382,11 @@ export class PlayerEngine {
   private passAnchors(ctxStart: number, pos: number, countIn: boolean): Anchor[] {
     const rate = this.rate;
     if (!countIn) return [{ ctx: ctxStart, pos, rate }];
-    const { count, beatSeconds } = this.countInBeats();
+    const { count, beatSeconds } = this.countInBeats(pos);
     const beat = beatSeconds / rate;
     for (let i = 0; i < count; i++) {
       const start = ctxStart + i * beat;
-      this.voices.push({ voice: scheduleClick(this.ctx, start, i === 0), start });
+      this.voices.push({ voice: this.click(this.ctx, start, i === 0), start });
     }
     return [
       { ctx: ctxStart, pos, rate, hold: true },
@@ -366,12 +394,24 @@ export class PlayerEngine {
     ];
   }
 
-  /** Số tiếng gõ của một ô và độ dài một phách (giây ở tempo gốc), theo nhịp của bản nhạc ("3/4", "6/8"; tự do thì 4/4). */
-  private countInBeats(): { count: number; beatSeconds: number } {
-    const match = /^(\d+)\/(\d+)$/.exec(this.timeline.timeSignature);
-    const count = match ? Math.min(12, Math.max(1, Number(match[1]))) : 4;
-    const unit = match && Number(match[2]) > 0 ? Number(match[2]) : 4;
-    return { count, beatSeconds: (60 / this.timeline.baseBpm) * (4 / unit) };
+  /**
+   * Số tiếng gõ đếm vào (một ô) và độ dài một phách (giây ở tempo gốc), theo nhịp và tốc độ của ô chứa vị trí `pos`: đoạn
+   * lặp có thể nằm sau chỗ đổi nhịp hoặc đổi tempo. Nhịp kép đếm theo nốt chấm dôi như metronome; tự do thì 4 phách.
+   */
+  private countInBeats(pos: number): { count: number; beatSeconds: number } {
+    const measure = this.timeline.measures.findLast((m) => m.start <= pos + 1e-6) ?? this.timeline.measures[0];
+    const signature = measure?.timeSignature ?? this.timeline.timeSignature;
+    const unit = beatUnit(signature);
+    const length = measureQuarters(signature);
+    const count = length === null ? 4 : Math.min(12, Math.max(1, Math.round(length / unit)));
+    const grid = measure?.gridTimes;
+    const quarterSeconds =
+      grid && grid.length > 1
+        ? (grid[1] - grid[0]) / GRID_STEP
+        : measure && measure.lengthBeats > 0 && measure.end > measure.start
+          ? (measure.end - measure.start) / measure.lengthBeats
+          : 60 / this.timeline.baseBpm;
+    return { count, beatSeconds: unit * quarterSeconds };
   }
 
   /** Tăng tốc dần: sang vòng mới thì tăng thêm 5% cho tới 100% (không giảm nếu người dùng đã chọn trên 100%). */
@@ -449,11 +489,26 @@ export class PlayerEngine {
         this.schedule(events[this.nextIndex], anchor, limit);
         this.nextIndex += 1;
       }
+      this.scheduleClicks(anchor, until);
       if (!segment || horizon < limit || wraps >= MAX_WRAPS_PER_TICK) return;
       const wrapCtx = anchor.ctx + (limit - anchor.pos) / anchor.rate;
       this.advanceSpeed();
       this.anchors.push(...this.passAnchors(wrapCtx, segment.start, this.loop.countIn));
       this.nextIndex = firstEventAtOrAfter(this.timeline, segment.start);
+      this.nextClick = firstClickAtOrAfter(this.clicks, segment.start);
+    }
+  }
+
+  /** Hẹn các tiếng gõ metronome trước vị trí `until` (giây bản nhạc) theo điểm neo `anchor`; tắt thì chỉ bỏ qua chúng. */
+  private scheduleClicks(anchor: Anchor, until: number): void {
+    const now = this.now();
+    while (this.nextClick < this.clicks.length && this.clicks[this.nextClick].time < until) {
+      const { time, accent } = this.clicks[this.nextClick];
+      this.nextClick += 1;
+      if (!this.metronome) continue;
+      const start = anchor.ctx + (time - anchor.pos) / anchor.rate;
+      if (start < now) continue; // vừa bật giữa chừng: phách đã qua thì không gõ bù
+      this.voices.push({ voice: this.click(this.ctx, start, accent), start });
     }
   }
 

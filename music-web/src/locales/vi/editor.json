@@ -9,6 +9,7 @@
     "tuplet": "Nốt này đã nằm trong chùm, hoặc vị trí chèn nằm giữa một chùm (chưa hỗ trợ chùm lồng nhau)",
     "tupletFit": "Trường độ mới không vừa chùm; hãy bỏ chùm trước",
     "tupletType": "Không viết được chùm này bằng các hình nốt hiện có (thử chùm khác hoặc trường độ khác)",
+    "tupletSelect": "Muốn gộp thành chùm thì chọn các nốt liền nhau trong một bè, đủ đúng một chùm (ví dụ 3 móc đơn)",
     "noTuplet": "Nốt đang chọn không nằm trong chùm nào",
     "tie": "Chưa hỗ trợ đổi trường độ khi có nốt dính dấu nối (nốt đang sửa hoặc nốt bị đè)",
     "noSpace": "Không kéo dài được: nốt sẽ vượt quá cuối ô nhịp",
@@ -218,13 +219,30 @@
   },
   "instruments": {
     "piano": "Piano",
-    "strings": "Đàn dây",
-    "flute": "Sáo / kèn gỗ",
+    "epiano": "Piano điện",
     "organ": "Đàn organ",
+    "accordion": "Accordion (phong cầm)",
+    "strings": "Đàn dây",
     "guitar": "Guitar / đàn gảy",
-    "choir": "Giọng hát / hợp xướng",
+    "harp": "Đàn hạc",
+    "zither": "Đàn tranh",
+    "bass": "Guitar bass",
+    "flute": "Sáo / kèn gỗ",
+    "clarinet": "Kèn clarinet",
+    "sax": "Kèn saxophone",
     "brass": "Kèn đồng",
-    "bells": "Chuông / glockenspiel"
+    "bells": "Chuông / glockenspiel",
+    "marimba": "Marimba / đàn gỗ",
+    "musicbox": "Hộp nhạc",
+    "choir": "Giọng hát / hợp xướng",
+    "synth": "Synth pad (đệm điện tử)"
+  },
+  "instrumentFamilies": {
+    "keys": "Phím",
+    "strings": "Dây",
+    "winds": "Hơi",
+    "percussion": "Gõ",
+    "other": "Khác"
   },
   "flash": {
     "inputDuration": "Trường độ nhập: {duration}",
@@ -847,7 +865,7 @@
       "title": "Chấm dôi (.): bấm lần 2 chấm dôi kép, lần 3 bỏ chấm"
     },
     "breveTitle": "Tròn đôi (dài 2 nốt tròn): bấm để đổi trường độ nốt đang chọn, hoặc đặt trường độ nhập",
-    "tupletTitle": "{label}: {actual} nốt trong thời gian của {normal} nốt cùng loại (nốt đang chọn giữ chỗ đầu, các chỗ còn lại là dấu lặng để nhập)",
+    "tupletTitle": "{label}: {actual} nốt trong thời gian của {normal} nốt cùng loại (chọn đủ các nốt liền nhau để gộp; chọn một nốt thì nó giữ chỗ đầu, các chỗ còn lại là dấu lặng để nhập)",
     "dynamicTitle": "Mức to nhỏ {d} (đặt ở nốt đầu của vùng chọn)",
     "dyn": {
       "ppp": "{d}: rất rất nhỏ (đặt ở nốt đầu của vùng chọn)",
@@ -886,7 +904,8 @@
         "name": "Kết",
         "keywords": "outro ending kết thúc"
       }
-    }
+    },
+    "moreGroups": "Nhóm công cụ khác"
   },
   "view": {
     "state": {
@@ -1082,6 +1101,9 @@
       },
       "delete": {
         "desc": "Xóa nốt đang chọn (hợp âm còn nốt khác thì giữ lại)"
+      },
+      "play": {
+        "desc": "Phát / tạm dừng (có nốt đang chọn thì phát từ nốt đó); khi đang nhập lời hay hợp âm thì Space là sang nốt kế"
       },
       "esc": {
         "desc": "Bỏ chọn"

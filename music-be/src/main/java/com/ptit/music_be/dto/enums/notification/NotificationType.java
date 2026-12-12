@@ -36,6 +36,11 @@ public enum NotificationType {
     PLAN_BANNED,
     /** Được gỡ lệnh cấm dùng gói trả phí sớm. */
     PLAN_BAN_LIFTED,
+    /**
+     * Gửi quản trị viên: một người vừa trả thêm một đơn trong vòng 30 phút sau đơn khác đã trả (thường là trả cả link cũ
+     * lẫn link mới), cần xem để hoàn tiền nếu trả nhầm (params: orderCode, email).
+     */
+    PAYMENT_NEEDS_REVIEW,
     // ---- Team và Show (mục 4.1); params có teamId (và showId với thông báo về bài trong show) để web mở đúng trang
     /** Được mời vào team (lời mời theo email của tài khoản đã có). */
     TEAM_INVITED,

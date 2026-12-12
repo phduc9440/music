@@ -1,6 +1,7 @@
 export interface MicPitchNote {
   pitchMidi: number;
   startTimeSeconds: number;
+  durationSeconds: number;
   amplitude: number;
 }
 

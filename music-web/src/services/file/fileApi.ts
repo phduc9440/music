@@ -19,7 +19,7 @@ export const unwrapBlobError = async (err: unknown): Promise<unknown> => {
 /** Kích hoạt tải một Blob về máy bằng thẻ <a download>; thu hồi URL chậm một nhịp để trình duyệt kịp bắt đầu tải. */
 export const saveBlob = (blob: Blob, fileName: string): void => {
   // Bỏ ký tự không hợp lệ trong tên file (Windows/macOS) để tên tải về không bị đổi lung tung
-  // eslint-disable-next-line no-control-regex
+  // eslint-disable-next-line no-control-regex -- cố ý loại ký tự điều khiển (\u0000-\u001f) khỏi tên file
   const safeName = fileName.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').trim() || 'download';
   const objectUrl = URL.createObjectURL(blob);
   const a = document.createElement('a');

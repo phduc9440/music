@@ -4,12 +4,14 @@ import type { FormEvent } from 'react';
 import { useNavigate } from '../../../routes/useTransitionNavigate';
 import { toast } from 'react-toastify';
 import ComposerDatalist from '../../../components/composers/ComposerDatalist';
-import { importApi, playlistApi, showApi, tagApi, teamApi } from '../../../services';
-import type { Playlist, Show, Tag, Team } from '../../../types';
+import { importApi, albumApi, showApi, tagApi, teamApi } from '../../../services';
+import type { Album, Show, Tag, Team } from '../../../types';
 import {
   formatSize,
+  getErrorCode,
   getExtension,
   getUploadErrorMessage,
+  IMPORT_MAX_XML_BYTES,
   MAX_COMPOSER,
   MAX_TITLE,
   titleFromFileName,
@@ -28,10 +30,18 @@ const IMPORT_EXTENSIONS = ['musicxml', 'xml', 'mxl', 'mid', 'midi'];
 const validateImportFile = (file: File): string => {
   if (!IMPORT_EXTENSIONS.includes(getExtension(file.name))) return t('upload.import.unsupported');
   if (file.size === 0) return t('upload.import.empty');
-  if (file.size > UPLOAD_MAX_FILE_BYTES)
-    return t('upload.import.tooLarge', { max: UPLOAD_MAX_FILE_BYTES / 1024 / 1024 });
+  // .mxl là file nén, .mid không phải XML: chỉ chặn theo trần tải lên, BE kiểm dung lượng sau khi giải nén
+  const isXml = ['musicxml', 'xml'].includes(getExtension(file.name));
+  const max = isXml ? IMPORT_MAX_XML_BYTES : UPLOAD_MAX_FILE_BYTES;
+  if (file.size > max) return t('upload.import.tooLarge', { max: max / 1024 / 1024 });
   return '';
 };
+
+/** Lỗi 2005 ở trang này là MusicXML quá lớn (thường gặp với .mxl, chỉ biết sau khi BE giải nén), trừ file MIDI. */
+const importErrorMessage = (err: unknown, file: File): string =>
+  getErrorCode(err) === 2005 && !['mid', 'midi'].includes(getExtension(file.name))
+    ? t('upload.import.xmlTooLarge', { max: IMPORT_MAX_XML_BYTES / 1024 / 1024 })
+    : getUploadErrorMessage(err);
 
 const MAX_TAGS = 10; // khớp BE (mã lỗi 2302)
 const MAX_FILES = 20;
@@ -49,7 +59,7 @@ interface ImportItem {
   /** Lỗi BE trả về khi nhập file này. */
   error: string;
   scoreId: string | null;
-  inPlaylist: boolean;
+  inAlbum: boolean;
   inShow: boolean;
 }
 
@@ -62,7 +72,7 @@ const makeItem = (file: File): ImportItem => ({
   progress: 0,
   error: '',
   scoreId: null,
-  inPlaylist: false,
+  inAlbum: false,
   inShow: false,
 });
 
@@ -91,8 +101,8 @@ export default function ScoreImport() {
   const [composer, setComposer] = useState('');
   const [allTags, setAllTags] = useState<Tag[]>([]);
   const [tagIds, setTagIds] = useState<string[]>([]);
-  const [playlists, setPlaylists] = useState<Playlist[]>([]);
-  const [playlistId, setPlaylistId] = useState('');
+  const [albums, setAlbums] = useState<Album[]>([]);
+  const [albumId, setAlbumId] = useState('');
   // Thêm vào Show: chỉ nhóm mà tôi vừa thêm được bản nhạc vừa quản lý được show
   const [teams, setTeams] = useState<Team[]>([]);
   const [teamId, setTeamId] = useState('');
@@ -116,10 +126,10 @@ export default function ScoreImport() {
       .list()
       .then((res) => setAllTags(res.data.result))
       .catch(() => setAllTags([]));
-    playlistApi
+    albumApi
       .list()
-      .then((res) => setPlaylists(res.data.result))
-      .catch(() => setPlaylists([]));
+      .then((res) => setAlbums(res.data.result))
+      .catch(() => setAlbums([]));
     teamApi
       .list()
       .then((res) =>
@@ -182,28 +192,28 @@ export default function ScoreImport() {
         patchItem(it.id, { status: 'done', progress: 100, scoreId: res.data.result.scoreId });
       } catch (err) {
         reportPlanLimit(err); // vượt dung lượng gói thì mở hộp "Nâng cấp"; dòng vẫn ghi lỗi để thử lại sau
-        patchItem(it.id, { status: 'failed', error: getUploadErrorMessage(err) });
+        patchItem(it.id, { status: 'failed', error: importErrorMessage(err, it.file) });
       }
     });
 
-    // Thêm vào playlist theo thứ tự đã chọn; bản nào lỗi thì chỉ báo, không làm hỏng các bản khác
-    let playlistFailed = 0;
-    if (playlistId) {
-      const target = playlists.find((p) => p.id === playlistId);
+    // Thêm vào album theo thứ tự đã chọn; bản nào lỗi thì chỉ báo, không làm hỏng các bản khác
+    let albumFailed = 0;
+    if (albumId) {
+      const target = albums.find((p) => p.id === albumId);
       let added = 0;
       for (const id of order) {
         const scoreId = imported.get(id);
         if (!scoreId) continue;
         try {
-          await playlistApi.addScore(playlistId, scoreId);
-          patchItem(id, { inPlaylist: true });
+          await albumApi.addScore(albumId, scoreId);
+          patchItem(id, { inAlbum: true });
           added++;
         } catch {
-          playlistFailed++;
+          albumFailed++;
         }
       }
-      if (added > 0) toast.success(t('upload.import.playlistAdded', { count: added, name: target?.name ?? '' }));
-      if (playlistFailed > 0) toast.error(t('upload.import.playlistAddFailed', { count: playlistFailed }));
+      if (added > 0) toast.success(t('upload.import.albumAdded', { count: added, name: target?.name ?? '' }));
+      if (albumFailed > 0) toast.error(t('upload.import.albumAddFailed', { count: albumFailed }));
     }
 
     // Thêm vào show theo thứ tự đã chọn: bản nhạc vào nhóm trước rồi mới thành bài trong show
@@ -252,7 +262,7 @@ export default function ScoreImport() {
     if (it.status === 'done') {
       return [
         t('upload.import.statusDone'),
-        it.inPlaylist && t('upload.import.inPlaylist'),
+        it.inAlbum && t('upload.import.inAlbum'),
         it.inShow && t('upload.import.inShow'),
       ]
         .filter(Boolean)
@@ -269,7 +279,7 @@ export default function ScoreImport() {
 
   return (
     <div className="sc-page">
-      <main className="sc-container sc-container--form">
+      <main className="sc-container">
         <header className="sc-lib-head">
           <div>
             <h1>{t('upload.import.title')}</h1>
@@ -358,7 +368,7 @@ export default function ScoreImport() {
                 </ul>
               </>
             )}
-            <CreateAlternatives options={['omr', 'blank']} disabled={busy} />
+            <CreateAlternatives options={['omr', 'record', 'blank']} disabled={busy} />
           </section>
 
           <aside className="sc-upload__side">
@@ -398,21 +408,21 @@ export default function ScoreImport() {
             />
             <ComposerDatalist id="im-composer-list" />
 
-            {playlists.length > 0 && (
+            {albums.length > 0 && (
               <>
-                <label className="sc-label sc-upload__field" htmlFor="im-playlist">
-                  {t('upload.import.playlist')}{' '}
+                <label className="sc-label sc-upload__field" htmlFor="im-album">
+                  {t('upload.import.album')}{' '}
                   <span className="sc-upload__optional">({t('scores.request.optional')})</span>
                 </label>
                 <select
-                  id="im-playlist"
+                  id="im-album"
                   className="sc-input"
-                  value={playlistId}
+                  value={albumId}
                   disabled={busy}
-                  onChange={(e) => setPlaylistId(e.target.value)}
+                  onChange={(e) => setAlbumId(e.target.value)}
                 >
-                  <option value="">{t('upload.import.playlistNone')}</option>
-                  {playlists.map((p) => (
+                  <option value="">{t('upload.import.albumNone')}</option>
+                  {albums.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name}
                     </option>
@@ -505,9 +515,9 @@ export default function ScoreImport() {
                 <Link className="sc-btn sc-btn--primary" to="/scores">
                   {t('upload.import.toLibrary')}
                 </Link>
-                {playlistId && (
-                  <Link className="sc-btn" to={`/playlists/${playlistId}`}>
-                    {t('upload.import.toPlaylist')}
+                {albumId && (
+                  <Link className="sc-btn" to={`/albums/${albumId}`}>
+                    {t('upload.import.toAlbum')}
                   </Link>
                 )}
                 {showId && (

@@ -40,7 +40,7 @@ type Tab = 'info' | 'files' | 'tasks' | 'reviews' | 'comments' | 'suggestions' |
  */
 export default function ScoreDetail({ admin = false }: { admin?: boolean }) {
   const location = useLocation();
-  // Người dùng quay lại đúng nơi đã đi từ đó tới (Khám phá, Kho bản nhạc mẫu, Được chia sẻ, playlist...), mặc định là Thư viện
+  // Người dùng quay lại đúng nơi đã đi từ đó tới (Khám phá, Kho bản nhạc mẫu, Được chia sẻ, album...), mặc định là Thư viện
   const back = admin
     ? { to: '/admin/scores', label: t('common.nav.back') }
     : getBackTarget(location.state, { to: '/scores', label: t('common.nav.items.library') });

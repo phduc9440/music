@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import InfoHint from '../../ui/InfoHint';
 import {
   CHORD_CREATIVITIES,
   CHORD_DENSITIES,
@@ -131,7 +132,6 @@ export default function ChordSuggestDialog({ scoreId, onClose, onCompleted, allH
   const unlimited = sub?.status === 'UNLIMITED';
   const limits = sub?.limits;
   const locked = (value: string) => !!sub && !unlimited && !limits?.chordAdvanced && ADVANCED.has(value);
-  const anyLocked = !!sub && !unlimited && !limits?.chordAdvanced;
   const quota = unlimited ? null : (limits?.chordGenerationsPerMonth ?? null);
   const left = quota == null ? null : Math.max(0, quota - (sub?.chordGenerationsUsed ?? 0));
   const options = unlimited ? 3 : Math.min(3, Math.max(1, limits?.chordOptions ?? 3));
@@ -200,17 +200,12 @@ export default function ChordSuggestDialog({ scoreId, onClose, onCompleted, allH
 
   return (
     <Modal title={t('chords.dialog.title')} onClose={onClose} className="cs-modal">
-      <p className="cs-hint">
-        {t('chords.dialog.hint')} {/* CH-13: số phương án theo gói của người bấm, không hứa 3 cho mọi gói */}
-        {sub &&
-          (options > 1
-            ? t('chords.dialog.optionsMany', { options, letters: ['A', 'B', 'C'].slice(0, options).join(', ') })
-            : t('chords.dialog.optionsOne'))}
-      </p>
-
       {melodies.length > 1 && (
         <label className="cs-melody">
-          <span className="sc-label">{t('chords.dialog.melodyLabel')}</span>
+          <span className="sc-label">
+            {t('chords.dialog.melodyLabel')}
+            <InfoHint text={t('chords.dialog.melodyHint')} />
+          </span>
           <select
             className="sc-input"
             value={melody}
@@ -223,12 +218,26 @@ export default function ChordSuggestDialog({ scoreId, onClose, onCompleted, allH
               </option>
             ))}
           </select>
-          <span className="cs-hint">{t('chords.dialog.melodyHint')}</span>
         </label>
       )}
 
       <fieldset className="cs-styles" disabled={busy}>
-        <legend className="sc-label">{t('chords.dialog.styleLabel')}</legend>
+        <legend className="sc-label">
+          {t('chords.dialog.styleLabel')}
+          {/* CH-13: số phương án theo gói của người bấm, không hứa 3 cho mọi gói */}
+          <InfoHint
+            text={`${t('chords.dialog.hint')} ${
+              sub
+                ? options > 1
+                  ? t('chords.dialog.optionsMany', {
+                      options,
+                      letters: ['A', 'B', 'C'].slice(0, options).join(', '),
+                    })
+                  : t('chords.dialog.optionsOne')
+                : ''
+            }`.trim()}
+          />
+        </legend>
         {CHORD_STYLES.map((value) => (
           <label
             key={value}
@@ -242,11 +251,13 @@ export default function ChordSuggestDialog({ scoreId, onClose, onCompleted, allH
               onChange={() => pick(value, setStyle)}
             />
             <span className="cs-style__text">
-              <strong>{t(`chords.styles.${value}.name`)}</strong>
-              <span>{t(`chords.styles.${value}.description`)}</span>
+              <strong>
+                {t(`chords.styles.${value}.name`)}
+                <InfoHint text={t(`chords.styles.${value}.description`)} />
+              </strong>
             </span>
             {locked(value) && (
-              <span className="cs-lock">
+              <span className="cs-lock" title={t('chords.dialog.lockedHint')}>
                 <Icon name="lock" size={14} />
                 {t('chords.dialog.lockedBadge')}
               </span>
@@ -302,13 +313,6 @@ export default function ChordSuggestDialog({ scoreId, onClose, onCompleted, allH
         </fieldset>
       </div>
 
-      {anyLocked && (
-        <p className="cs-hint cs-locked-hint">
-          <Icon name="lock" size={14} />
-          {t('chords.dialog.lockedHint')}
-        </p>
-      )}
-
       {melodyIssues.length > 0 && (
         <p className="cs-hint cs-locked-hint" role="status">
           <Icon name="alert" size={14} />
@@ -345,8 +349,10 @@ export default function ChordSuggestDialog({ scoreId, onClose, onCompleted, allH
 
       {harmonized && (
         <div className="cs-harmonized" role="status">
-          <strong>{t('chords.dialog.harmonizedTitle')}</strong>
-          <p className="cs-hint">{t('chords.dialog.harmonizedHint')}</p>
+          <strong>
+            {t('chords.dialog.harmonizedTitle')}
+            <InfoHint text={t('chords.dialog.harmonizedHint')} />
+          </strong>
           {onClearAll && (
             <button
               type="button"
@@ -366,9 +372,9 @@ export default function ChordSuggestDialog({ scoreId, onClose, onCompleted, allH
           <p className="cs-running">
             <span className="cs-spinner" aria-hidden="true" />
             {t('chords.dialog.running')}
+            <InfoHint text={t('chords.dialog.closeHint')} />
           </p>
         )}
-        {running && <p className="cs-hint">{t('chords.dialog.closeHint')}</p>}
       </div>
 
       {error && (

@@ -1,6 +1,7 @@
 package com.ptit.music_be.service.admin.impl;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -18,11 +19,14 @@ import org.springframework.transaction.annotation.Transactional;
 import com.ptit.music_be.dto.enums.billing.PaymentKind;
 import com.ptit.music_be.dto.enums.billing.PaymentStatus;
 import com.ptit.music_be.dto.response.admin.RevenueResponse;
+import com.ptit.music_be.dto.response.billing.PaymentEventResponse;
 import com.ptit.music_be.dto.response.billing.PaymentOrderResponse;
 import com.ptit.music_be.dto.response.common.PageResponse;
 import com.ptit.music_be.entity.PaymentOrder;
 import com.ptit.music_be.exception.AppException;
 import com.ptit.music_be.exception.code.BillingErrorCode;
+import com.ptit.music_be.repository.auth.MemberRepository;
+import com.ptit.music_be.repository.billing.PaymentEventRepository;
 import com.ptit.music_be.repository.billing.PaymentOrderRepository;
 import com.ptit.music_be.service.admin.AdminPaymentService;
 import com.ptit.music_be.service.billing.SubscriptionService;
@@ -45,6 +49,8 @@ public class AdminPaymentServiceImpl implements AdminPaymentService {
 
     PaymentOrderRepository orderRepository;
     SubscriptionService subscriptionService;
+    MemberRepository memberRepository;
+    PaymentEventRepository eventRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -105,13 +111,19 @@ public class AdminPaymentServiceImpl implements AdminPaymentService {
 
     @Override
     @Transactional(readOnly = true)
-    public PageResponse<PaymentOrderResponse> orders(PaymentStatus status, PaymentKind kind, int page, int size) {
+    public PageResponse<PaymentOrderResponse> orders(
+            PaymentStatus status, PaymentKind kind, boolean needsReview, int page, int size) {
         int safeSize = size <= 0 ? 20 : Math.min(size, MAX_PAGE_SIZE);
         PageRequest pageable = PageRequest.of(Math.max(page, 0), safeSize, Sort.by(Sort.Direction.DESC, "createdAt"));
-        Page<PaymentOrder> result = orderRepository.search(status, kind, pageable);
+        Page<PaymentOrder> result = orderRepository.search(status, kind, needsReview, pageable);
+        java.util.Set<String> flagged = needsReviewIds(result.getContent());
         return PageResponse.<PaymentOrderResponse>builder()
                 .content(result.getContent().stream()
-                        .map(o -> PaymentServiceImpl.toResponse(o, true))
+                        .map(o -> {
+                            PaymentOrderResponse r = PaymentServiceImpl.toResponse(o, true);
+                            r.setNeedsReview(flagged.contains(o.getId()));
+                            return r;
+                        })
                         .toList())
                 .pageNumber(result.getNumber())
                 .pageSize(result.getSize())
@@ -124,6 +136,8 @@ public class AdminPaymentServiceImpl implements AdminPaymentService {
     @Override
     @Transactional
     public PaymentOrderResponse refund(String orderId) {
+        // Thứ tự khóa member → order như IPN (revoke khóa lại member trong cùng giao dịch)
+        orderRepository.findMemberIdById(orderId).ifPresent(memberRepository::findByIdForUpdate);
         PaymentOrder order = orderRepository
                 .findByIdForUpdate(orderId)
                 .orElseThrow(() -> new AppException(BillingErrorCode.PAYMENT_ORDER_NOT_EXISTED));
@@ -135,5 +149,61 @@ public class AdminPaymentServiceImpl implements AdminPaymentService {
         subscriptionService.revoke(
                 order.getMember().getId(), order.getPlan(), order.getPeriod().duration());
         return PaymentServiceImpl.toResponse(order, true);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public java.util.List<PaymentEventResponse> events(String orderId) {
+        if (!orderRepository.existsById(orderId == null ? "" : orderId)) {
+            throw new AppException(BillingErrorCode.PAYMENT_ORDER_NOT_EXISTED);
+        }
+        return eventRepository.findByOrderIdOrderByCreatedAtAsc(orderId).stream()
+                .map(e -> PaymentEventResponse.builder()
+                        .id(e.getId())
+                        .source(e.getSource().name())
+                        .result(e.getResult())
+                        .payload(e.getPayload())
+                        .clientIp(e.getClientIp())
+                        .createdAt(e.getCreatedAt())
+                        .build())
+                .toList();
+    }
+
+    /**
+     * Các đơn trong trang cần xem lại (P-04): xem {@link PaymentOrder#paidCloseTo}. Một câu truy vấn cho cả trang: lấy đơn
+     * đã trả của các người mua trong khoảng bao quanh các đơn của trang rồi so trong bộ nhớ.
+     */
+    private java.util.Set<String> needsReviewIds(List<PaymentOrder> page) {
+        List<PaymentOrder> paid = page.stream()
+                .filter(o -> o.getPaidAt() != null
+                        && (o.getStatus() == PaymentStatus.PAID || o.getStatus() == PaymentStatus.REFUNDED))
+                .toList();
+        if (paid.isEmpty()) {
+            return java.util.Set.of();
+        }
+        LocalDateTime paidFrom = paid.stream()
+                .map(PaymentOrder::reviewPaidFrom)
+                .min(LocalDateTime::compareTo)
+                .orElseThrow();
+        LocalDateTime expiresTo = paid.stream()
+                .map(PaymentOrder::reviewExpiresTo)
+                .max(LocalDateTime::compareTo)
+                .orElseThrow();
+        java.util.Set<String> memberIds =
+                paid.stream().map(o -> o.getMember().getId()).collect(java.util.stream.Collectors.toSet());
+        java.util.Map<String, List<PaymentOrder>> byMember =
+                orderRepository.findPaidOfMembers(memberIds, paidFrom, expiresTo).stream()
+                        .collect(java.util.stream.Collectors.groupingBy(
+                                o -> o.getMember().getId()));
+        java.util.Set<String> flagged = new java.util.HashSet<>();
+        for (PaymentOrder o : paid) {
+            for (PaymentOrder other : byMember.getOrDefault(o.getMember().getId(), List.of())) {
+                if (!other.getId().equals(o.getId()) && o.paidCloseTo(other)) {
+                    flagged.add(o.getId());
+                    break;
+                }
+            }
+        }
+        return flagged;
     }
 }

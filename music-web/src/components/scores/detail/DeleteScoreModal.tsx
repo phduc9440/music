@@ -72,7 +72,7 @@ export default function DeleteScoreModal({ scoreId, title, moderating = false, o
     if (!skipped || autoRan.current) return;
     autoRan.current = true; // StrictMode chạy effect hai lần
     void handleDelete();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ tự xóa một lần khi được bỏ qua hộp xác nhận
   }, [skipped]);
 
   if (skipped && !error) return null;

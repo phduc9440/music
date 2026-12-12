@@ -1,10 +1,4 @@
-.studio-report__grade {
-  align-self: center;
-  color: var(--ui-primary);
-  font-size: 1.4rem;
-}
-
-/* bên phải đầu báo cáo: điểm, dưới là hai nút (xem bản nhạc, luyện tập lại) */
+/* bên phải đầu báo cáo là hai nút hành động */
 .studio-report__head-side {
   display: grid;
   justify-items: end;

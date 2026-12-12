@@ -56,6 +56,8 @@ public class PlaybackServiceImpl implements PlaybackService {
         }
 
         scoreCounterRepository.incrementViewCount(scoreId);
+        // Ghi thêm theo ngày để xếp "Top" theo tuần / tháng / năm
+        scoreCounterRepository.addDailyView(scoreId, java.time.LocalDate.now());
         return new ViewCountResponse(currentCount(scoreId), true);
     }
 

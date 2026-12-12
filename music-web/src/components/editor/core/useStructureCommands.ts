@@ -100,15 +100,19 @@ export function useStructureCommands(core: EditorCore, setInputDuration: (choice
   const editTuplet = useCallback(
     (op: TupletOp) => {
       if (!canEdit) return;
-      const target = doc.notes.find((n) => selection.has(n.id));
+      // theo thứ tự trên bản nhạc, không theo thứ tự bấm chọn
+      const picked = doc.notes.filter((n) => selection.has(n.id));
+      const target = picked[0];
       if (!target) {
         commit({ ok: false, reason: 'noMeasure' }, false);
         return;
       }
-      const result =
-        op.kind === 'make' ? makeTuplet(doc, target.id, op.actual, op.normal) : removeTuplet(doc, target.id);
+      const ids = picked.map((n) => n.id);
+      const result = op.kind === 'make' ? makeTuplet(doc, ids, op.actual, op.normal) : removeTuplet(doc, target.id);
       commit(result, false);
       if (!result.ok || op.kind !== 'make') return;
+      // gộp nốt sẵn có thì không có dấu lặng nào cần điền
+      if ((result.command.changedIds ?? []).every((id) => !doc.getInfo(id)?.isRest)) return;
       // Chùm mới toàn dấu lặng: đặt trường độ nhập bằng hình nốt của chùm để gõ A–G là điền nốt vào chùm luôn
       const first = doc.getInfo(result.command.selectAfter?.[0] ?? '');
       const type = first?.element.querySelector(':scope > type')?.textContent?.trim() ?? '';

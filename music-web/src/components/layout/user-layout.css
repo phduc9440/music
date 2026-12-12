@@ -279,6 +279,25 @@
   color: var(--ui-primary);
 }
 
+.app-search__text.has-value {
+  color: var(--ui-text);
+  font-weight: 600;
+}
+
+.app-search__scope {
+  flex: none;
+  max-width: 40%;
+  padding: 0.1rem 0.6rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--ui-primary-soft);
+  color: var(--ui-primary);
+  font-size: var(--ui-text-xs);
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .app-search__text {
   flex: 1;
   min-width: 0;
@@ -470,6 +489,23 @@
   }
 }
 
+/* Đang xem kết quả tìm kiếm: ô tìm mở rộng vừa đủ để thấy từ khóa đã gõ (nhãn loại chỉ hiện khi đủ rộng, từ 1441px) */
+@media (min-width: 1181px) and (max-width: 1440px) {
+  .app-search--filled {
+    width: 190px;
+    padding: 0 0.85rem;
+    justify-content: flex-start;
+  }
+
+  .app-search--filled .app-search__text {
+    display: block;
+  }
+
+  .app-search__scope {
+    display: none;
+  }
+}
+
 /* màn vừa (trước khi đổi sang menu ☰): bỏ chữ thương hiệu, thu khoảng cách để ba nhóm menu vẫn vừa một hàng */
 @media (min-width: 901px) and (max-width: 1100px) {
   .app-header__inner:not(.app-header__inner--guest) {
@@ -649,7 +685,7 @@
 
 /* ---- khung cho khách chưa đăng nhập (GuestLayout): điều hướng phẳng, không có tìm kiếm và nút tạo ---- */
 .app-nav--guest {
-  justify-content: flex-start;
+  justify-content: center;
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -662,8 +698,23 @@
   gap: 0.5rem;
 }
 
+/* Màn rộng: menu nằm đúng giữa thanh (hai bên chia đều), không lệch theo độ rộng của logo hay các nút bên phải */
+@media (min-width: 1100px) {
+  .app-header__inner--guest {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  }
+
+  .app-header__inner--guest .app-header__right {
+    justify-content: flex-end;
+  }
+}
+
 @media (max-width: 720px) {
-  /* Điện thoại: thương hiệu và nút ở hàng trên, các mục điều hướng xuống hàng dưới và cuộn ngang */
+  /* Điện thoại: thương hiệu và nút ở hàng trên, các mục điều hướng xuống hàng dưới và cuộn ngang (bắt đầu từ trái để cuộn được) */
+  .app-nav--guest {
+    justify-content: flex-start;
+  }
+
   .app-header__inner--guest {
     height: auto;
     grid-template-columns: minmax(0, 1fr) auto;

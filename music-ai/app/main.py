@@ -18,10 +18,11 @@ from app import storage
 from app.analysis.diff import diff_files
 from app.chords import ChordError
 from app.chords.generate import generate_file, option_path
-from app.config import get_settings
+from app.config import DEFAULT_INTERNAL_KEY, get_settings
 from app.convert.errors import ConversionError
 from app.convert.kern import kern_file_to_musicxml_file
 from app.convert.midi import musicxml_file_to_midi_file
+from app.convert.midi_import import midi_file_to_musicxml_file
 from app.convert.normalize import normalize_musicxml_file
 from app.convert.prepare import prepare_musicxml
 from app.jobs import JobManager, QueueFullError
@@ -32,6 +33,7 @@ from app.schemas import (
     DiffRequest,
     JobRequest,
     KernToMusicXmlRequest,
+    MidiToMusicXmlRequest,
     MusicXmlToMidiRequest,
     NormalizeRequest,
     PrepareRequest,
@@ -47,6 +49,8 @@ manager = JobManager()
 async def lifespan(_: FastAPI):
     settings = get_settings()
     log.info("STORAGE_ROOT = %s, JAVA_BASE_URL = %s", settings.storage_root, settings.java_base_url)
+    if settings.internal_key == DEFAULT_INTERNAL_KEY:
+        log.warning("Đang dùng INTERNAL_KEY mặc định. Hãy đặt INTERNAL_KEY giống AI_INTERNAL_KEY của music-be.")
     # Nạp Transcoda một lần ở luồng nền (đặc tả mục 2.3): dịch vụ lên ngay, /health báo modelLoaded khi xong
     get_recognizer().start_loading()
     manager.start()
@@ -155,6 +159,29 @@ def convert_musicxml_to_midi(body: MusicXmlToMidiRequest) -> dict:
     return {"outPath": body.outPath, "notes": stats.notes, "tracks": stats.tracks, "seconds": stats.seconds}
 
 
+@app.post("/convert/midi-to-musicxml", dependencies=[Depends(require_internal_key)])
+def convert_midi_to_musicxml(body: MidiToMusicXmlRequest) -> dict:
+    """MIDI người dùng nhập -> MusicXML đã chuẩn hóa, đồng bộ. Java gọi khi máy chủ không có MuseScore.
+
+    Trả metadata như ``/convert/kern-to-musicxml``. MIDI hỏng, không có nốt hoặc thiếu music21: 422 kèm lý do.
+    """
+    try:
+        result = midi_file_to_musicxml_file(
+            storage.resolve(body.midiPath), storage.resolve(body.outPath), body.tempoBpm
+        )
+    except ConversionError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {
+        "outPath": body.outPath,
+        "measureCount": result.measure_count,
+        "staffCount": result.staff_count,
+        "keySignature": result.key_signature,
+        "timeSignature": result.time_signature,
+        "tempoBpm": result.tempo_bpm,
+        "warnings": result.warnings,
+    }
+
+
 @app.post("/convert/prepare", dependencies=[Depends(require_internal_key)])
 def convert_prepare(body: PrepareRequest) -> dict:
     """Chuẩn bị MusicXML trước khi MuseScore xuất file: dịch giọng, đổi tempo, chọn tay, đặt/ẩn tiêu đề, bỏ hợp âm.
@@ -248,7 +275,12 @@ def chords_generate(body: ChordGenerateRequest) -> dict:
         "keptExisting": result.kept_existing,
         "seed": result.seed,
         "options": [
-            {"outPath": str(option_path(PurePosixPath(body.outPath), i)), "filled": o.filled, "score": o.score}
+            {
+                "outPath": str(option_path(PurePosixPath(body.outPath), i)),
+                "filled": o.filled,
+                "score": o.score,
+                "fit": o.fit,
+            }
             for i, o in enumerate(result.options)
         ],
     }

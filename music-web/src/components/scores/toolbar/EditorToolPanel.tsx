@@ -44,8 +44,11 @@ import {
 } from './ToolIcons';
 import { IconRedo, IconSave, IconUndo } from '../viewer/ViewerIcons';
 import { isMac } from '../../../utils/platform';
+import InfoHint from '../../ui/InfoHint';
 
 interface Props {
+  /** side: bảng dọc (điện thoại: bottom sheet); ribbon: thanh ngang trên bản nhạc (màn hình từ 768px). */
+  layout?: 'side' | 'ribbon';
   /** Chỉ dùng cho Mobile: bảng công cụ đang mở dạng bottom sheet. */
   open: boolean;
   onClose: () => void;
@@ -319,6 +322,27 @@ interface ToolSection {
   extra?: ReactNode;
 }
 
+/** Thanh ngang: các nhóm luôn hiện ở hàng trên (chỉ phần nút biểu tượng); các nhóm khác mở bằng nút ở hàng dưới. */
+const RIBBON_CORE = ['mode', 'pitch', 'duration', 'symbols'];
+const RIBBON_TAB_KEY = 'scorewise.editor.ribbonTab';
+
+const loadRibbonTab = (): string | null => {
+  try {
+    return localStorage.getItem(RIBBON_TAB_KEY);
+  } catch {
+    return null;
+  }
+};
+
+const saveRibbonTab = (id: string | null): void => {
+  try {
+    if (id) localStorage.setItem(RIBBON_TAB_KEY, id);
+    else localStorage.removeItem(RIBBON_TAB_KEY);
+  } catch {
+    // trình duyệt chặn localStorage: chỉ không nhớ được nhóm đang mở
+  }
+};
+
 /** Nút có biểu tượng và nhãn nhỏ bên dưới. */
 function IconTool({
   icon,
@@ -341,6 +365,7 @@ function IconTool({
  * Thu gọn và tìm kiếm chỉ áp dụng ở Desktop; iPad và Mobile luôn trải các nhóm như trước.
  */
 export default function EditorToolPanel({
+  layout = 'side',
   open,
   onClose,
   hasSelection,
@@ -376,6 +401,7 @@ export default function EditorToolPanel({
   const [expanded, setExpanded] = useState<string[]>(loadOpen);
   const [query, setQuery] = useState('');
   const [sectionText, setSectionText] = useState('');
+  const [ribbonTab, setRibbonTab] = useState<string | null>(loadRibbonTab);
   const wide = useMediaQuery('(min-width: 1280px)');
   const tools = useSidebarResize({
     storageKey: 'scorewise.editor.toolsLayout',
@@ -386,7 +412,8 @@ export default function EditorToolPanel({
   });
   const rail = wide && tools.collapsed;
   const words = normalize(query.trim()).split(/\s+/).filter(Boolean);
-  const searching = wide && words.length > 0;
+  // Bảng dọc chỉ có ô tìm trên máy tính; thanh ngang thì luôn có
+  const searching = (wide || layout === 'ribbon') && words.length > 0;
   const matches = (text: string): boolean => {
     const hay = normalize(text);
     return words.every((word) => hay.includes(word));
@@ -928,6 +955,122 @@ export default function EditorToolPanel({
     })
     .filter(({ blocks }) => !searching || blocks.length > 0);
 
+  const blockRow = (block: ToolBlock, index: number) => (
+    <div key={index} className="sv-ribbon__block">
+      {block.sub && <span className="sv-ribbon__sub">{block.sub}</span>}
+      <div className={`sv-ribbon__row${block.kind === 'text' ? ' sv-ribbon__row--text' : ''}`}>
+        {block.entries.map((entry) => (
+          <Fragment key={entry.key}>{entry.node}</Fragment>
+        ))}
+      </div>
+    </div>
+  );
+
+  if (layout === 'ribbon') {
+    const core = RIBBON_CORE.map((id) => sections.find((section) => section.id === id)).filter(
+      (section): section is ToolSection => section !== undefined,
+    );
+    // Hàng dưới: phần còn lại của nhóm chính (vd. Chùm của Trường độ) và các nhóm khác; Thao tác đã có trên thanh đầu
+    const tabs: ToolSection[] = sections.flatMap((section) => {
+      if (section.id === 'actions') return [];
+      if (!RIBBON_CORE.includes(section.id)) return [section];
+      const rest = section.blocks.filter((block) => block.kind !== 'icon');
+      if (rest.length === 0) return [];
+      const title = rest[0].sub?.replace(/\s*\(.*\)\s*$/, '') || section.title;
+      return [{ ...section, id: `${section.id}-more`, title, blocks: rest, extra: undefined }];
+    });
+    const active = searching ? undefined : tabs.find((tab) => tab.id === ribbonTab);
+    const chooseTab = (id: string) => {
+      const next = ribbonTab === id ? null : id;
+      setRibbonTab(next);
+      saveRibbonTab(next);
+    };
+    const pitch = sections.find((section) => section.id === 'pitch');
+
+    return (
+      <section className="sv-ribbon" aria-label={t('editor.tool.panel')}>
+        <div className="sv-ribbon__main">
+          {core.map((section) => (
+            <div
+              key={section.id}
+              className={`sv-ribbon__group sv-ribbon__group--${section.id}`}
+              role="group"
+              aria-label={section.title}
+            >
+              <div className="sv-ribbon__tools">
+                {section.blocks
+                  .filter((block) => block.kind === 'icon')
+                  .flatMap((block) => block.entries)
+                  .map((entry) => (
+                    <Fragment key={entry.key}>{entry.node}</Fragment>
+                  ))}
+              </div>
+              <span className="sv-ribbon__caption" aria-hidden="true">
+                {section.title}
+              </span>
+            </div>
+          ))}
+        </div>
+        <div className="sv-ribbon__bar">
+          <div className="sv-ribbon__tabs" role="group" aria-label={t('editor.tool.moreGroups')}>
+            {tabs.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                className={`sv-ribbon__tab${active?.id === tab.id ? ' is-active' : ''}`}
+                aria-expanded={active?.id === tab.id}
+                aria-controls="sv-ribbon-panel"
+                onClick={() => chooseTab(tab.id)}
+              >
+                {tab.title}
+              </button>
+            ))}
+          </div>
+          {pitch?.extra}
+          <input
+            className="sv-ribbon__search"
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && query) {
+                e.stopPropagation();
+                setQuery('');
+              }
+            }}
+            placeholder={t('editor.tool.searchPlaceholder')}
+            aria-label={t('editor.tool.searchAria')}
+          />
+        </div>
+        {(active || searching) && (
+          <div id="sv-ribbon-panel" className="sv-ribbon__panel">
+            {searching ? (
+              visible.length === 0 ? (
+                <p className="sv-tools__empty" role="status">
+                  {t('editor.tool.empty', { query: query.trim() })}
+                </p>
+              ) : (
+                visible.map(({ section, blocks }) => (
+                  <div key={section.id} className="sv-ribbon__result">
+                    <span className="sv-ribbon__result-title">{section.title}</span>
+                    {blocks.map(blockRow)}
+                  </div>
+                ))
+              )
+            ) : (
+              active && (
+                <>
+                  {active.blocks.map(blockRow)}
+                  {active.extra}
+                </>
+              )
+            )}
+          </div>
+        )}
+      </section>
+    );
+  }
+
   return (
     <>
       {open && <div className="sv-sheet-backdrop" onClick={onClose} aria-hidden="true" />}
@@ -938,12 +1081,14 @@ export default function EditorToolPanel({
       >
         {rail && <SidebarRail name={t('editor.tool.panel')} side="left" onExpand={tools.expand} />}
         <div className="sv-tools__head">
-          <strong>{t('editor.tool.panel')}</strong>
+          <strong>
+            {t('editor.tool.panel')}
+            <InfoHint text={t('editor.tool.note')} />
+          </strong>
           <button className="sc-btn sv-tools__close" onClick={onClose}>
             {t('common.close')}
           </button>
         </div>
-        <p className="sv-tools__note">{t('editor.tool.note')}</p>
         <div className="sv-tools__search">
           <input
             type="search"

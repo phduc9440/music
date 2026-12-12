@@ -24,6 +24,8 @@ import com.ptit.music_be.entity.PaymentOrder;
 import com.ptit.music_be.entity.Plan;
 import com.ptit.music_be.exception.AppException;
 import com.ptit.music_be.exception.code.BillingErrorCode;
+import com.ptit.music_be.repository.auth.MemberRepository;
+import com.ptit.music_be.repository.billing.PaymentEventRepository;
 import com.ptit.music_be.repository.billing.PaymentOrderRepository;
 import com.ptit.music_be.service.billing.SubscriptionService;
 
@@ -31,7 +33,10 @@ class AdminPaymentServiceImplTest {
 
     private final PaymentOrderRepository orders = mock(PaymentOrderRepository.class);
     private final SubscriptionService subscriptions = mock(SubscriptionService.class);
-    private final AdminPaymentServiceImpl service = new AdminPaymentServiceImpl(orders, subscriptions);
+    private final MemberRepository members = mock(MemberRepository.class);
+    private final PaymentEventRepository eventRepository = mock(PaymentEventRepository.class);
+    private final AdminPaymentServiceImpl service =
+            new AdminPaymentServiceImpl(orders, subscriptions, members, eventRepository);
 
     private final Member buyer = Member.builder().id("m").email("a@x.com").build();
     private final Plan pro = Plan.builder().id("p").code("PRO").name("Pro").build();
@@ -46,6 +51,7 @@ class AdminPaymentServiceImplTest {
                 .provider(PaymentProviderType.VNPAY)
                 .status(status)
                 .paidAt(paidAt)
+                .expiresAt((paidAt == null ? LocalDateTime.now() : paidAt).plusMinutes(10))
                 .build();
     }
 
@@ -58,6 +64,83 @@ class AdminPaymentServiceImplTest {
 
         assertEquals(PaymentStatus.REFUNDED, o.getStatus());
         verify(subscriptions).revoke("m", pro, BillingPeriod.MONTH.duration());
+    }
+
+    @Test
+    void refundLocksMemberBeforeOrder() {
+        PaymentOrder o = order(PaymentStatus.PAID, 99000, LocalDateTime.now());
+        when(orders.findMemberIdById("o")).thenReturn(Optional.of("m"));
+        when(orders.findByIdForUpdate("o")).thenReturn(Optional.of(o));
+
+        service.refund("o");
+
+        var inOrder = org.mockito.Mockito.inOrder(orders, members);
+        inOrder.verify(orders).findMemberIdById("o");
+        inOrder.verify(members).findByIdForUpdate("m");
+        inOrder.verify(orders).findByIdForUpdate("o");
+    }
+
+    @Test
+    void eventsListsLogOfExistingOrderOnly() {
+        when(orders.existsById("o")).thenReturn(true);
+        when(eventRepository.findByOrderIdOrderByCreatedAtAsc("o"))
+                .thenReturn(List.of(com.ptit.music_be.entity.PaymentEvent.builder()
+                        .id("e1")
+                        .source(com.ptit.music_be.dto.enums.billing.PaymentEventSource.IPN)
+                        .result("OK")
+                        .payload("{}")
+                        .clientIp("203.0.113.1")
+                        .build()));
+
+        var events = service.events("o");
+
+        assertEquals(1, events.size());
+        assertEquals("IPN", events.get(0).getSource());
+        assertEquals("203.0.113.1", events.get(0).getClientIp());
+        AppException e = assertThrows(AppException.class, () -> service.events("missing"));
+        assertEquals(BillingErrorCode.PAYMENT_ORDER_NOT_EXISTED, e.getErrorCode());
+    }
+
+    @Test
+    void ordersFlagsOnlyPaymentsOfSameMemberWithin30Minutes() {
+        LocalDateTime now = LocalDateTime.now();
+        PaymentOrder first = order(PaymentStatus.PAID, 99000, now);
+        first.setId("o1");
+        PaymentOrder second = order(PaymentStatus.PAID, 99000, now.plusMinutes(10));
+        second.setId("o2");
+        PaymentOrder later = order(PaymentStatus.PAID, 99000, now.plusHours(3));
+        later.setId("o3");
+        when(orders.search(any(), any(), org.mockito.ArgumentMatchers.anyBoolean(), any()))
+                .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(later, second, first)));
+        when(orders.findPaidOfMembers(any(), any(), any())).thenReturn(List.of(first, second, later));
+
+        var page = service.orders(null, null, false, 0, 20).getContent();
+
+        assertEquals(
+                List.of(false, true, true),
+                page.stream().map(r -> r.getNeedsReview()).toList());
+    }
+
+    /** Đơn xác nhận muộn 3 giờ vẫn bị gắn cờ nếu đơn kia được mua trong lúc nó còn chờ. */
+    @Test
+    void ordersFlagsOrderConfirmedHoursAfterANewerOne() {
+        LocalDateTime now = LocalDateTime.now();
+        PaymentOrder late = order(PaymentStatus.PAID, 99000, now);
+        late.setId("late");
+        late.setExpiresAt(now.minusHours(3));
+        PaymentOrder newer = order(PaymentStatus.PAID, 99000, now.minusHours(1));
+        newer.setId("newer");
+        PaymentOrder after = order(PaymentStatus.PAID, 99000, now.plusHours(2));
+        after.setId("after");
+        when(orders.search(any(), any(), org.mockito.ArgumentMatchers.anyBoolean(), any()))
+                .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(after, newer, late)));
+        when(orders.findPaidOfMembers(any(), any(), any())).thenReturn(List.of(late, newer, after));
+
+        assertEquals(
+                List.of(false, true, true),
+                service.orders(null, null, false, 0, 20).getContent().stream()
+                        .map(r -> r.getNeedsReview())
+                        .toList());
     }
 
     @Test

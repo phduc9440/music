@@ -1,30 +1,38 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'react-toastify';
 import { useNavigate } from '../../routes/useTransitionNavigate';
+import { useDialog } from '../../components/ui/dialog-context';
 import { translateError } from '../../i18n/core';
 import { billingApi } from '../../services';
-import type { MySubscription, PlanAudience, PlanInfo } from '../../types';
+import type { HeldSubscription, MySubscription, PlanAudience, PlanInfo } from '../../types';
 import { isGuest } from '../../utils/session';
 import { formatDate, formatNumber, t } from '../../i18n/core';
 import Skeleton from '../../components/ui/Skeleton';
 import LimitList from './LimitList';
 import { maxYearlyPercent, yearlySaving } from './yearlySaving';
+import { useCheckoutRedirect } from './useCheckoutRedirect';
 import '../../components/scores/scores.css';
 import './billing.css';
+import InfoHint from '../../components/ui/InfoHint';
 
 type Period = 'MONTH' | 'YEAR';
 
 const AUDIENCES: PlanAudience[] = ['PERSONAL', 'TEAM'];
+
+/** Số ngày còn lại tới hạn (làm tròn lên, ít nhất 1): gọi lúc bấm nút, không trong lúc render. */
+const daysLeft = (expiresAt: string): number =>
+  Math.max(1, Math.ceil((new Date(expiresAt).getTime() - Date.now()) / 86_400_000));
 
 /** Trang /pricing: so sánh các gói (mục 7.2) và mua gói qua cổng thanh toán (mục 7.4). */
 export default function Pricing() {
   const [plans, setPlans] = useState<PlanInfo[] | null>(null);
   const [mine, setMine] = useState<MySubscription | null>(null);
   const [period, setPeriod] = useState<Period>('MONTH');
-  const [buying, setBuying] = useState<string | null>(null);
+  const { busy: buying, start: startBuying, release: releaseBuying } = useCheckoutRedirect<string>();
   // Khách chưa đăng nhập xem được bảng giá; nút mua dẫn tới đăng nhập rồi quay lại đây
   const guest = isGuest();
   const navigate = useNavigate();
+  const { confirm } = useDialog();
 
   useEffect(() => {
     billingApi
@@ -62,20 +70,42 @@ export default function Pricing() {
     return plan.code === 'FREE' && !heldInGroup('PERSONAL');
   };
 
+  /**
+   * Đổi gói trong nhóm đang có gói: gói cũ dừng ngay khi thanh toán xong, phần ngày còn lại không quy đổi (chính sách đã
+   * chốt, P-09). Hỏi lại trước khi sang cổng, kèm số ngày sẽ mất.
+   */
+  const confirmSwitch = (plan: PlanInfo, replaces: HeldSubscription): Promise<boolean> => {
+    return confirm({
+      title: t('billing.pricing.switchConfirmTitle', { plan: plan.name }),
+      message: t('billing.pricing.switchConfirmMessage', {
+        current: replaces.plan.name,
+        plan: plan.name,
+        count: daysLeft(replaces.expiresAt),
+        date: formatDate(replaces.expiresAt),
+        period: t(`billing.periodUnit.${period}`),
+      }),
+      confirmLabel: t('billing.pricing.switchConfirm'),
+      tone: 'danger',
+    });
+  };
+
   // Tạo đơn rồi chuyển sang trang thanh toán của cổng; gói chỉ được bật khi cổng báo lại cho máy chủ (IPN)
-  const buy = async (plan: PlanInfo) => {
+  const buy = async (plan: PlanInfo, replaces: HeldSubscription | null) => {
     if (guest) {
       navigate('/auth/login', { state: { from: '/pricing' } });
       return;
     }
-    setBuying(plan.code);
+    if (buying !== null) return;
+    if (replaces && !(await confirmSwitch(plan, replaces))) return;
+    if (!startBuying(plan.code)) return;
     try {
       const res = await billingApi.createOrder({ planCode: plan.code, period });
       const payUrl = res.data.result.payUrl;
       if (payUrl) window.location.assign(payUrl);
+      else releaseBuying();
     } catch (error) {
       toast.error(translateError(error, t('billing.pricing.buyFailed')));
-      setBuying(null);
+      releaseBuying();
     }
   };
 
@@ -130,8 +160,8 @@ export default function Pricing() {
               <section key={audience} className="bl-group" aria-labelledby={`bl-group-${audience}`}>
                 <h2 id={`bl-group-${audience}`} className="bl-group__title">
                   {t(`billing.audience.${audience}`)}
+                  <InfoHint text={t(`billing.audienceDesc.${audience}`)} />
                 </h2>
-                <p className="bl-group__desc">{t(`billing.audienceDesc.${audience}`)}</p>
                 <div className="bl-grid">
                   {group.map((plan) => {
                     const price = period === 'MONTH' ? plan.priceMonth : plan.priceYear;
@@ -141,7 +171,11 @@ export default function Pricing() {
                     // Mua gói khác trong nhóm đang có gói thì gói cũ của nhóm đó dừng ngay (gói nhóm kia giữ nguyên)
                     const replaces = current ? null : heldInGroup(plan.audience);
                     return (
-                      <section key={plan.code} className={`bl-card${current ? ' is-current' : ''}`}>
+                      <section
+                        key={plan.code}
+                        data-plan={plan.code}
+                        className={`bl-card${current ? ' is-current' : ''}`}
+                      >
                         <div className="bl-card__head">
                           <h3>{plan.name}</h3>
                           {current && <span className="bl-badge">{t('billing.pricing.current')}</span>}
@@ -190,7 +224,7 @@ export default function Pricing() {
                                 blocked ??
                                 (replaces ? t('billing.pricing.switchHint', { plan: replaces.plan.name }) : undefined)
                               }
-                              onClick={() => buy(plan)}
+                              onClick={() => buy(plan, replaces)}
                             >
                               {guest
                                 ? t('billing.pricing.signInToBuy')

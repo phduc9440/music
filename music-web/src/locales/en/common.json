@@ -17,12 +17,13 @@
       "stats": "Statistics",
       "library": "Library",
       "shared": "Shared with me",
-      "playlists": "Playlists",
+      "albums": "Albums",
       "trash": "Trash",
       "myPlan": "My plan",
       "pricing": "Pricing",
       "teams": "Teams & Shows",
-      "forum": "Forum"
+      "forum": "Forum",
+      "publicAlbums": "Public albums"
     },
     "back": "Back"
   },
@@ -38,7 +39,7 @@
     "account": "Account",
     "accountOf": "Account: {name}",
     "openMenu": "Open navigation menu",
-    "search": "Search scores…",
+    "search": "Search…",
     "searchHint": "Search (Ctrl+K)",
     "mainNav": "Main navigation",
     "create": "Create score",
@@ -52,7 +53,8 @@
     "planTitle": "{plan} plan: see limits and renew",
     "clickSound": "Click sounds",
     "soundStateOn": "On",
-    "soundStateOff": "Off"
+    "soundStateOff": "Off",
+    "soundFabHint": "drag up or down to move it"
   },
   "theme": {
     "label": "Theme: {name}",
@@ -141,5 +143,13 @@
     "home": "Back to home",
     "adminHome": "Back to dashboard"
   },
-  "edit": "Edit"
+  "edit": "Edit",
+  "pageError": {
+    "title": "Something went wrong on this page",
+    "description": "The page failed to display. Reloading usually fixes it; your saved data is not affected.",
+    "reload": "Reload page",
+    "home": "Back to home",
+    "adminHome": "Back to dashboard",
+    "details": "Error details"
+  }
 }

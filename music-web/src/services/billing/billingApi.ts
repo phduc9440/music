@@ -4,6 +4,7 @@ import type {
   BillingPeriod,
   MySubscription,
   PageResult,
+  PaymentEvent,
   PaymentKind,
   PaymentOrder,
   PaymentStatus,
@@ -68,9 +69,15 @@ export const billingApi = {
   // Admin: doanh thu, danh sách đơn, hoàn tiền thủ công
   revenue: (params?: { from?: string; to?: string }) =>
     apiClient.get<ApiResponse<Revenue>>('/admin/payments/revenue', { params }),
-  orders: (params?: { status?: PaymentStatus; kind?: PaymentKind; page?: number; size?: number }) =>
-    apiClient.get<ApiResponse<PageResult<PaymentOrder>>>('/admin/payments/orders', { params }),
+  orders: (params?: {
+    status?: PaymentStatus;
+    kind?: PaymentKind;
+    needsReview?: boolean;
+    page?: number;
+    size?: number;
+  }) => apiClient.get<ApiResponse<PageResult<PaymentOrder>>>('/admin/payments/orders', { params }),
   grantHistory: (params?: { memberId?: string; page?: number; size?: number }) =>
     apiClient.get<ApiResponse<PageResult<PlanGrant>>>('/admin/subscriptions/grants', { params }),
   refund: (id: string) => apiClient.post<ApiResponse<PaymentOrder>>(`/admin/payments/orders/${id}/refund`),
+  orderEvents: (id: string) => apiClient.get<ApiResponse<PaymentEvent[]>>(`/admin/payments/orders/${id}/events`),
 };

@@ -8,17 +8,17 @@ import ComposerPortrait from '../../components/composers/ComposerPortrait';
 import { Icon } from '../../components/ui';
 import type { IconName } from '../../components/ui';
 import CountUp from '../../components/ui/CountUp';
-import { API_BASE_URL, homeApi } from '../../services';
+import { homeApi } from '../../services';
 import ThemeToggle from '../../theme/ThemeToggle';
-import type { Composer, PublicHome, ScoreSummary } from '../../types';
+import type { Composer, PublicHome } from '../../types';
+import HomeTopSections from '../../components/home/HomeTopSections';
 import HomeForumBlock from '../../components/home/HomeForumBlock';
 import SectionDots from '../../components/home/SectionDots';
 import { useScreenSnap } from '../../components/home/useScreenSnap';
 import ScoreConstellation from '../../components/home/ScoreConstellation';
 import { useTilt3D } from '../../components/home/useTilt3D';
 import { lifespan } from '../../utils/composer';
-import { DIFFICULTY_LABELS } from '../../utils/score';
-import { formatNumber, t } from '../../i18n/core';
+import { t } from '../../i18n/core';
 import LanguageToggle from '../../i18n/LanguageToggle';
 import { isImportBatch, setPendingUpload } from '../../utils/pendingUpload';
 import './guest-home.css';
@@ -27,7 +27,7 @@ import BrandMark from '../../components/ui/BrandMark';
 // Vòng khuông hộp nhạc 3D (three.js) tải riêng, sau khi trang đã hiện: không làm nặng gói chính
 const MusicBoxRing3D = lazy(() => import('../../components/home/MusicBoxRing3D'));
 
-const TILT_CARDS = '.gh-score, .gh-composer';
+const TILT_CARDS = '.gh-composer';
 
 const STEPS = ['capture', 'edit', 'practice'] as const;
 /** Tính năng và biểu tượng đi kèm. */
@@ -63,121 +63,6 @@ function Section({
       </header>
       <div className="gh-section__body">{children}</div>
     </section>
-  );
-}
-
-/** Ảnh công khai (/api/public/...) tải thẳng bằng <img>, không cần token như ảnh trong thư viện. */
-const publicUrl = (path: string) => `${API_BASE_URL.replace(/\/api\/?$/, '')}${path}`;
-
-/**
- * Bìa: ảnh trang 1 nếu có, nếu không (hoặc tải lỗi) thì dựng một trang nhạc có năm dòng kẻ khuông và tên bài, để bìa
- * không bị trống trơn.
- */
-function FeaturedCover({ score }: { score: ScoreSummary }) {
-  const [broken, setBroken] = useState(false);
-  const image = score.coverUrl ?? (score.thumbnailUrl ? publicUrl(score.thumbnailUrl) : null);
-  if (image && !broken) {
-    return <img src={image} alt="" className="gh-score__img" loading="lazy" onError={() => setBroken(true)} />;
-  }
-  return (
-    <span className="gh-sheet" aria-hidden="true">
-      <span className="gh-sheet__title">{score.title}</span>
-      {score.composer && <span className="gh-sheet__composer">{score.composer}</span>}
-      <span className="gh-sheet__staves">
-        {[0, 1, 2, 3].map((i) => (
-          <span key={i} className="gh-sheet__staff" />
-        ))}
-      </span>
-    </span>
-  );
-}
-
-function FeaturedCard({ score, rank, onOpen }: { score: ScoreSummary; rank: number; onOpen: () => void }) {
-  return (
-    <button
-      type="button"
-      className="gh-score"
-      onClick={onOpen}
-      aria-label={t('home.guest.openScore', { title: score.title })}
-    >
-      <span className="gh-score__cover">
-        <FeaturedCover score={score} />
-      </span>
-      <span className="gh-score__rank">{rank}</span>
-      <strong className="gh-score__title" title={score.title}>
-        {score.title}
-      </strong>
-      <span className="gh-score__composer">{score.composer || t('scores.card.unknownComposer')}</span>
-      <span className="gh-score__meta">
-        {score.difficulty && <span>{DIFFICULTY_LABELS[score.difficulty]}</span>}
-        <span title={t('scores.card.viewsTitle')}>
-          <Icon name="eye" size={14} />
-          {formatNumber(score.viewCount ?? 0)}
-        </span>
-        {score.ratingAverage != null && (
-          <span title={t('scores.card.ratingTitle')}>
-            <Icon name="star" size={14} />
-            {score.ratingAverage.toFixed(1)}
-          </span>
-        )}
-      </span>
-    </button>
-  );
-}
-
-/** Dải bìa cuộn ngang; nhiều bìa thì hiện nút trái/phải. */
-function FeaturedStrip({ children }: { children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [edges, setEdges] = useState({ start: true, end: true });
-
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const update = () =>
-      setEdges({
-        start: el.scrollLeft <= 4,
-        end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 4,
-      });
-    update();
-    el.addEventListener('scroll', update, { passive: true });
-    window.addEventListener('resize', update);
-    return () => {
-      el.removeEventListener('scroll', update);
-      window.removeEventListener('resize', update);
-    };
-  }, [children]);
-
-  const scrollBy = (dir: 1 | -1) =>
-    ref.current?.scrollBy({ left: dir * ref.current.clientWidth * 0.8, behavior: 'smooth' });
-
-  return (
-    <div className="gh-strip-wrap">
-      <div ref={ref} className="gh-strip scr-stagger">
-        {children}
-      </div>
-      {!(edges.start && edges.end) && (
-        <div className="gh-strip__nav">
-          <button
-            type="button"
-            className="gh-round"
-            aria-label={t('home.guest.prev')}
-            disabled={edges.start}
-            onClick={() => scrollBy(-1)}
-          >
-            <Icon name="chevronLeft" size={20} />
-          </button>
-          <button
-            type="button"
-            className="gh-round"
-            aria-label={t('home.guest.next')}
-            disabled={edges.end}
-            onClick={() => scrollBy(1)}
-          >
-            <Icon name="chevronRight" size={20} />
-          </button>
-        </div>
-      )}
-    </div>
   );
 }
 
@@ -321,7 +206,7 @@ export default function GuestHome() {
               <Icon name="upload" size={18} />
               {t('home.guest.ctaDigitize')}
             </button>
-            <a className="gh-ghost" href="#featured">
+            <a className="gh-ghost" href="#top-scores">
               {t('home.guest.ctaExplore')}
             </a>
           </div>
@@ -348,23 +233,7 @@ export default function GuestHome() {
           </button>
         </figure>
 
-        <Section id="featured" title={t('home.guest.featuredTitle')} lead={t('home.guest.featuredLead')} variant="wide">
-          {!data && !failed && (
-            <div className="gh-strip" aria-hidden="true">
-              {Array.from({ length: 4 }, (_, i) => (
-                <div key={i} className="gh-score gh-score--skeleton" />
-              ))}
-            </div>
-          )}
-          {data && data.featured.length === 0 && <p className="gh-note">{t('home.guest.featuredEmpty')}</p>}
-          {data && data.featured.length > 0 && (
-            <FeaturedStrip>
-              {data.featured.map((s, i) => (
-                <FeaturedCard key={s.id} score={s} rank={i + 1} onOpen={() => navigate(`/s/${s.id}`)} />
-              ))}
-            </FeaturedStrip>
-          )}
-        </Section>
+        <HomeTopSections />
 
         <Section title={t('home.guest.howTitle')} lead={t('home.guest.howLead')} variant="steps">
           <ol className="gh-steps scr-stagger">

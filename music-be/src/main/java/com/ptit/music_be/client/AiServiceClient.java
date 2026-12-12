@@ -46,14 +46,16 @@ public class AiServiceClient {
     }
 
     /** Giao một job OMR. music-ai trả 202 khi đã nhận (gọi lại với cùng taskId vẫn trả 202, không tạo job mới). */
-    public void submitOmrJob(OmrJobRequest request) {
-        restClient
+    public String submitOmrJob(OmrJobRequest request) {
+        JsonNode body = restClient
                 .post()
                 .uri("/omr/jobs")
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(request)
                 .retrieve()
-                .toBodilessEntity();
+                .body(JsonNode.class);
+        // "accepted": job mới vào hàng đợi; "duplicate": music-ai đang giữ taskId này (đang chờ hoặc đang chạy)
+        return body != null && body.hasNonNull("status") ? body.get("status").asText() : null;
     }
 
     /**
@@ -173,6 +175,20 @@ public class AiServiceClient {
                 .body(Map.of("basePath", basePath, "targetPath", targetPath))
                 .retrieve()
                 .body(JsonNode.class);
+    }
+
+    /**
+     * Chuyển MIDI trong storage thành MusicXML đã chuẩn hóa ({@code POST /convert/midi-to-musicxml}), đồng bộ. Dùng thay
+     * MuseScore + {@link #normalizeMusicXml} khi máy chủ không có MuseScore; kết quả trả về cùng dạng.
+     */
+    public MusicXmlNormalizeResult convertMidiToMusicXml(String midiPath, String outPath) {
+        return convertClient
+                .post()
+                .uri("/convert/midi-to-musicxml")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("midiPath", midiPath, "outPath", outPath))
+                .retrieve()
+                .body(MusicXmlNormalizeResult.class);
     }
 
     /**

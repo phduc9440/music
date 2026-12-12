@@ -6,8 +6,8 @@ import CreateGuide from '../../../components/scores/create/CreateGuide';
 import UploadDropzone from '../../../components/scores/upload/UploadDropzone';
 import UploadFileItem from '../../../components/scores/upload/UploadFileItem';
 import type { UploadItem } from '../../../components/scores/upload/UploadFileItem';
-import { billingApi, omrApi } from '../../../services';
-import type { MySubscription, OmrConfig, OmrSourceType } from '../../../types';
+import { albumApi, billingApi, omrApi, scoreApi, tagApi } from '../../../services';
+import type { Album, MySubscription, OmrConfig, OmrSourceType, Tag } from '../../../types';
 import {
   getScorePath,
   getUploadErrorMessage,
@@ -60,6 +60,8 @@ const takePendingScan = (): File[] => {
   return pending && !isImportBatch(pending) ? pending : [];
 };
 
+const MAX_TAGS = 10; // khớp BE (mã lỗi 2302)
+
 /** Trang /scores/upload: chọn PDF hoặc ảnh, kiểm tra ngay ở client rồi gửi lên /omr/upload (doc mục 2.1). */
 export default function ScoreUpload() {
   const navigate = useNavigate();
@@ -68,6 +70,11 @@ export default function ScoreUpload() {
   const [title, setTitle] = useState(() => (initial.length ? titleFromFileName(initial[0].file.name) : ''));
   const [titleTouched, setTitleTouched] = useState(false); // người dùng đã tự sửa tiêu đề thì không tự điền nữa
   const [composer, setComposer] = useState('');
+  // Thể loại và album chọn ngay lúc tạo (giống trang nhập file); lỗi tải danh sách thì vẫn tải lên được
+  const [allTags, setAllTags] = useState<Tag[]>([]);
+  const [tagIds, setTagIds] = useState<string[]>([]);
+  const [albums, setAlbums] = useState<Album[]>([]);
+  const [albumId, setAlbumId] = useState('');
   // Loại nguồn người dùng tự chọn; chưa chọn thì tự đoán theo file (xem ``sourceType`` bên dưới)
   const [chosenSource, setChosenSource] = useState<OmrSourceType | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -91,6 +98,14 @@ export default function ScoreUpload() {
       .config()
       .then((res) => !cancelled && setOmrConfig(res.data.result))
       .catch(() => undefined);
+    tagApi
+      .list()
+      .then((res) => !cancelled && setAllTags(res.data.result))
+      .catch(() => undefined);
+    albumApi
+      .list()
+      .then((res) => !cancelled && setAlbums(res.data.result))
+      .catch(() => undefined);
     return () => {
       cancelled = true;
     };
@@ -104,7 +119,12 @@ export default function ScoreUpload() {
   const busy = uploading || preparing;
   const onlyImages = items.length > 0 && !items.some((it) => isPdf(it.file));
   // Loại nguồn tự đoán theo nội dung file, gồm loại PDF đọc từ lệnh vẽ trang 1 (O-11): PDF scan -> Bản scan
-  const sourceType = chosenSource ?? guessSourceType(files, items.map((it) => it.pdfKind));
+  const sourceType =
+    chosenSource ??
+    guessSourceType(
+      files,
+      items.map((it) => it.pdfKind),
+    );
   const detectedKind = items.length > 0 && items.every((it) => isPdf(it.file)) ? items[0].pdfKind : undefined;
   const totalPages = onlyImages ? items.length : (items.find((it) => isPdf(it.file))?.pageCount ?? 0);
 
@@ -188,6 +208,9 @@ export default function ScoreUpload() {
     setOverIndex(null);
   };
 
+  const toggleTag = (id: string) =>
+    setTagIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!canSubmit || submittingRef.current) return;
@@ -214,6 +237,24 @@ export default function ScoreUpload() {
       const res = await omrApi.upload({ files: finalFiles, title: finalTitle, composer, sourceType }, setProgress);
       toast.success(t('upload.uploaded'));
       const created = res.data.result;
+      // Bản nhạc đã được tạo nên thể loại và album là việc phụ: lỗi thì chỉ báo, vẫn vào trang tiến độ số hóa
+      if (tagIds.length > 0) {
+        try {
+          await scoreApi.updateTags(created.scoreId, tagIds);
+        } catch {
+          toast.error(t('upload.tagsFailed'));
+        }
+      }
+      if (albumId) {
+        try {
+          await albumApi.addScore(albumId, created.scoreId);
+          toast.success(
+            t('upload.import.albumAdded', { count: 1, name: albums.find((a) => a.id === albumId)?.name ?? '' }),
+          );
+        } catch {
+          toast.error(t('upload.import.albumAddFailed', { count: 1 }));
+        }
+      }
       navigate(getScorePath(created.scoreId, 'PENDING'), { replace: true });
     } catch (err) {
       // Giữ nguyên các file đã chọn để người dùng sửa rồi thử lại
@@ -225,7 +266,7 @@ export default function ScoreUpload() {
 
   return (
     <div className="sc-page">
-      <main className="sc-container sc-container--form">
+      <main className="sc-container">
         <header className="sc-lib-head">
           <div>
             <h1>{t('upload.title')}</h1>
@@ -273,7 +314,7 @@ export default function ScoreUpload() {
                 </ul>
               </>
             )}
-            <CreateAlternatives options={['import', 'blank']} disabled={busy} />
+            <CreateAlternatives options={['import', 'record', 'blank']} disabled={busy} />
           </section>
 
           <aside className="sc-upload__side">
@@ -308,6 +349,58 @@ export default function ScoreUpload() {
               placeholder={t('upload.composerPlaceholder')}
               onChange={(e) => setComposer(e.target.value)}
             />
+
+            {albums.length > 0 && (
+              <>
+                <label className="sc-label sc-upload__field" htmlFor="up-album">
+                  {t('upload.import.album')}{' '}
+                  <span className="sc-upload__optional">({t('scores.request.optional')})</span>
+                </label>
+                <select
+                  id="up-album"
+                  className="sc-input"
+                  value={albumId}
+                  disabled={busy}
+                  onChange={(e) => setAlbumId(e.target.value)}
+                >
+                  <option value="">{t('upload.import.albumNone')}</option>
+                  {albums.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+                </select>
+              </>
+            )}
+
+            {allTags.length > 0 && (
+              <>
+                <span className="sc-label sc-upload__field">
+                  {t('scores.explore.tag')}{' '}
+                  <span className="sc-upload__optional">({t('scores.request.optional')})</span>
+                  <span className="sc-counter">
+                    {tagIds.length}/{MAX_TAGS}
+                  </span>
+                </span>
+                <div className="sc-tagpick" role="group" aria-label={t('scores.explore.tag')}>
+                  {allTags.map((tag) => {
+                    const active = tagIds.includes(tag.id);
+                    return (
+                      <button
+                        key={tag.id}
+                        type="button"
+                        aria-pressed={active}
+                        className={`sc-tagpick__opt ${active ? 'is-active' : ''}`}
+                        disabled={busy || (!active && tagIds.length >= MAX_TAGS)}
+                        onClick={() => toggleTag(tag.id)}
+                      >
+                        {tag.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            )}
 
             <span className="sc-label sc-upload__field">{t('upload.sourceType')}</span>
             <div className="sc-segment" role="radiogroup" aria-label={t('upload.sourceType')}>

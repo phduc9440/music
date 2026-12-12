@@ -120,7 +120,8 @@
     "heading": "Or create a score another way",
     "importTitle": "Import a MusicXML / MIDI file",
     "blankTitle": "Start from a blank score",
-    "omrTitle": "Digitize from a PDF / image"
+    "omrTitle": "Digitize from a PDF / image",
+    "recordTitle": "Record from a MIDI keyboard"
   },
   "startBlank": "Start from a blank score",
   "images_one": "{count} image",
@@ -148,11 +149,12 @@
     "unsupported": "Only .musicxml, .xml, .mxl, .mid and .midi are supported",
     "empty": "The file is empty (0 bytes)",
     "tooLarge": "The file is too large (up to {max}MB)",
+    "xmlTooLarge": "The score is too large (MusicXML up to {max}MB, measured after unzipping)",
     "done": "Score imported",
     "title": "Import a MusicXML / MIDI file",
     "subtitle": "Use this when you already have a digital file and don't need to digitize a photo or PDF",
     "dropTitle": "Drop your file here",
-    "dropHint": "Up to {max} .musicxml, .xml, .mxl or .mid, .midi files (each ≤ 50MB)",
+    "dropHint": "Up to {max} .musicxml, .xml, .mxl or .mid, .midi files (MusicXML ≤ 5MB, MIDI ≤ 50MB each)",
     "removeFile": "Remove file",
     "titlePlaceholder": "Defaults to the file's title",
     "composerPlaceholder": "Defaults to the MusicXML file's composer",
@@ -161,8 +163,8 @@
     "filesCount": "{count}/{max} files selected",
     "tooMany": "You can import at most {max} files at once; the extra files were dropped",
     "batchTitleHint": "Several files: each score takes its title from its own file",
-    "playlist": "Add to playlist",
-    "playlistNone": "Don't add",
+    "album": "Add to album",
+    "albumNone": "Don't add",
     "team": "Add to team and show",
     "teamNone": "Don't add",
     "show": "Show",
@@ -176,15 +178,15 @@
     "statusUploading": "Importing {progress}%",
     "statusDone": "Imported",
     "statusFailed": "Failed",
-    "inPlaylist": "In playlist",
+    "inAlbum": "In album",
     "startMany": "Import {count} files",
     "retryFailed": "Retry {count} failed files",
     "batchDone": "Imported {done}/{total} files",
     "batchFailed": "{failed} files failed; the rest were imported",
-    "playlistAdded": "Added {count} scores to playlist \"{name}\"",
-    "playlistAddFailed": "Could not add {count} scores to the playlist",
+    "albumAdded": "Added {count} scores to album \"{name}\"",
+    "albumAddFailed": "Could not add {count} scores to the album",
     "toLibrary": "View library",
-    "toPlaylist": "Open playlist",
+    "toAlbum": "Open album",
     "openScore": "Open score",
     "removeAll": "Remove all"
   },
@@ -268,7 +270,7 @@
       "pages": "Pages",
       "measures": "Measures",
       "imageMeasures": "Measures counted on the image",
-      "tempo": "Tempo"
+      "tempo": "Tempo (BPM)"
     },
     "subtitle": "Digitizing result · check it before editing",
     "details": "Score details",
@@ -508,7 +510,8 @@
     "OTTAVA_FIXED": "Removed an 8va the model added, moved {count} notes back to the printed octave",
     "REREAD_REPLACED": "Replaced this measure with the reading that repeated re-reads agreed on",
     "AI_REPLACED": "AI compared the image and chose a different reading for this measure",
-    "ENGINE_REPLACED": "This measure was replaced with the reading of {engine}, which fits the meter or the original PDF better than the main engine"
+    "ENGINE_REPLACED": "This measure was replaced with the reading of {engine}, which fits the meter or the original PDF better than the main engine",
+    "SLURS_FIXED": "Turned {count} ties into slurs and fixed the pitch of the second note from the notehead positions"
   },
   "check": {
     "title": "To check",
@@ -546,5 +549,161 @@
     "saving": "Saving…",
     "saved": "Title saved",
     "failed": "Could not save the title"
-  }
+  },
+  "record": {
+    "title": "Record from a MIDI keyboard",
+    "subtitle": "Connect your piano to the computer with a MIDI cable and play: notes appear on the score right away, then save and keep editing in the editor.",
+    "setup": "Score setup",
+    "titlePlaceholder": "e.g. New melody",
+    "untitled": "Keyboard recording",
+    "layout": "Staves",
+    "layouts": {
+      "PIANO": "Piano (2 staves)",
+      "TREBLE": "One treble staff"
+    },
+    "timingLocked": "You already recorded in time: clear it to change the tempo or time signature.",
+    "input": "Keyboard and recording mode",
+    "midi": {
+      "searching": "Waiting for the browser to allow MIDI. If the address bar asks for MIDI access, choose Allow.",
+      "unsupported": "This browser does not support Web MIDI. Open the page in Chrome or Edge to use your keyboard.",
+      "denied": "The browser is blocking MIDI access. Allow MIDI in the site settings, then reload.",
+      "none": "No keyboard found. Plug it in with a USB-MIDI cable and the page will pick it up.",
+      "ready": "Connected: {devices}"
+    },
+    "modeLabel": "Recording mode",
+    "modes": {
+      "realtime": {
+        "name": "In time",
+        "hint": "Count in one bar, then play freely along with the click; durations are rounded for you."
+      },
+      "step": {
+        "name": "Note by note",
+        "hint": "Pick a duration, then press keys with one or both hands; a key you keep holding is extended while the other hand plays on."
+      }
+    },
+    "modeLocked": "Clear the recording to switch mode.",
+    "grid": "Round to",
+    "grids": {
+      "eighth": "Eighth",
+      "sixteenth": "Sixteenth",
+      "triplet": "16th + triplets"
+    },
+    "metronome": "Click while recording",
+    "start": "Start recording",
+    "continue": "Record more",
+    "stop": "Stop",
+    "duration": "Duration",
+    "durations": {
+      "whole": "Whole",
+      "half": "Half",
+      "quarter": "Quarter",
+      "eighth": "Eighth",
+      "16th": "16th",
+      "32nd": "32nd"
+    },
+    "dotted": "Dotted",
+    "rest": "Add a rest",
+    "undoStep": "Remove last step",
+    "moveStaff": "Move to other staff",
+    "status": {
+      "countIn": "Count-in: beat {beat}",
+      "recording": "Recording bar {measure}",
+      "limit": "Reached {max} bars, cannot record more.",
+      "measures": "Recorded {count} bars.",
+      "stepHint": "Pick a duration, then press a key to enter a note.",
+      "realtimeHint": "Press Start recording, listen to the one-bar count-in, then play.",
+      "waitTap": "Tap the first beat to begin.",
+      "tapHint": "Press Start recording, then play while tapping each beat."
+    },
+    "preview": "Score preview",
+    "clear": "Clear all",
+    "save": "Save and open the editor",
+    "saving": "Saving…",
+    "failed": "Could not save the score",
+    "leave": {
+      "title": "Discard the recording?",
+      "message": "What you recorded from the keyboard has not been saved and will be lost if you leave this page.",
+      "confirm": "Discard and leave",
+      "stay": "Stay"
+    },
+    "shortcutHint": "Shortcuts as in MuseScore: 2–7 pick the duration, period toggles the dot, Ctrl+3 eighth triplet (from the start of a beat), + ties, 0 adds a rest, Backspace removes the last step. Hold Shift while pressing a key to add it to the chord you just entered.",
+    "computerKeys": {
+      "label": "Play with the computer keyboard",
+      "hintRealtime": "A–K is C{octave} up to the next C, W E T Y U are the black keys; C–M and 1–5 are one octave lower. Z / X shift the octave.",
+      "hintStep": "A–K is C{octave} up to the next C, W E T Y U are the black keys. Z / X shift the octave; number keys still pick the duration."
+    },
+    "pulse": {
+      "label": "Pulse",
+      "click": "Follow the click",
+      "tap": "Tap the beat",
+      "tapButton": "Tap beat",
+      "tapHint": "No click to follow: tap each beat with Space, the left pedal or the Tap beat button. Your first tap is beat 1; the tempo is taken from your taps."
+    },
+    "pickup": "Start with a pickup bar",
+    "ignored": "{count} notes played during the count-in were not recorded. Turn on \"Start with a pickup bar\" to include them.",
+    "ignoredContinue": "{count} notes played before the recorded bars were not included.",
+    "latency": {
+      "current": "Speaker delay compensation: {ms} ms.",
+      "calibrate": "Calibrate",
+      "reset": "Reset to 0",
+      "running": "Press any key exactly on each click ({click}/{total})…",
+      "done": "Measured and saved: {ms} ms.",
+      "failed": "Too few taps, or not steady with the click. Try again."
+    },
+    "triplet": "Triplet",
+    "tie": "Tie",
+    "listen": {
+      "play": "Listen",
+      "stop": "Stop",
+      "loading": "Loading piano sound…"
+    },
+    "raw": {
+      "open": "Open raw recording",
+      "download": "Download raw recording",
+      "replay": "Replay into the recorder (dev)",
+      "invalid": "This file is not a raw recording (.json) or a readable MIDI file.",
+      "openFailed": "Could not open what was played for this score.",
+      "replaceTitle": "Replace the recording?",
+      "replaceMessage": "The unsaved recording will be replaced by the file's content.",
+      "replaceConfirm": "Choose a file"
+    },
+    "trebleHint": "Every note is written on one staff, good for melodies.",
+    "split": {
+      "label": "Split hands at",
+      "middle": "{note} (middle C)",
+      "hint": "{note} and above go to the treble staff, lower notes to the bass staff."
+    },
+    "separate": {
+      "label": "Enter into",
+      "both": "Both hands together",
+      "upper": "Upper staff",
+      "lower": "Lower staff",
+      "cursor": "bar {measure}, beat {beat}",
+      "hint": "Each staff has its own cursor: every key goes to the selected staff, even from the other side of the split. Good for passages where the hands have different rhythms."
+    },
+    "keyGuess": {
+      "text": "This recording sounds like {key} ({accidentals}).",
+      "apply": "Change key signature"
+    },
+    "summary": "Recording · {tempo} BPM · {meter} time",
+    "summaryIdle": "{tempo} BPM · {meter} time",
+    "cut": {
+      "end": "From measure {n} — click the last one",
+      "open": "Delete section",
+      "title": "Delete measures",
+      "hint": "Click the first measure, then the last measure in the score",
+      "pick": "Click the first measure in the score",
+      "one": "Measure {n} selected",
+      "many": "Measures {from}–{to} selected",
+      "apply": "Delete and close gap",
+      "cancel": "Cancel",
+      "undo": "Undo"
+    },
+    "hideSetup": "Collapse settings",
+    "showSetup": "Show settings",
+    "customTime": "Custom",
+    "customBeats": "Beats per measure (1-12)",
+    "customBeatType": "Note value of one beat"
+  },
+  "tagsFailed": "Couldn't set the genres on the score; you can set them again on its detail page"
 }

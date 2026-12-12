@@ -68,12 +68,21 @@
   /* vai trò bổ sung */
   --ui-on-accent: #ffffff; /* chữ trên nền màu tương tác (--ui-primary) / nền tối */
   --ui-primary-border: #f8b896;
+  /* huy chương xếp hạng: vàng / bạc / đồng (fill, nét viền, chữ trên nền huy chương) */
+  --ui-medal-gold: #f6c343;
+  --ui-medal-gold-strong: #b57d00;
+  --ui-medal-silver: #dfe3e8;
+  --ui-medal-silver-strong: #7b8794;
+  --ui-medal-bronze: #e0a56f;
+  --ui-medal-bronze-strong: #8a5222;
+  --ui-medal-ink: #2f2200;
+  --ui-medal-shadow: rgb(120 80 0 / 0.35);
   --ui-danger-border: #f6c4cc;
   --ui-success-border: #bbf7d0;
   --ui-warning-border: #fde68a;
   --ui-warning-strong: #f59e0b;
   --ui-shadow-ink: #232114; /* gốc của bóng đổ và lớp phủ, trộn với độ trong suốt */
-  --ui-on-cover: #ffffff; /* chữ/biểu tượng trên ảnh bìa nhiều màu (playlist) */
+  --ui-on-cover: #ffffff; /* chữ/biểu tượng trên ảnh bìa nhiều màu (album) */
   --ui-cover-ring: rgb(255 255 255 / 0.18);
   --ui-overlay: rgba(25, 30, 28, 0.5); /* nền mờ phía sau hộp thoại */
   --ui-overlay-soft: rgba(25, 30, 28, 0.38); /* nền mờ phía sau ngăn kéo trên điện thoại */
@@ -179,7 +188,7 @@
   --ui-tint-lime: color-mix(in srgb, var(--ui-fx-3) 34%, var(--ui-tint-base));
   --ui-tint-lime-2: color-mix(in srgb, var(--ui-fx-3) 50%, var(--ui-tint-base));
   --ui-header-h: 60px;
-  --ui-content-max: 1200px; /* bề ngang tối đa của phần nội dung chính (thanh trên thì tràn hết màn hình) */
+  --ui-content-max: 1440px; /* bề ngang tối đa của phần nội dung chính, dùng chung mọi trang (thanh trên thì tràn hết màn hình) */
 
   /* chữ: tiêu đề khổ rộng ở độ đậm trung gian 480 (Lexend, font biến thiên), thân bài Be Vietnam Pro 400; cả hai có tiếng Việt */
   --ui-font: 'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -202,6 +211,7 @@
   --ui-staff-ink: #000000;
   --ui-note-selected: #e8500a;
   --ui-note-playing: #2563eb;
+  --ui-note-lit: #e8590c; /* nốt đang chơi ở khung bản nhạc của Studio */
   --ui-loop-region: rgb(37 99 235 / 0.18);
   --ui-measure-error: #dc2626;
   --ui-measure-locked: #7c3aed; /* dùng ở đồng chỉnh sửa (N13) */
@@ -218,6 +228,12 @@
   --ui-diff-added: #15803d;
   --ui-diff-removed: #dc2626;
   --ui-diff-changed: #b45309;
+
+  /* biểu tượng thương hiệu (BrandMark, biểu tượng tab), khớp public/favicon.svg; cố định ở cả hai theme */
+  --ui-brand-from: #01796a;
+  --ui-brand-to: #04201c;
+  --ui-brand-staff: #f4efd9;
+  --ui-brand-ink: #fd550a;
 
   /* 8 màu nhạc cụ / khuông */
   --ui-instrument-1: #2563eb;
@@ -384,4 +400,25 @@
   --ui-cta-ink: var(--ui-brass);
   --ui-danger: var(--ui-stage-danger);
   --ui-danger-soft: var(--ui-stage-bg-2);
+}
+
+/*
+ * Studio luyện tập: khuôn (thẻ, khung) luôn màu trắng, kể cả khi web đang ở theme tối. Ghim bộ màu sáng cho cả trang để
+ * chữ và viền vẫn đủ tương phản trên nền trắng.
+ */
+.studio-player {
+  color-scheme: light;
+  --ui-bg: #fff7f1;
+  --ui-surface: #ffffff;
+  --ui-surface-muted: #f6f1ed;
+  --ui-surface-hover: #ffe1ce;
+  --ui-border: #f1cfb9;
+  --ui-border-strong: #f0a77f;
+  --ui-text: #232114;
+  --ui-text-2: #4b4737;
+  --ui-text-3: #5c5744;
+  --ui-primary: #b33a00;
+  --ui-primary-hover: #8f2e00;
+  --ui-primary-soft: #ffe0cc;
+  --ui-primary-ring: rgba(253, 85, 10, 0.3);
 }

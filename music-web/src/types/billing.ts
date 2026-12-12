@@ -96,7 +96,24 @@ export interface PaymentOrder {
   /** Chỉ có ở dòng cấp gói thủ công (provider ADMIN_GRANT): số tháng được cấp. */
   months?: number | null;
   memberEmail?: string | null;
+  /** Chỉ có ở admin: cùng người còn đơn khác đã trả sát đó, có thể trả nhầm hai lần. */
+  needsReview?: boolean | null;
   payUrl?: string | null;
+}
+
+// BE: PaymentEventResponse. Một lần cổng báo kết quả / trình duyệt quay về / hệ thống đối soát chạm tới đơn (chỉ ghi thêm).
+export type PaymentEventSource = 'IPN' | 'RETURN' | 'QUERYDR';
+
+export interface PaymentEvent {
+  id: string;
+  source: PaymentEventSource;
+  /** IPN/RETURN: OK, ALREADY_CONFIRMED, INVALID_SIGNATURE, ORDER_NOT_FOUND, INVALID_AMOUNT, ERROR.
+   * QUERYDR: PAID, FAILED, EXPIRED, ALREADY_HANDLED, RESUMED, NO_ANSWER, ERROR. */
+  result: string;
+  /** Tham số thô (JSON). */
+  payload?: string | null;
+  clientIp?: string | null;
+  createdAt: string;
 }
 
 // BE: PlanGrantResponse. Một lần SUPER_ADMIN cấp gói thủ công (kể cả gia hạn nối tiếp và cấp hàng loạt)

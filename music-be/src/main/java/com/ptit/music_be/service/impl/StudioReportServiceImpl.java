@@ -200,7 +200,13 @@ public class StudioReportServiceImpl implements StudioReportService {
                 accuracy,
                 timing,
                 new StudioSessionCounts(
-                        total, counts.perfect(), counts.early(), counts.late(), counts.wrongPitch(), counts.missed()),
+                        total,
+                        counts.perfect(),
+                        counts.early(),
+                        counts.late(),
+                        counts.wrongPitch(),
+                        wrongOctaveCount(session.getId()),
+                        counts.missed()),
                 measures,
                 weakestMeasures(measures),
                 new StudioSessionComparison(toInteger(previousScore), toInteger(bestScore), isNewBest),
@@ -255,8 +261,8 @@ public class StudioReportServiceImpl implements StudioReportService {
         return (int) timeline.notes().stream()
                 .filter(StudioTimelineResponse.Note::scorable)
                 .filter(note -> hands == StudioHandMode.BOTH
-                        || note.hand() == null
-                        || note.hand().equals(hands == StudioHandMode.RIGHT_ONLY ? "RIGHT" : "LEFT"))
+                        || note.hand() != null
+                                && note.hand().equals(hands == StudioHandMode.RIGHT_ONLY ? "RIGHT" : "LEFT"))
                 .count();
     }
 
@@ -290,6 +296,19 @@ public class StudioReportServiceImpl implements StudioReportService {
                 counts.getOrDefault(StudioNoteEventResult.LATE, 0),
                 counts.getOrDefault(StudioNoteEventResult.WRONG_PITCH, 0),
                 counts.getOrDefault(StudioNoteEventResult.MISSED, 0));
+    }
+
+    /** Nốt sai chỉ vì lệch quãng tám: web ghi nốt cần đánh vào expected_midi của sự kiện WRONG_PITCH (BUG-007). */
+    private int wrongOctaveCount(String sessionId) {
+        Integer count = jdbcTemplate.queryForObject("""
+				SELECT COUNT(*)
+				FROM practice_note_event
+				WHERE session_id = ?
+					AND result = 'WRONG_PITCH'
+					AND expected_midi <> played_midi
+					AND MOD(expected_midi - played_midi, 12) = 0
+				""", Integer.class, sessionId);
+        return count == null ? 0 : count;
     }
 
     private List<StudioMeasureBreakdown> measureBreakdown(String sessionId, PracticeMode mode, Integer coveredUntilMs) {

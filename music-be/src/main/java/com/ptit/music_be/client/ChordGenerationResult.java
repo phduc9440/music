@@ -5,7 +5,8 @@ import java.util.List;
 /**
  * Kết quả {@code POST /chords/generate} của music-ai: giọng đoán được ("C major"), số bước, số hợp âm đã ghi và số ô bỏ qua
  * của phương án A, số ô đã có hợp âm sẵn, hạt giống lấy mẫu và các phương án (A ghi ở {@code outPath}, B, C ở
- * {@code <outPath>-2/-3.musicxml}), xếp theo điểm của model giảm dần.
+ * {@code <outPath>-2/-3.musicxml}), xếp theo điểm của model cộng độ khớp giai điệu (music-ai trả thêm {@code fit}, BE
+ * không cần đọc).
  */
 public record ChordGenerationResult(
         String outPath,

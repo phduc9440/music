@@ -422,6 +422,10 @@
   display: flex;
   flex: 1;
   min-width: 0;
+  /* Dưới 1280px .sv-body xếp dọc (column-reverse): thiếu min-height: 0 thì khung phình theo chiều cao bản nhạc, phần đầu
+     tràn lên dưới thanh trên và không cuộn tới được (mất tên bài, mất các hàng nhạc đầu ở ~600-1279px). Có min-height: 0
+     thì khung co theo màn hình và .sv-canvas bên trong tự cuộn. */
+  min-height: 0;
   background: var(--ui-surface-hover);
 }
 .sv-canvas {
@@ -664,6 +668,36 @@
   }
   .sv-status__hint {
     display: none;
+  }
+}
+
+/* Máy tính nhỏ / iPad (768–1099px): Góp ý và Phát chỉ còn biểu tượng (tên ở tooltip và aria-label), nút sát nhau hơn,
+   để cả nhóm bên phải (kể cả nút ⋯) vừa một hàng cạnh chế độ xem + thu phóng */
+@media (min-width: 768px) and (max-width: 1099px) {
+  .sv-toolbar__right {
+    gap: 0.4rem;
+  }
+  .sv-toolbar__right .sv-btn-label {
+    display: none;
+  }
+  .sv-toolbar__center {
+    gap: 0.4rem;
+  }
+}
+/* 768–899px: nút Lưu cũng chỉ còn biểu tượng (tên + phím tắt ở tooltip) */
+@media (min-width: 768px) and (max-width: 899px) {
+  .sv-toolbar__right .sv-btn-label--save {
+    display: none;
+  }
+  /* nút gọn như bản điện thoại, hai cụm sát nhau hơn để nút ⋯ không rớt dòng ở 768px */
+  .sv-toolbar {
+    column-gap: 0.6rem;
+  }
+  .sv-toolbar__right .sc-btn {
+    padding-inline: 0.55rem;
+  }
+  .sv-toolbar__right .sv-group {
+    gap: 0.3rem;
   }
 }
 
@@ -937,9 +971,11 @@
 }
 
 @media (max-width: 767px) {
+  /* Trước đây ẩn nhóm Chế độ và mọi nhóm "soon" (Trường độ, Chùm, Dấu nhấn & kỹ thuật, Sắc thái...) trên điện thoại từ khi
+     chúng chưa làm xong: bảng công cụ chỉ còn Cao độ + Thao tác, không nhập được nốt hay thêm ký hiệu. Nay hiện đủ. */
   .sv-tools__group--mode,
   .sv-tools__group--soon {
-    display: none !important;
+    display: block;
   }
   .sv-tools__group--actions {
     display: block;
@@ -1520,7 +1556,7 @@ h3.sv-tools__title {
   color: var(--ui-text);
   box-shadow:
     var(--ui-elev-1),
-    inset 0 1px 0 color-mix(in srgb, #fff 35%, transparent);
+    inset 0 1px 0 color-mix(in srgb, var(--ui-on-cover) 35%, transparent);
 }
 .sv-tool:disabled {
   box-shadow: none;
@@ -1673,6 +1709,246 @@ h3.sv-tools__title {
   .sv-tools,
   .sv-comments,
   .sv-resizer::after {
+    transition: none;
+  }
+}
+
+/* ---- Thanh công cụ ngang (máy tính ≥ 1280px): thay bảng dọc bên trái, bản nhạc rộng hết màn hình ----
+   Hàng 1: Chế độ, Cao độ, Trường độ, Dấu hóa & nối (chỉ biểu tượng, tên + phím tắt ở tooltip, giống MuseScore).
+   Hàng 2: các nhóm khác mở bằng nút, công cụ của nhóm đang mở xổ ra ngay bên dưới; ô Nghe khi sửa và tìm ký hiệu. */
+.sv-ribbon {
+  flex: none;
+  padding: 0.45rem 1rem 0.5rem;
+  border-bottom: 1px solid var(--ui-border-strong);
+  background: var(--ui-surface);
+  box-shadow: 0 6px 18px -16px color-mix(in srgb, var(--ui-shadow-ink) 50%, transparent);
+}
+.sv-ribbon__main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.35rem 0;
+}
+.sv-ribbon__group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0 0.75rem;
+  border-right: 1px solid var(--ui-border);
+}
+.sv-ribbon__group:first-child {
+  padding-left: 0;
+}
+.sv-ribbon__group:last-child {
+  border-right: 0;
+}
+.sv-ribbon__tools {
+  display: flex;
+  gap: 0.25rem;
+}
+.sv-ribbon__caption {
+  color: var(--ui-text-2);
+  font-size: 0.72rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.sv-ribbon .sv-tool {
+  /* khung cho nhãn ẩn (position: absolute) nằm trong nút: không thì nhãn thoát khỏi vùng cuộn và làm cả trang tràn ngang */
+  position: relative;
+  width: 40px;
+  min-height: 40px;
+  padding: 0.3rem;
+  gap: 0;
+  border-radius: 10px;
+}
+.sv-ribbon .sv-tool__label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* Chế độ: giữ chữ để đọc rõ đang ở chế độ nào */
+.sv-ribbon__group--mode .sv-tool {
+  flex-direction: row;
+  width: auto;
+  gap: 0.35rem;
+  padding: 0.3rem 0.65rem;
+}
+.sv-ribbon__group--mode .sv-tool__label {
+  position: static;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  clip-path: none;
+  color: inherit;
+  font-size: 0.82rem;
+}
+.sv-ribbon__bar {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.4rem 0.75rem;
+  margin-top: 0.4rem;
+  padding-top: 0.4rem;
+  border-top: 1px solid var(--ui-border);
+}
+.sv-ribbon__tabs {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 0.3rem;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.sv-ribbon__tab {
+  flex: none;
+  min-height: 32px;
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--ui-border-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ui-text-2);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+.sv-ribbon__tab:hover {
+  border-color: var(--ui-primary);
+  color: var(--ui-primary-hover);
+}
+.sv-ribbon__tab.is-active {
+  border-color: var(--ui-primary);
+  background: var(--ui-primary-soft);
+  color: var(--ui-primary-hover);
+}
+.sv-ribbon__tab:focus-visible {
+  outline: 2px solid var(--ui-primary);
+  outline-offset: 2px;
+}
+.sv-ribbon .sv-tools__check {
+  margin: 0;
+  white-space: nowrap;
+}
+.sv-ribbon__search {
+  flex: none;
+  width: 240px;
+  min-height: 32px;
+  margin-left: auto;
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--ui-border-strong);
+  border-radius: 999px;
+  background: var(--ui-surface-muted);
+  color: var(--ui-text);
+  font: inherit;
+  font-size: 0.85rem;
+  text-overflow: ellipsis;
+}
+.sv-ribbon__panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.6rem 1.5rem;
+  max-height: 38vh;
+  margin-top: 0.5rem;
+  overflow-y: auto;
+}
+.sv-ribbon__block,
+.sv-ribbon__result {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+.sv-ribbon__result {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.75rem;
+}
+.sv-ribbon__sub,
+.sv-ribbon__result-title {
+  color: var(--ui-text-2);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.sv-ribbon__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+/* Nút chữ trong bảng xổ (Chùm, Dấu nhấn & kỹ thuật, Sắc thái...): rộng theo nhãn, nhãn một dòng. Selector ba lớp để thắng
+   ".sv-ribbon .sv-tool { width: 36px }" của khối max-width: 1599px phía dưới (trước đây ép nút chữ thành ô vuông 36px nên
+   chữ bị gãy ba dòng hoặc đè lên nhau trên màn hình laptop). */
+.sv-ribbon .sv-ribbon__row .sv-tool--text {
+  flex-direction: row;
+  width: auto;
+  min-width: 40px;
+  min-height: 36px;
+  padding: 0.35rem 0.8rem;
+  border-radius: 10px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.sv-ribbon__panel form,
+.sv-ribbon__panel .sv-tools__form {
+  display: flex;
+  gap: 0.4rem;
+}
+/* Dưới 1600px: nút nhỏ hơn, Chế độ chỉ còn biểu tượng (tên ở tooltip) để hàng công cụ vừa một dòng từ 1200px */
+@media (max-width: 1599px) {
+  .sv-ribbon .sv-tool,
+  .sv-ribbon__group--mode .sv-tool {
+    width: 36px;
+    min-height: 36px;
+    padding: 0.25rem;
+    gap: 0;
+  }
+  .sv-ribbon__group--mode .sv-tool__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .sv-ribbon__group {
+    padding: 0 0.5rem;
+  }
+  .sv-ribbon__tools {
+    gap: 0.2rem;
+  }
+  .sv-ribbon__tab {
+    padding: 0.2rem 0.6rem;
+  }
+  .sv-ribbon__search {
+    width: 180px;
+  }
+}
+/* Dưới 1200px (máy tính nhỏ, iPad): hàng công cụ cuộn ngang thay vì xuống dòng, thanh không chiếm quá nhiều chiều cao */
+@media (max-width: 1199px) {
+  .sv-ribbon {
+    padding: 0.4rem 0.6rem;
+  }
+  .sv-ribbon__main {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 0.15rem;
+    scrollbar-width: thin;
+  }
+  .sv-ribbon__group {
+    flex: none;
+  }
+  .sv-ribbon__search {
+    width: 150px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sv-ribbon__tab {
     transition: none;
   }
 }

@@ -116,7 +116,7 @@ export interface AdminMemberDetail {
   scoreCount: number;
   publicScores: number;
   pendingScores: number;
-  playlistCount: number;
+  albumCount: number;
   reviewCount: number;
   practiceSessions: number;
   practiceMinutes: number;

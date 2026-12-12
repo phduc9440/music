@@ -19,7 +19,7 @@ public interface AdminMemberService {
 
     MemberResponse getMember(String memberId);
 
-    /** Hồ sơ cùng số bản nhạc, playlist, nhận xét, luyện tập và các bản nhạc gần đây của thành viên. */
+    /** Hồ sơ cùng số bản nhạc, album, nhận xét, luyện tập và các bản nhạc gần đây của thành viên. */
     AdminMemberDetailResponse getMemberDetail(String memberId);
 
     MemberResponse updateMember(String memberId, AdminUpdateMemberRequest request);

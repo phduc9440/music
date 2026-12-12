@@ -55,7 +55,8 @@ export interface StudioTimeline {
   measureCount: number;
   tempoBpm: number;
   timeSignatures: { measure: number; beats: number; beatType: number }[];
-  tempoChanges: { measure: number; bpm: number }[];
+  /** `offset`: số nốt đen kể từ đầu ô nơi tempo đổi (timeline cũ không có, coi là 0). */
+  tempoChanges: { measure: number; bpm: number; offset?: number }[];
   /**
    * Các ô theo thứ tự phát (dấu nhắc lại đã mở, ST-08): `index` là thứ tự phát từ 1, `source` là số ô trên bản nhạc
    * (null ở timeline cũ).
@@ -103,6 +104,8 @@ export interface StudioSessionCounts {
   early: number;
   late: number;
   wrongPitch: number;
+  /** Trong số wrongPitch: đúng tên nốt nhưng sai quãng tám. */
+  wrongOctave: number;
   missed: number;
 }
 

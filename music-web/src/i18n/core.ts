@@ -191,7 +191,7 @@ export function formatRelativeTime(value: string | number | Date): string {
 
 // ---------------------------------------------------------------------------------------------- lỗi từ backend
 
-type ApiError = { response?: { data?: { code?: number; message?: string } }; message?: string };
+type ApiError = { response?: { data?: { code?: number; message?: string; result?: unknown } }; message?: string };
 
 /**
  * Câu lỗi cho người dùng: ưu tiên bản dịch theo mã lỗi của BE ("errors.<code>"), không có thì dùng message của BE, rồi
@@ -200,16 +200,21 @@ type ApiError = { response?: { data?: { code?: number; message?: string } }; mes
 export function translateError(error: unknown, fallback: string): string {
   const data = (error as ApiError | null | undefined)?.response?.data;
   if (data?.code !== undefined && hasKey(`errors.${data.code}`))
-    return errorCodeMessage(data.code, data.message) ?? fallback;
+    return errorCodeMessage(data.code, data.message, data.result) ?? fallback;
   return data?.message ?? fallback;
 }
 
 /**
  * Bản dịch cho riêng một mã lỗi nếu có, để nơi gọi tự quyết định khi không có. Chuỗi có {min} (độ dài tối thiểu, BE
- * ghi sẵn con số vào message) thì lấy số nguyên đầu tiên trong message của BE.
+ * ghi sẵn con số vào message) thì lấy số nguyên đầu tiên trong message của BE; chuỗi có {field} thì lấy từ result.field.
  */
-export function errorCodeMessage(code: number | undefined, backendMessage?: string): string | undefined {
+export function errorCodeMessage(
+  code: number | undefined,
+  backendMessage?: string,
+  result?: unknown,
+): string | undefined {
   if (code === undefined || !hasKey(`errors.${code}`)) return undefined;
   const min = backendMessage?.match(/\d+/)?.[0];
-  return t(`errors.${code}`, min ? { min } : undefined);
+  const field = (result as { field?: unknown } | null | undefined)?.field;
+  return t(`errors.${code}`, { ...(min && { min }), ...(typeof field === 'string' && { field }) });
 }

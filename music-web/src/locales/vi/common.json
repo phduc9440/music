@@ -17,12 +17,13 @@
       "stats": "Thống kê",
       "library": "Thư viện",
       "shared": "Được chia sẻ",
-      "playlists": "Playlist",
+      "albums": "Album",
       "trash": "Thùng rác",
       "myPlan": "Gói của tôi",
       "pricing": "Bảng giá",
       "teams": "Nhóm và buổi diễn",
-      "forum": "Diễn đàn"
+      "forum": "Diễn đàn",
+      "publicAlbums": "Album công khai"
     },
     "back": "Quay lại"
   },
@@ -38,7 +39,7 @@
     "account": "Tài khoản",
     "accountOf": "Tài khoản: {name}",
     "openMenu": "Mở menu điều hướng",
-    "search": "Tìm bản nhạc…",
+    "search": "Tìm kiếm…",
     "searchHint": "Tìm kiếm (Ctrl+K)",
     "mainNav": "Điều hướng chính",
     "create": "Tạo bản nhạc",
@@ -52,7 +53,8 @@
     "planTitle": "Gói {plan}: xem hạn mức và gia hạn",
     "clickSound": "Âm thanh khi bấm",
     "soundStateOn": "Bật",
-    "soundStateOff": "Tắt"
+    "soundStateOff": "Tắt",
+    "soundFabHint": "kéo lên xuống để đổi chỗ"
   },
   "theme": {
     "label": "Giao diện: {name}",
@@ -137,5 +139,13 @@
     "home": "Về trang chủ",
     "adminHome": "Về bảng điều khiển"
   },
-  "edit": "Sửa"
+  "edit": "Sửa",
+  "pageError": {
+    "title": "Trang này vừa gặp lỗi",
+    "description": "Đã có lỗi khi hiển thị trang. Tải lại thường sẽ khắc phục được; dữ liệu đã lưu không bị ảnh hưởng.",
+    "reload": "Tải lại trang",
+    "home": "Về trang chủ",
+    "adminHome": "Về bảng điều khiển",
+    "details": "Chi tiết lỗi"
+  }
 }

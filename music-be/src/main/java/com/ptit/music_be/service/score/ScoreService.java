@@ -75,6 +75,15 @@ public interface ScoreService {
     PageResponse<ScoreSummaryResponse> getPublicScores(int page, int size, PublicScoreFilter filter, String sort);
 
     /**
+     * Top bản nhạc công khai theo lượt xem từ ngày {@code since} (kết hợp điểm sao và đóng góp của người đăng, xem
+     * ScoreRanking). {@code viewCount} của mỗi thẻ là lượt xem trong khoảng, không phải tổng.
+     */
+    List<ScoreSummaryResponse> getTopScoresSince(java.time.LocalDate since, int limit);
+
+    /** Bản nhạc công khai của một người (trang hồ sơ công khai), mới nhất trước. */
+    PageResponse<ScoreSummaryResponse> getPublicScoresOfMember(String memberId, int page, int size);
+
+    /**
      * Tạo bản phối từ một bản nhạc công khai cho người đang đăng nhập (mục R4): bản sao riêng tư ghi bản gốc
      * ({@code forkedFrom}) và thừa hưởng giấy phép. Lỗi: SCORE_NOT_EXISTED (2001) nếu không công khai, SCORE_FORK_NOT_ALLOWED
      * (2027) khi chủ chưa cho phép phối hoặc giấy phép bảo lưu mọi quyền, SCORE_FORK_RATE_LIMITED (2028) quá 20 bản mỗi 24 giờ,

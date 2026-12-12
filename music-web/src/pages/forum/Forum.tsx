@@ -52,7 +52,7 @@ export default function Forum() {
     if (keyword.trim() === keywordParam) return;
     const timer = setTimeout(() => update({ q: keyword.trim() || null }), 350);
     return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- debounce theo ô tìm kiếm; update đổi theo URL, thêm vào sẽ ghi lại vòng lặp
   }, [keyword]);
 
   useEffect(() => {
@@ -102,10 +102,10 @@ export default function Forum() {
         </header>
 
         <section className="fm-controls">
-          <nav className="fm-cats" aria-label={t('forum.categories')}>
+          <nav className="fm-catbar" aria-label={t('forum.categories')}>
             <button
               type="button"
-              className={`fm-cat${categoryId === '' ? ' fm-cat--on' : ''}`}
+              className={`fm-catbar__tab${categoryId === '' ? ' is-on' : ''}`}
               aria-pressed={categoryId === ''}
               onClick={() => update({ category: null })}
             >
@@ -115,7 +115,7 @@ export default function Forum() {
               <button
                 key={c.id}
                 type="button"
-                className={`fm-cat${categoryId === c.id ? ' fm-cat--on' : ''}`}
+                className={`fm-catbar__tab${categoryId === c.id ? ' is-on' : ''}`}
                 aria-pressed={categoryId === c.id}
                 title={c.description ?? undefined}
                 onClick={() => update({ category: c.id })}
