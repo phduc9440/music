@@ -706,14 +706,13 @@
   "duplicate": {
     "title": "Trùng tên bài hát",
     "message": "Bạn đã có bản nhạc tên \"{title}\". Bạn muốn làm gì?",
-    "rename": "Đặt tên khác",
-    "newTitle": "Tên mới",
+    "rename": "Tạo mới với tên khác",
+    "newTitle": "Nhập tên mới",
     "replace": "Thay thế bản cũ",
-    "replaceHint": "Tạo bản mới xong thì bản cũ vào thùng rác (khôi phục được). Chia sẻ, bình luận, album của bản cũ không chuyển sang.",
+    "replaceHint": "Xóa bản cũ (vào thùng rác, khôi phục được) và lấy bản mới. Chia sẻ, bình luận, album của bản cũ không chuyển sang.",
     "which": "Chọn bản cũ cần thay",
-    "keep": "Tạo mới, giữ cả hai",
-    "keepHint": "Hai bản nhạc sẽ cùng tên.",
     "replaced": "Đã chuyển bản cũ vào thùng rác",
-    "replaceFailed": "Đã tạo bản mới nhưng chưa chuyển được bản cũ vào thùng rác"
+    "replaceFailed": "Đã tạo bản mới nhưng chưa chuyển được bản cũ vào thùng rác",
+    "numbered": "Tạo mới với tên \"{title}\""
   }
 }

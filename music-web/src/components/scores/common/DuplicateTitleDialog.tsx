@@ -6,10 +6,9 @@ import Icon from '../../ui/Icon';
 import '../../ui/dialog.css';
 import { t } from '../../../i18n/core';
 
-export type DuplicateChoice =
-  | { action: 'rename'; title: string }
-  | { action: 'replace'; scoreId: string }
-  | { action: 'keep' };
+export type DuplicateChoice = { action: 'create'; title: string } | { action: 'replace'; scoreId: string };
+
+type Option = 'numbered' | 'rename' | 'replace';
 
 interface Props {
   title: string;
@@ -21,15 +20,14 @@ interface Props {
 }
 
 export default function DuplicateTitleDialog({ title, suggestion, replaceable, onClose }: Props) {
-  const [action, setAction] = useState<DuplicateChoice['action']>('rename');
-  const [newTitle, setNewTitle] = useState(suggestion);
+  const [action, setAction] = useState<Option>('numbered');
+  const [newTitle, setNewTitle] = useState('');
   const [targetId, setTargetId] = useState(replaceable[0]?.id ?? '');
-  const inputRef = useRef<HTMLInputElement>(null);
+  const confirmRef = useRef<HTMLButtonElement>(null);
   const blocked = action === 'rename' && (!newTitle.trim() || sameTitle(newTitle, title));
 
   useEffect(() => {
-    inputRef.current?.focus();
-    inputRef.current?.select();
+    confirmRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       e.preventDefault();
@@ -41,12 +39,11 @@ export default function DuplicateTitleDialog({ title, suggestion, replaceable, o
 
   const submit = () => {
     if (blocked) return;
-    if (action === 'rename') onClose({ action, title: newTitle.trim() });
-    else if (action === 'replace') onClose({ action, scoreId: targetId });
-    else onClose({ action });
+    if (action === 'replace') onClose({ action, scoreId: targetId });
+    else onClose({ action: 'create', title: action === 'rename' ? newTitle.trim() : suggestion });
   };
 
-  const option = (value: DuplicateChoice['action'], label: string, hint?: string) => (
+  const option = (value: Option, label: string, hint?: string) => (
     <label className="ui-dialog__choice">
       <input type="radio" name="duplicate" checked={action === value} onChange={() => setAction(value)} />
       <span>
@@ -81,12 +78,13 @@ export default function DuplicateTitleDialog({ title, suggestion, replaceable, o
               </h2>
               <p className="ui-dialog__message">{t('upload.duplicate.message', { title })}</p>
 
+              {option('numbered', t('upload.duplicate.numbered', { title: suggestion }))}
               {option('rename', t('upload.duplicate.rename'))}
               <input
-                ref={inputRef}
                 className="ui-dialog__input ui-dialog__choice-field"
                 value={newTitle}
                 maxLength={MAX_TITLE}
+                placeholder={t('upload.duplicate.newTitle')}
                 aria-label={t('upload.duplicate.newTitle')}
                 onFocus={() => setAction('rename')}
                 onChange={(e) => setNewTitle(e.target.value)}
@@ -110,15 +108,18 @@ export default function DuplicateTitleDialog({ title, suggestion, replaceable, o
                   ))}
                 </select>
               )}
-
-              {option('keep', t('upload.duplicate.keep'), t('upload.duplicate.keepHint'))}
             </div>
           </div>
           <div className="ui-dialog__actions">
             <button type="button" className="ui-dialog__btn" onClick={() => onClose(null)}>
               {t('common.cancel')}
             </button>
-            <button type="submit" className="ui-dialog__btn ui-dialog__btn--primary" disabled={blocked}>
+            <button
+              ref={confirmRef}
+              type="submit"
+              className="ui-dialog__btn ui-dialog__btn--primary"
+              disabled={blocked}
+            >
               {t('common.confirm')}
             </button>
           </div>

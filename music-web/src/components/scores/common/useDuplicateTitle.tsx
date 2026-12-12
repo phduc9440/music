@@ -44,7 +44,7 @@ interface Pending {
   resolve: (choice: DuplicateChoice | null) => void;
 }
 
-/** Hỏi người dùng khi tên bài trùng với bản đã có: đặt tên khác, thay bản cũ, hoặc giữ cả hai. */
+/** Hỏi người dùng khi tên bài trùng với bản đã có: tạo mới với tên đánh số hoặc tên khác, hoặc thay bản cũ. */
 export function useDuplicateTitle() {
   const [pending, setPending] = useState<Pending | null>(null);
 
@@ -83,7 +83,6 @@ export function useDuplicateTitle() {
           }),
         );
         if (!choice) return null;
-        if (choice.action === 'keep') return { title, replaceId: null };
         if (choice.action === 'replace') return { title, replaceId: choice.scoreId };
         title = choice.title; // tên mới cũng phải kiểm lại
       }
