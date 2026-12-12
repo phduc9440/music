@@ -59,6 +59,10 @@ _MAX_PAD_INTERLINES = 6.0
 tới hệ bên cạnh."""
 
 
+CHOIR_STAVES = 2
+"""Hệ có piano và từ bấy nhiêu khuông giọng trở lên là hợp xướng: khuông giọng được phép có hợp âm
+(:func:`voice_columns`)."""
+
 VOICE_CHORD_MEASURES = 2
 """Trang giọng hát + piano có từ bấy nhiêu ô mà khuông giọng chứa hợp âm thì được nhận diện lại theo hệ (một ô lẻ có thể là
 nốt chia bè/ossia hợp lệ)."""
@@ -292,12 +296,20 @@ def score_page(
 
 def voice_columns(staves) -> tuple[int, ...]:
     """Chỉ số cột kern (cột 0 là khuông dưới cùng) của khuông giọng trong một hệ có cả giọng và piano; rỗng nếu hệ không
-    có piano (bản một khuông có thể có hợp âm hai nốt hợp lệ nên không kiểm)."""
+    có piano (bản một khuông có thể có hợp âm hai nốt hợp lệ nên không kiểm). Hệ có từ :data:`CHOIR_STAVES` khuông
+    giọng trở lên cũng rỗng: đó là hợp xướng chép gọn (SATB trên hai khuông, mỗi khuông hai bè) nên hợp âm trên khuông
+    giọng là đúng; phạt hợp âm sẽ chọn nhầm bản đọc mất bè."""
     roles = [staff.role for staff in staves]
-    if ROLE_PIANO not in roles:
+    if ROLE_PIANO not in roles or roles.count(ROLE_SINGLE) >= CHOIR_STAVES:
         return ()
     count = len(staves)
     return tuple(count - 1 - index for index, role in enumerate(roles) if role == ROLE_SINGLE)
+
+
+def has_voice_and_piano(staves) -> bool:
+    """Hệ có cả khuông giọng/khuông đơn lẫn piano (đọc riêng giọng và piano được), kể cả hợp xướng có piano."""
+    roles = [staff.role for staff in staves]
+    return ROLE_PIANO in roles and ROLE_SINGLE in roles
 
 
 def page_voice_columns(layout: Optional[PageLayout]) -> tuple[int, ...]:
@@ -503,14 +515,30 @@ def fit_spines(page: merge.PageKern, target: int, where: str) -> tuple[merge.Pag
     return merge.fit_page_spines(page, target), [message]
 
 
-def pad_to_page(page: merge.PageKern, target: int) -> merge.PageKern:
+def pad_to_page(page: merge.PageKern, target: int, below: Optional[bool] = None) -> merge.PageKern:
     """Độn hệ ít khuông của trang hỗn hợp về ``target`` spine bằng khuông dấu lặng: hệ khóa Fa (bè trầm) thêm khuông ở
-    trên, còn lại (giai điệu phần lời ca) thêm khuông ở dưới để giai điệu vẫn nằm ở khuông trên như hệ 2 khuông."""
+    trên, còn lại (giai điệu phần lời ca) thêm khuông ở dưới để giai điệu vẫn nằm ở khuông trên như hệ 2 khuông.
+    ``below`` (nếu có) quyết định thay cho khóa nhạc, vd. hệ piano dạo đầu luôn thêm khuông ở trên
+    (:func:`bottom_aligned`)."""
     if page.spines >= target:
         return page
-    clefs = [token for line in page.body if line.startswith("*clef") for token in line.split(merge.TAB)]
-    bass = bool(clefs) and all(token.startswith("*clefF") for token in clefs)
-    return merge.pad_page(page, target, below=not bass)
+    if below is None:
+        clefs = [token for line in page.body if line.startswith("*clef") for token in line.split(merge.TAB)]
+        below = not (bool(clefs) and all(token.startswith("*clefF") for token in clefs))
+    return merge.pad_page(page, target, below=below)
+
+
+def bottom_aligned(layout: PageLayout, index: int) -> bool:
+    """Hệ ``index`` của trang hỗn hợp là phần dưới cùng của hệ nhiều khuông nhất (hệ piano dạo đầu trước các hệ giọng +
+    piano): khi độn phải thêm khuông giọng ở TRÊN để piano vẫn ở hai cột dưới cùng."""
+    system = layout.systems[index]
+    count = len(system.staves)
+    widest = max(layout.systems, key=lambda s: len(s.staves))
+    if count < 2 or count >= len(widest.staves):
+        return False
+    return all(staff.role == ROLE_PIANO for staff in system.staves) and [
+        staff.role for staff in widest.staves[-count:]
+    ] == [staff.role for staff in system.staves]
 
 
 def stitch_systems(number: int, pages: list[merge.PageKern]) -> merge.PageKern:
@@ -577,8 +605,11 @@ def recognize_by_systems(
             )
         page, notes = fit_spines(result.page, len(system.staves), f"Trang {number}, hệ {index}")
         warnings.extend(notes)
-        if layout.mixed:
-            page = pad_to_page(page, layout.max_staves or page.spines)
+        if layout.mixed or layout.staff_count is None:
+            # Trang hỗn hợp, hoặc trang có bố cục chưa tin cậy được đọc theo hệ vì lượt chính quá hạn: độn mỗi hệ về số
+            # khuông của hệ nhiều khuông nhất để không mất khuông nào khi ghép
+            below = False if bottom_aligned(layout, index - 1) else None
+            page = pad_to_page(page, layout.max_staves or page.spines, below)
         fixed.append(page)
     if not fixed:
         return None, results, warnings
@@ -610,6 +641,10 @@ class Judge:
     đủ đúng số đầu nốt đó thường là một nửa của ô bị vạch nhịp chia đôi ở chỗ xuống dòng (cuối phiên khúc, đầu điệp
     khúc), không phải ô đọc thiếu nốt: được nới như ô lấy đà, khỏi tốn lượt đọc lại (đọc lại còn có thể "lấp" ô đó cho đủ
     nhịp bằng nốt bịa). Khi ghép cả bài, :func:`merge.incomplete_roles` mới xác nhận hai nửa có bù nhau không."""
+
+    split_roles: bool = False
+    """Hệ có cả giọng lẫn piano (:func:`has_voice_and_piano`): được đọc riêng giọng/piano trước khi đọc cả hệ. Khác
+    :attr:`voice` ở hợp xướng có piano: vẫn đọc riêng nhưng không phạt hợp âm trên khuông giọng."""
 
 
 def page_meter(page: Optional[merge.PageKern]) -> Optional[str]:
@@ -650,6 +685,7 @@ def _judge(
         measures,
         voice_columns(system.staves),
         edge,
+        has_voice_and_piano(system.staves),
     )
 
 
@@ -798,7 +834,7 @@ def _recognize_one(
         return result
 
     early: Optional[SystemResult] = None
-    if roles_first and judge.voice:
+    if roles_first and (judge.voice or judge.split_roles):
         early = _recognize_by_roles(
             number, index, gray, layout, recognize, retry_beams, can_retry, max_repeat, measures=measures,
             meter=judge.meter,

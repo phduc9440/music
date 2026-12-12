@@ -53,6 +53,7 @@ from app.omr import (
     rhythm_fix,
     routing,
     stability,
+    glyph_fix,
     glyphs,
     textstrip,
     vector_pdf,
@@ -231,6 +232,9 @@ class JobContext:
     vector_pages: dict[int, tuple["vector_pdf.PageText", tuple[int, ...]]] = field(default_factory=dict)
     """Trang gốc của PDF vector -> (lớp chữ, kích thước ảnh vẽ từ trang) để đặt ký hiệu nhạc lên ảnh trang."""
     scanned_pages: set[int] = field(default_factory=set)
+    timed_out_pages: set[int] = field(default_factory=set)
+    """Trang đọc cả trang quá ``inference_page_timeout_s`` ở lượt chính: được nhận diện lại theo từng hệ thay vì làm
+    hỏng cả job (trang dày đặc như hợp xướng 4 khuông trên máy chỉ có CPU)."""
     """Trang gốc của PDF là ảnh scan (một ảnh phủ kín trang, không có font nhạc)."""
     glyph_pages: dict[int, glyphs.GlyphPage] = field(default_factory=dict)
     """Ký hiệu nhạc của PDF vector đã gán vào bố cục, theo số trang đầu ra (:mod:`app.omr.glyphs`)."""
@@ -318,6 +322,8 @@ def _run(ctx: JobContext) -> None:
 
     ctx.callback.progress(10, STEP_PREPROCESS)
     kept_pages = _preprocess_pages(ctx, pages)
+    # Trang dày (hợp xướng 4 khuông + piano) tốn lượt model gấp đôi trang piano: ngân sách tính theo số khuông
+    ctx.budget.set_task_budget(ctx.settings.task_budget_s(_page_units(ctx, len(pages))))
 
     ctx.budget.check()
     if options.preprocess and not kept_pages:
@@ -527,7 +533,25 @@ def _recognize_pages(ctx: JobContext, kept_pages: list[tuple[int, str]]) -> Opti
         expected = routing.expected_measures(ctx.layouts.get(page_number)) if settings.routing_bars else None
         limit = routing.page_measure_limit(expected)
         extra = {"max_measures": limit} if limit else {}
-        result = recognizer.recognize(storage.resolve(png_relative), budget.check, **extra)
+        try:
+            result = recognizer.recognize(storage.resolve(png_relative), budget.check, **extra)
+        except JobTimeout as exc:
+            if exc.scope != "page":
+                raise
+            # Một trang chậm không được làm hỏng cả bài: để trống, bước định tuyến đọc lại trang này theo từng hệ
+            budget.end_page()
+            log.warning(
+                "Job %s: trang %s đọc cả trang quá %s giây", ctx.task_id, page_number, settings.inference_page_timeout_s
+            )
+            ctx.timed_out_pages.add(page_number)
+            ctx.inference_ms.append(settings.inference_page_timeout_s * 1000)
+            ctx.page_kern_paths.append(_save_text(f"scores/{score_id}/kern/page-{page_number:03d}.krn", ""))
+            primary[page_number] = None
+            page_warnings[page_number] = [
+                messages.page_timeout_message(page_number, settings.inference_page_timeout_s)
+            ]
+            callback.progress(30 + round(55 * done / total), STEP_INFERENCE)
+            continue
         budget.end_page()
         ctx.inference_ms.append(result.millis)
 
@@ -594,6 +618,7 @@ def _route_pages(
         if routing.needs_fallback(
             mode, ctx.layouts.get(pn), primary[pn], settings.routing_measures, settings.routing_bars
         )
+        or _timed_out_readable(ctx, pn, primary[pn])
     ]
 
     # Trang sai số khuông/số ô nhưng không nhận diện lại được (tắt định tuyến) thì ít nhất phải cảnh báo
@@ -736,6 +761,15 @@ def _route_pages(
         _finish_routing(ctx, report, before, page_warnings, started, primary)
 
 
+def _timed_out_readable(ctx: JobContext, page_number: int, page: Optional[merge.PageKern]) -> bool:
+    """Trang quá hạn ở lượt chính (chưa có kết quả) mà bố cục có hệ để đọc lại từng hệ, kể cả khi bố cục chưa đủ tin để
+    kiểm số khuông/số ô (đọc theo hệ vẫn tốt hơn bỏ cả trang)."""
+    if page is not None or page_number not in ctx.timed_out_pages or ctx.settings.omr_routing == routing.MODE_OFF:
+        return False
+    layout = ctx.layouts.get(page_number)
+    return layout is not None and bool(layout.systems)
+
+
 def _finish_routing(
     ctx: JobContext,
     report: routing.PageRouting,
@@ -849,6 +883,34 @@ def _read_glyphs(ctx: JobContext, page_number: int, source_page: int, result) ->
         ctx.glyph_pages[page_number] = page
 
 
+def _page_units(ctx: JobContext, total_pages: int) -> float:
+    """Số trang quy đổi để tính ngân sách thời gian: mỗi trang có bố cục tính ``số khuông mỗi hệ / 2`` (ít nhất 1, nên bản
+    piano, bản một khuông, bản giọng + piano giữ như cũ hoặc nhiều hơn chút), không ít hơn số trang thật."""
+    units = 0.0
+    for layout in ctx.layouts.values():
+        staves = layout.max_staves if layout.systems else None
+        units += max(1.0, (staves or 2) / 2.0)
+    return max(float(total_pages), units)
+
+
+def _extra_top_staves(ctx: JobContext) -> dict[int, int]:
+    """``{số trang: số khuông}`` của các trang có bố cục tin cậy mà mọi hệ có thêm khuông ở TRÊN so với cấu trúc phổ biến
+    nhất của bài (vai trò các khuông dưới cùng giống hệt), vd. đoạn có bè descant trong bản hợp xướng. Rỗng nếu không có."""
+    shapes: dict[tuple[str, ...], int] = {}
+    for layout in ctx.layouts.values():
+        if layout.confident and layout.roles is not None:
+            shapes[tuple(layout.roles)] = shapes.get(tuple(layout.roles), 0) + 1
+    if len(shapes) < 2:
+        return {}
+    common = max(shapes, key=lambda key: (shapes[key], len(key)))
+    extra: dict[int, int] = {}
+    for page_number, layout in ctx.layouts.items():
+        roles = tuple(layout.roles) if layout.confident and layout.roles is not None else None
+        if roles and len(roles) > len(common) and roles[-len(common):] == common:
+            extra[page_number] = len(roles)
+    return extra
+
+
 def _job_roles(ctx: JobContext, spines: int) -> Optional[list[str]]:
     """Vai trò khuông phổ biến nhất trong các trang có bố cục tin cậy và đúng ``spines`` khuông mỗi hệ."""
     counts: dict[tuple[str, ...], int] = {}
@@ -921,6 +983,11 @@ def _review_measures(
         ctx.fixes.extend(reread.notes)
         if ai_report is not None:
             ctx.fixes.extend(ai_report.notes)
+        if ctx.glyph_pages:
+            merged, repaired = _repair_by_glyphs(ctx, merged, measures)
+            if repaired:
+                check["pdfRepaired"] = repaired
+                review.annotate(measures, merged, roles)
         _mark_auto_fixed(measures, ctx.fixed_measures)
         review_data = {**review.summary(measures), "reread": reread.to_dict()}
         if ai_report is not None:
@@ -931,6 +998,35 @@ def _review_measures(
     except Exception:  # noqa: BLE001 - chấm điểm chỉ là thông tin thêm
         log.exception("Job %s: lỗi khi chấm tin cậy ô nhịp", ctx.task_id)
     return review.public_entries(measures), check, merged
+
+
+def _repair_by_glyphs(
+    ctx: JobContext, merged: merge.MergeResult, measures: list[dict]
+) -> tuple[merge.MergeResult, list[int]]:
+    """Bước cuối: ô một bè vẫn lệch ký hiệu của PDF vector (số nốt, chấm dôi) thì sửa theo PDF nếu cách sửa nhỏ, đủ phách
+    và khớp PDF hoàn toàn (:mod:`app.omr.glyph_fix`). Trả ``(kern, các ô đã sửa)``; ô đã sửa được gắn cờ tự sửa."""
+    repaired: list[int] = []
+    ottava = review.ottava_spines(merged)
+    for entry in measures:
+        evidence = entry.get("_glyph")
+        if evidence is None:
+            continue
+        piece = next((p for p in review.slice_measures(merged) if p.ordinal == entry["measure"]), None)
+        if piece is None or not piece.regular or piece.role is not None:
+            continue  # ô lấy đà, ô cuối, ô chia đôi: không biết chắc độ dài đúng của ô
+        target = piece.meter
+        fix = glyph_fix.repair_measure(
+            piece.lines(merged), merged.spines, piece.clefs[0] if piece.clefs else None,
+            piece.keysigs[0] if piece.keysigs else {}, target, evidence, ottava,
+        )
+        if fix is None:
+            continue
+        merged = review.replace_measure(merged, piece, fix.lines)
+        repaired.append(entry["measure"])
+        ctx.fixed_measures.add(entry["measure"])
+        entry.setdefault("_notes", []).append(f"Đã sửa theo ký hiệu của PDF gốc: {fix.describe()}")
+        ctx.fixes.append(f"Ô {entry['measure']}: sửa theo ký hiệu của PDF gốc ({fix.describe()})")
+    return merged, repaired
 
 
 FLAG_AUTO_FIXED = "AUTO_FIXED"
@@ -1160,7 +1256,7 @@ def _merge_pages(ctx: JobContext, pages: list[merge.PageKern]) -> Optional[tuple
     budget.check()
     callback.progress(85, STEP_MERGE)
 
-    merged = merge.merge_pages(pages, lenient=settings.lenient_spines)
+    merged = merge.merge_pages(pages, lenient=settings.lenient_spines, extra_staves=_extra_top_staves(ctx))
     before_ranges = merge.page_measure_ranges(merged)
     merged, split_ordinals = merge.split_merged_measures_at(merged)
     if split_ordinals:

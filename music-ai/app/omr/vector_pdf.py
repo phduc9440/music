@@ -26,12 +26,13 @@ import cv2
 import numpy as np
 
 _MUSIC_FONT_NAMES = (
-    "opus", "maestro", "petrucci", "engraver", "jazz", "leland", "bravura", "petaluma", "emmentaler", "gonville",
-    "sebastian", "finale", "november", "mscore", "musescore", "broadway", "inkpen", "reprise", "helsinki", "norfolk",
-    "golden age", "lilyjazz", "feta", "musejazz", "kousaku", "chopin", "tamburo", "ekmelos", "fughetta",
+    "opus", "maestro", "anastasia", "petrucci", "engraver", "jazz", "leland", "bravura", "petaluma", "emmentaler",
+    "gonville", "sebastian", "finale", "november", "mscore", "musescore", "broadway", "inkpen", "reprise", "helsinki",
+    "norfolk", "golden age", "lilyjazz", "feta", "musejazz", "kousaku", "chopin", "tamburo", "ekmelos", "fughetta",
 )
-"""Tên (viết thường) có chứa một trong các chuỗi này là font nhạc. Font nhúng không tên (Finale xuất "F1") nhận ra bằng
-:data:`_SYMBOL_SHARE`."""
+"""Tên (viết thường) có chứa một trong các chuỗi này là font nhạc. "anastasia" là font nhạc của Encore: PDF in qua trình
+điều khiển máy in (PScript5 + Ghostscript) mã hóa nó theo WinAnsi nên ký tự không nằm ở vùng riêng, phải nhận theo tên.
+Font nhúng không tên (Finale xuất "F1") nhận ra bằng :data:`_SYMBOL_SHARE`."""
 
 _SYMBOL_SHARE = 0.6
 """Font không tên mà từ tỉ lệ này ký tự trở lên nằm ở vùng riêng (U+E000–U+F8FF, nơi các font nhạc đặt ký hiệu) cũng là
@@ -40,9 +41,13 @@ font nhạc (Finale xuất PDF với font con "F1" chứa ký tự U+F0xx)."""
 MIN_MUSIC_GLYPHS = 20
 """Trang có ít nhất bấy nhiêu ký tự font nhạc mới coi là trang nhạc vector (PDF scan có vài chữ OCR thì không)."""
 
-_TEMPO = re.compile("(?:\u2669|\U0001D15F|q|[\ue1d0-\ue1ef]|[\ueca0-\uecbf]|\uf071)\\s*=\\s*(\\d{2,3})")
+_TEMPO = re.compile(
+    "(?:\u2669|\U0001D15F|q|[\ue1d0-\ue1ef]|[\ueca0-\uecbf]|[\uf000-\uf0ff])"
+    "\\s*=\\s*(?:(?i:ca|c|circa|approx)\\.?\\s*|~\\s*)?(\\d{2,3})"
+)
 """Nhịp độ in trên bản: nốt đen (ký tự ♩, chữ "q" của font Opus, nốt SMuFL ở vùng nốt lẻ E1D0– hoặc vùng ký hiệu nhịp
-máy ECA0–) "=" số."""
+máy ECA0–, ký tự nốt của font chữ nhạc kiểu Finale như EngraverText ở vùng F000–F0FF) "=" số, có thể kèm "ca."/"c."
+(khoảng chừng) trước số như "♩ = ca. 84"."""
 
 _CHORD = re.compile(r"^[A-G](?:#|b|\u266f|\u266d)?(?:m|maj|min|dim|aug|sus|add|M|\u00b0|\u00f8)*\d*(?:/[A-G](?:#|b|\u266f|\u266d)?)?$")
 """Tên hợp âm (Am, G/B, Gsus4, F#dim...): không phải tên tác giả dù nằm bên phải đầu trang."""
@@ -282,7 +287,9 @@ class _Line:
 
 def _lines(spans: list[TextSpan], musical: set[str]) -> list[_Line]:
     """Gộp các span chữ thường cùng dòng (đáy lệch nhau < 40% cỡ chữ, cách nhau < 1,5 cỡ chữ) thành dòng, trên xuống."""
-    ordered = sorted((s for s in spans if s.font not in musical), key=lambda s: (round(s.y1), s.x0))
+    # Trái sang phải: chữ có dấu ở font khác ("ị" của TimesNewRoman giữa "Tr" và "nh" của Times-Roman) có đáy lệch vài
+    # phần điểm; xếp theo đáy trước thì nó bị xét sau phần bên phải và tách thành dòng riêng ("Đức Tr nh")
+    ordered = sorted((s for s in spans if s.font not in musical), key=lambda s: (s.x0, s.y1))
     lines: list[list[TextSpan]] = []
     for span in ordered:
         for line in lines:

@@ -59,3 +59,23 @@ def test_heartbeat_resends_the_last_progress_only_when_quiet_too_long():
     assert beat.beat() is True
     assert inner.calls == [(30, "INFERENCE"), (30, "INFERENCE")]
     assert beat.complete({}) is True  # lời gọi khác chuyển thẳng cho callback gốc
+
+
+def test_dense_choir_pages_get_more_time_than_piano_pages(monkeypatch):
+    from types import SimpleNamespace  # noqa: PLC0415
+
+    from app.omr.pipeline import _page_units  # noqa: PLC0415
+
+    def ctx(*staves):
+        layouts = {i + 1: SimpleNamespace(systems=[1], max_staves=n) for i, n in enumerate(staves)}
+        return SimpleNamespace(layouts=layouts)
+
+    assert _page_units(ctx(2, 2, 2), 3) == 3  # piano: như cũ
+    assert _page_units(ctx(1, 1), 2) == 2  # một khuông: không ít hơn số trang
+    assert _page_units(ctx(4, 4, 5), 3) == 6.5  # hợp xướng 4 khuông + piano tính gấp đôi
+    assert _page_units(ctx(), 4) == 4  # chưa có bố cục: theo số trang thật
+    monkeypatch.setenv("TASK_TIMEOUT_BASE_S", "300")
+    monkeypatch.setenv("TASK_TIMEOUT_PER_PAGE_S", "360")
+    monkeypatch.setenv("TASK_TIMEOUT_S", "7200")
+    config.get_settings.cache_clear()
+    assert config.get_settings().task_budget_s(18.5) == 6960  # Silent Night 9 trang trên CPU

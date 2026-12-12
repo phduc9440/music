@@ -181,3 +181,20 @@ def test_pitch_check_uses_pdf_heads_instead_of_the_image():
 @pytest.mark.parametrize("clef, bottom", [("*clefG2", 30), ("*clefF4", 18), ("*clefC3", 24), ("*clefGv2", 23)])
 def test_clef_bottom_line(clef, bottom):
     assert review.clef_bottom(clef) == bottom
+
+
+def test_each_augmentation_dot_is_attached_to_the_head_on_its_left():
+    from app.omr.glyphs import _dots_per_head  # noqa: PLC0415
+    from app.omr.pitch_check import Head  # noqa: PLC0415
+
+    il = 10.0
+    heads = [Head(system=0, staff=0, x=100, step=7), Head(system=0, staff=0, x=160, step=6),
+             Head(system=0, staff=0, x=300, step=7), Head(system=1, staff=0, x=100, step=2)]
+    head_y = [50.0, 55.0, 50.0, 400.0]
+    anchors = [(0, 230.0, 60.0, False)]  # dấu lặng
+    points = [
+        (0, 112.0, 50.0),  # sau đầu nốt 1
+        (0, 312.0, 50.0), (0, 320.0, 50.0),  # chấm dôi kép của đầu nốt 3
+        (0, 240.0, 60.0),  # chấm của dấu lặng: không tính cho đầu nốt nào
+    ]
+    assert _dots_per_head(heads, head_y, points, anchors, il) == [1, 0, 2, 0]

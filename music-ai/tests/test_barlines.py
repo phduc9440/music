@@ -131,3 +131,55 @@ def test_start_line_of_facing_page_is_not_a_barline():
         cv2.line(gray, (edge, upper), (edge, lower + 4 * spacing), 0, 3)
     layout = analyze_layout(page_image(gray))
     assert layout.measure_counts == [3, 3, 3, 3]
+
+
+def test_vertical_stroke_right_after_a_barline_is_not_an_extra_measure():
+    # Silent Night (bản hợp xướng có đệm): ngoặc "[" đánh dấu đoạn đệm tùy chọn chỉ ở hai khuông piano, sát vạch nhịp
+    from app.omr.barlines import _drop_slivers  # noqa: PLC0415
+
+    bar = {"first": 318, "last": 318, "staves": {0, 1, 2, 3}}
+    bracket = {"first": 336, "last": 336, "staves": {2, 3}}
+    nxt = {"first": 484, "last": 484, "staves": {0, 1, 2, 3}}
+    assert _drop_slivers([bar, bracket, nxt], 10.5) == [bar, nxt]
+    assert _drop_slivers([bracket, bar, nxt], 10.5) == [bar, nxt]  # giữ vạch có ở nhiều khuông hơn
+    real = {"first": 345, "last": 345, "staves": {0, 1, 2, 3}}  # cách 2,6 khoảng dòng kẻ: ô hẹp nhưng có thật
+    assert _drop_slivers([bar, real], 10.5) == [bar, real]
+
+
+def _with_courtesy_tail(gray, length_interlines, double=True):
+    """Hệ cuối kéo dài khuông thêm ``length_interlines`` khoảng dòng kẻ sau vạch cuối, có vài "dấu giáng" (hóa biểu
+    nhắc trước khi đổi giọng ở cuối hệ). ``double=False``: xóa nét dày của vạch kết, chỉ còn vạch đơn."""
+    import cv2  # noqa: PLC0415
+
+    import numpy as np  # noqa: PLC0415
+
+    spacing, right = 16, int(gray.shape[1] * 0.94)
+    page = np.hstack([gray, np.full((gray.shape[0], 260), 255, np.uint8)])  # chỗ cho đoạn khuông kéo dài
+    rows = [y for y in range(page.shape[0]) if (page[y, right - 40 : right - 20] < 128).all()]
+    base = rows[-10] if len(rows) >= 10 else rows[0]
+    lines = sorted({y for y in rows if y >= base - 1})[:10]
+    top = min(lines)
+    if not double:
+        page[top - 2 : top + 4 * spacing + 3, right - 12 : right + 8] = 255
+    end = right + int(length_interlines * spacing)
+    for k in range(5):
+        cv2.line(page, (right, top + k * spacing), (end, top + k * spacing), 0, 2)
+    for j in range(3):  # dấu giáng: thân dọc + bụng nhỏ
+        x = right + 22 + j * 14
+        cv2.line(page, (x, top + spacing // 2), (x, top + 3 * spacing), 0, 2)
+        cv2.ellipse(page, (x + 5, top + 3 * spacing - 5), (5, 5), 0, 0, 360, 0, 2)
+    return page
+
+
+def test_courtesy_key_signature_after_a_double_barline_does_not_open_a_measure():
+    base = make_melody_page(measures=(4, 3), final_double=True)
+    layout = analyze_layout(page_image(_with_courtesy_tail(base, 4.5)))
+    assert layout.measure_counts == [4, 3] and layout.systems[1].bars_closed and layout.bars_confident
+
+
+def test_short_tail_after_a_single_barline_or_a_long_tail_stays_open():
+    base = make_melody_page(measures=(4, 3), final_double=True)
+    single = analyze_layout(page_image(_with_courtesy_tail(base, 4.5, double=False)))
+    assert not single.systems[1].bars_closed  # sau vạch đơn: có thể là ô thật chưa có vạch đóng
+    long_tail = analyze_layout(page_image(_with_courtesy_tail(base, 12)))
+    assert not long_tail.systems[1].bars_closed

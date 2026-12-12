@@ -198,9 +198,10 @@ class Settings:
     extra_engine_timeout_s: int = 600
     """Hạn mỗi lần chạy một engine thêm trên một trang (giây). Đặt bằng ``OMR_EXTRA_ENGINE_TIMEOUT_S``."""
 
-    def task_budget_s(self, pages: int) -> int:
-        """Ngân sách thời gian cho job ``pages`` trang: cơ sở + số trang × hệ số, không quá ``task_timeout_s``."""
-        return min(self.task_timeout_s, self.task_timeout_base_s + max(1, pages) * self.task_timeout_per_page_s)
+    def task_budget_s(self, pages: float) -> int:
+        """Ngân sách thời gian cho job ``pages`` trang: cơ sở + số trang × hệ số, không quá ``task_timeout_s``. ``pages``
+        có thể là số trang quy đổi theo độ dày (trang 4 khuông tính 2 trang, xem ``pipeline._page_units``)."""
+        return min(self.task_timeout_s, int(self.task_timeout_base_s + max(1.0, pages) * self.task_timeout_per_page_s))
 
 def _bool_env(name: str, default: bool) -> bool:
     raw = _env(name)

@@ -496,7 +496,8 @@
     "BARLINES_INSERTED": "Missing barlines: inserted {count} by duration (compare with the image)",
     "TEXT_ABOVE_STAFF": "There is text above the staff (usually chord names or tempo) that wasn't recognized; printed chords are not in the digital score",
     "TEMPO_DEFAULT": "The tempo couldn't be read, using {bpm} BPM; please correct it",
-    "PAGE_SCANNED_PDF": "This page is a scanned image inside the PDF (not exported from notation software), so it was processed as a scan"
+    "PAGE_SCANNED_PDF": "This page is a scanned image inside the PDF (not exported from notation software), so it was processed as a scan",
+    "PAGE_INFERENCE_TIMEOUT": "Reading the whole page took over {seconds} seconds, so it was recognized system by system; if anything is still missing, this page is not in the digital score, compare it with the original"
   },
   "fixCodes": {
     "RHYTHM_FIXED": "Durations fixed: {parts}",
