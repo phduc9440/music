@@ -29,6 +29,7 @@ import type { DurationType, KeyMode, RecordLayout, RecordSettings } from '../../
 import type { MidiStatus } from '../../../components/player/engine/webMidiInput';
 import { Icon } from '../../../components/ui';
 import { useDialog } from '../../../components/ui/dialog-context';
+import { useDuplicateTitle } from '../../../components/scores/common/useDuplicateTitle';
 import { fetchFileBlob, saveBlob, scoreApi, scoreCreateApi } from '../../../services';
 import { getErrorMessage, MAX_COMPOSER, MAX_TITLE, toSafeFileName } from '../../../utils/score';
 import { reportPlanLimit } from '../../../utils/planLimit';
@@ -126,6 +127,7 @@ export default function ScoreRecord() {
   const recorder = useMidiRecorder(settings, (bpm) => setTempo(String(bpm)));
   const { phase, hasContent, tracks, measureCount, settings: scoreSettings } = recorder;
   const { confirm } = useDialog();
+  const { checkTitle, removeReplaced, duplicateDialog } = useDuplicateTitle();
   const recording = phase !== 'idle';
   // Theo nhịp: nốt đã ghi tính bằng ms nên đổi tempo / nhịp sẽ làm lệch trường độ; từng nốt thì đổi thoải mái
   const isCustomTime = customTime || !TIMES.some(([n, d]) => n === beats && d === beatType);
@@ -288,14 +290,21 @@ export default function ScoreRecord() {
   const save = async () => {
     if (!canSave) return;
     setBusy(true);
+    const decision = await checkTitle(title.trim());
+    if (!decision) {
+      setBusy(false);
+      return;
+    }
+    setTitle(decision.title);
     try {
       const res = await scoreCreateApi.recorded({
-        title: title.trim(),
+        title: decision.title,
         composer: composer.trim() || undefined,
-        musicXml: buildMusicXml(tracks, scoreSettings, { title: title.trim(), composer: composer.trim() }),
+        musicXml: buildMusicXml(tracks, scoreSettings, { title: decision.title, composer: composer.trim() }),
         // Phần đã đánh, chưa làm tròn: lưu kèm để sau này làm tròn lại theo lưới khác
         rawMidi: hasRaw ? toBase64(toMidiFile(rawRecording())) : undefined,
       });
+      await removeReplaced(decision.replaceId);
       setSaved(true);
       allowLeave();
       navigate(`/scores/${res.data.result.scoreId}/edit`);
@@ -1028,6 +1037,7 @@ export default function ScoreRecord() {
             {busy ? t('upload.record.saving') : t('upload.record.save')}
           </button>
         </div>
+        {duplicateDialog}
       </main>
     </div>
   );

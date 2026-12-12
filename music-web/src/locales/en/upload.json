@@ -706,5 +706,18 @@
     "customBeats": "Beats per measure (1-12)",
     "customBeatType": "Note value of one beat"
   },
-  "tagsFailed": "Couldn't set the genres on the score; you can set them again on its detail page"
+  "tagsFailed": "Couldn't set the genres on the score; you can set them again on its detail page",
+  "duplicate": {
+    "title": "Duplicate title",
+    "message": "You already have a score named \"{title}\". What would you like to do?",
+    "rename": "Use a different name",
+    "newTitle": "New name",
+    "replace": "Replace the old one",
+    "replaceHint": "Once the new score is created, the old one moves to the trash (you can restore it). Its sharing, comments and albums are not carried over.",
+    "which": "Choose the score to replace",
+    "keep": "Create anyway and keep both",
+    "keepHint": "Both scores will have the same name.",
+    "replaced": "The old score was moved to the trash",
+    "replaceFailed": "The new score was created, but the old one could not be moved to the trash"
+  }
 }

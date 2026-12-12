@@ -702,5 +702,18 @@
     "customBeats": "Số phách mỗi ô nhịp (1-12)",
     "customBeatType": "Nốt tính một phách"
   },
-  "tagsFailed": "Không gán được thể loại cho bản nhạc, bạn có thể gán lại trong trang chi tiết"
+  "tagsFailed": "Không gán được thể loại cho bản nhạc, bạn có thể gán lại trong trang chi tiết",
+  "duplicate": {
+    "title": "Trùng tên bài hát",
+    "message": "Bạn đã có bản nhạc tên \"{title}\". Bạn muốn làm gì?",
+    "rename": "Đặt tên khác",
+    "newTitle": "Tên mới",
+    "replace": "Thay thế bản cũ",
+    "replaceHint": "Tạo bản mới xong thì bản cũ vào thùng rác (khôi phục được). Chia sẻ, bình luận, album của bản cũ không chuyển sang.",
+    "which": "Chọn bản cũ cần thay",
+    "keep": "Tạo mới, giữ cả hai",
+    "keepHint": "Hai bản nhạc sẽ cùng tên.",
+    "replaced": "Đã chuyển bản cũ vào thùng rác",
+    "replaceFailed": "Đã tạo bản mới nhưng chưa chuyển được bản cũ vào thùng rác"
+  }
 }
