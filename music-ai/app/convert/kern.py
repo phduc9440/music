@@ -54,7 +54,11 @@ def kern_file_to_musicxml_file(
     with tempfile.TemporaryDirectory(prefix="music-ai-") as workdir:
         raw_path = Path(workdir) / "raw.musicxml"
         try:
-            written = score.write("musicxml", fp=str(raw_path))
+            try:
+                written = score.write("musicxml", fp=str(raw_path))
+            except KeyError:
+                _number_voices(score)
+                written = score.write("musicxml", fp=str(raw_path))
             raw = Path(written).read_bytes()
         except Exception as exc:  # noqa: BLE001
             raise ConversionError(f"music21 không ghi được MusicXML: {type(exc).__name__}: {exc}") from exc
@@ -271,3 +275,15 @@ def align_split_voices(score: Any) -> int:
                 measure.insert(0, voice)
             fixed += 1
     return fixed
+
+
+def _number_voices(score: Any) -> None:
+    """Đặt tên bè ``1``, ``2``... giống nhau ở mọi ô. music21 đẩy phần dài quá ô sang bè **cùng tên** của ô sau; ô được
+    :func:`align_split_voices` căn lại mang tên ``1``, ``2`` còn ô khác giữ tên mặc định thì không tìm thấy
+    (``KeyError: '2'``). Chỉ gọi khi ghi lỗi: đổi tên bè làm đổi thứ tự nốt của những bản vốn ghi được."""
+    from music21 import stream  # noqa: PLC0415
+
+    for part in score.parts:
+        for measure in part.getElementsByClass(stream.Measure):
+            for number, voice in enumerate(measure.voices, start=1):
+                voice.id = str(number)

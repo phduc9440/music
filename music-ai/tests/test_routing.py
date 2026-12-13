@@ -759,3 +759,19 @@ def test_piano_intro_system_is_padded_with_voice_staves_above():
     # Mặc định (không chỉ định) vẫn theo khóa nhạc như cũ: hệ có khóa Sol thêm khuông ở dưới
     default = [line.split("\t") for line in routing.pad_to_page(piano, 4).body if line[:1].isdigit()]
     assert default[0][2:] == ["2.C", "2.c"]
+
+
+def test_whole_page_tail_is_not_used_when_the_page_splits_a_staff_into_two_voices():
+    """Cắt đuôi một trang có tách bè (``*^``) sẽ mất dòng tách, các dòng sau thành thừa cột và kern không đọc được."""
+    from types import SimpleNamespace
+
+    layout = SimpleNamespace(systems=[SimpleNamespace(staves=[1], measures=2)])
+    judges = [routing.Judge(True, True, "*M4/4", 2)]
+    broken = routing.SystemResult(_page_of("*clefG2\n*M4/4\n4a\n=\n"), 1)
+    results = [broken]
+    whole = _page_of(  # model đọc 4 ô trong khi ảnh chỉ đếm được 2 (bộ dò sót vạch nhịp)
+        "*clefG2\n*M4/4\n*^\n4dd\t4g\n8dd\t2b\n8b\t.\n4g\t.\n4dd\t4dd\n=\t=\n4b\t4b\n8g\t2a\n8cc\t.\n4dd\t.\n4cc\t4cc\n=\t=\n"
+        "4dd\t4g\n8b\t2cc\n8dd\t.\n4cc\t.\n4a\t4cc\n=\t=\n4b\t4b\n8a\t2cc\n8b\t.\n4a\t.\n4dd\t4dd\n==\t==\n"
+    )
+    routing.graft_whole_tail(results, layout, judges, whole)
+    assert results[0] is broken

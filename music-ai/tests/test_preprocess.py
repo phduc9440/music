@@ -210,3 +210,13 @@ def test_transform_without_preprocessing_is_a_plain_scale():
     result = pp.process_page(gray, pp.PreprocessOptions(preprocess=False), 1)
     scale = pp.TARGET_H / gray.shape[0] if gray.shape[0] / gray.shape[1] > pp.TARGET_H / pp.TARGET_W else pp.TARGET_W / gray.shape[1]
     assert np.allclose(result.transform[:, :2], np.diag([scale, scale]), atol=1e-3)
+
+
+def test_short_staff_on_straight_page_is_not_rotated_or_skipped():
+    """Đoạn nhạc ngắn (một khuông, chưa tới nửa bề rộng trang, dòng kẻ mảnh): trang thẳng phải giữ nguyên góc 0."""
+    page = np.full((2970, 2100), 255, np.uint8)
+    for line in range(5):
+        cv2.line(page, (50, 176 + 18 * line), (900, 176 + 18 * line), 0, 1)
+    assert abs(pp.estimate_skew(page)) < 0.05
+    result = pp.process_page(page, PHOTO, 1)
+    assert not result.skipped and result.meta["deskewAngle"] == 0.0

@@ -1025,8 +1025,12 @@ def graft_whole_tail(
         return
     if any(len(sy.staves) != whole.spines for sy in layout.systems):
         return
-    if any(line.startswith("*") and len(line.split(merge.TAB)) != whole.spines for line in whole.body):
-        return  # có tách/gộp spine: không chia theo ô nhịp được
+    if any(
+        line.startswith("*")
+        and (len(line.split(merge.TAB)) != whole.spines or {"*^", "*v"} & set(line.split(merge.TAB)))
+        for line in whole.body
+    ):
+        return  # có tách/gộp spine (dòng ``*^`` đầu tiên vẫn còn đủ số cột cũ): không chia theo ô nhịp được
     chunks = merge.split_measures(whole.body)
     if len(chunks) != merge.count_measures(whole.body):
         return
