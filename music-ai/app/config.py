@@ -121,6 +121,10 @@ class Settings:
     chậm hơn; hệ lệch ô nhịp trong trang đã nhận diện lại theo hệ luôn được xử lý bất kể cờ này). Đặt bằng
     ``OMR_ROUTING_MEASURES=1``."""
 
+    vector_score: bool = True
+    """PDF xuất từ phần mềm chép nhạc: đọc thẳng cả bản từ lớp vector, không gọi model, khi mọi ô tự kiểm được
+    (:mod:`app.omr.score_reader`). Tắt bằng ``OMR_VECTOR_SCORE=0``."""
+
     routing_bars: bool = True
     """Trang có số ô nhịp lệch nhiều so với số ô đếm trên ảnh (vạch nhịp, ``app/omr/barlines.py``) cũng được nhận diện lại
     theo hệ, và khi chọn giữa các lần đọc thì ưu tiên lần đúng số ô. Đây là cách sửa lỗi model "lạc chỗ" (đọc lại hệ
@@ -298,6 +302,7 @@ def get_settings() -> Settings:
         omr_routing=_routing_env(),
         routing_measures=_bool_env("OMR_ROUTING_MEASURES", False),
         routing_bars=_bool_env("OMR_ROUTING_BARS", True),
+        vector_score=_bool_env("OMR_VECTOR_SCORE", True),
         routing_retry_beams=max(0, _int_env("ROUTING_RETRY_BEAMS", 3)),
         routing_roles_first=_bool_env("OMR_ROLES_FIRST", True),
         strip_text=_bool_env("OMR_STRIP_TEXT", True),
