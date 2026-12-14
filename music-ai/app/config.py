@@ -121,6 +121,10 @@ class Settings:
     chậm hơn; hệ lệch ô nhịp trong trang đã nhận diện lại theo hệ luôn được xử lý bất kể cờ này). Đặt bằng
     ``OMR_ROUTING_MEASURES=1``."""
 
+    vector_score: bool = True
+    """PDF xuất từ phần mềm chép nhạc: đọc thẳng cả bản từ lớp vector, không gọi model, khi mọi ô tự kiểm được
+    (:mod:`app.omr.score_reader`). Tắt bằng ``OMR_VECTOR_SCORE=0``."""
+
     routing_bars: bool = True
     """Trang có số ô nhịp lệch nhiều so với số ô đếm trên ảnh (vạch nhịp, ``app/omr/barlines.py``) cũng được nhận diện lại
     theo hệ, và khi chọn giữa các lần đọc thì ưu tiên lần đúng số ô. Đây là cách sửa lỗi model "lạc chỗ" (đọc lại hệ
@@ -198,9 +202,10 @@ class Settings:
     extra_engine_timeout_s: int = 600
     """Hạn mỗi lần chạy một engine thêm trên một trang (giây). Đặt bằng ``OMR_EXTRA_ENGINE_TIMEOUT_S``."""
 
-    def task_budget_s(self, pages: int) -> int:
-        """Ngân sách thời gian cho job ``pages`` trang: cơ sở + số trang × hệ số, không quá ``task_timeout_s``."""
-        return min(self.task_timeout_s, self.task_timeout_base_s + max(1, pages) * self.task_timeout_per_page_s)
+    def task_budget_s(self, pages: float) -> int:
+        """Ngân sách thời gian cho job ``pages`` trang: cơ sở + số trang × hệ số, không quá ``task_timeout_s``. ``pages``
+        có thể là số trang quy đổi theo độ dày (trang 4 khuông tính 2 trang, xem ``pipeline._page_units``)."""
+        return min(self.task_timeout_s, int(self.task_timeout_base_s + max(1.0, pages) * self.task_timeout_per_page_s))
 
 def _bool_env(name: str, default: bool) -> bool:
     raw = _env(name)
@@ -297,6 +302,7 @@ def get_settings() -> Settings:
         omr_routing=_routing_env(),
         routing_measures=_bool_env("OMR_ROUTING_MEASURES", False),
         routing_bars=_bool_env("OMR_ROUTING_BARS", True),
+        vector_score=_bool_env("OMR_VECTOR_SCORE", True),
         routing_retry_beams=max(0, _int_env("ROUTING_RETRY_BEAMS", 3)),
         routing_roles_first=_bool_env("OMR_ROLES_FIRST", True),
         strip_text=_bool_env("OMR_STRIP_TEXT", True),

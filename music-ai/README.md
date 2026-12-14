@@ -112,6 +112,7 @@ Mọi biến đều có giá trị mặc định. [`.env.example`](.env.example)
 | `KERN_PARSE_MODE` | `fail` | `fail`: music21 không đọc được kern ghép thì job lỗi `KERN_PARSE_ERROR`; `warn`: chỉ cảnh báo |
 | `MERGE_LENIENT_SPINES` | `true` | Căn các trang về số spine phổ biến nhất thay vì báo lỗi `MERGE_SPINE_MISMATCH` |
 | `MAX_REPEAT_LINES` | `24` | Một dòng kern lặp liên tiếp quá số này thì coi là model đọc lặp và cắt bớt |
+| `OMR_VECTOR_SCORE` | `1` | PDF xuất từ phần mềm chép nhạc (MuseScore, Sibelius): đọc thẳng cả bản từ lớp vector, không gọi model, khi mọi ô tự kiểm được (đủ phách, không sót nốt); không đạt thì nhận diện như thường. `0`: luôn dùng model |
 | `OMR_ROUTING` | `fallback` | `off`; `fallback`: trang sai số khuông hoặc lệch số ô thì nhận diện lại theo từng hệ; `always`: đọc cả hai cách cho mọi trang (để đo, chậm gấp đôi) |
 | `OMR_ROUTING_BARS` | `1` | Dùng số ô nhịp đếm trên ảnh để phát hiện model đọc lặp và dừng sinh sớm |
 | `OMR_ROUTING_MEASURES` | `0` | `1`: trang đúng số spine nhưng có ô lệch trường độ cũng được nhận diện lại theo hệ |

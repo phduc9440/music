@@ -496,7 +496,8 @@
     "BARLINES_INSERTED": "Missing barlines: inserted {count} by duration (compare with the image)",
     "TEXT_ABOVE_STAFF": "There is text above the staff (usually chord names or tempo) that wasn't recognized; printed chords are not in the digital score",
     "TEMPO_DEFAULT": "The tempo couldn't be read, using {bpm} BPM; please correct it",
-    "PAGE_SCANNED_PDF": "This page is a scanned image inside the PDF (not exported from notation software), so it was processed as a scan"
+    "PAGE_SCANNED_PDF": "This page is a scanned image inside the PDF (not exported from notation software), so it was processed as a scan",
+    "PAGE_INFERENCE_TIMEOUT": "Reading the whole page took over {seconds} seconds, so it was recognized system by system; if anything is still missing, this page is not in the digital score, compare it with the original"
   },
   "fixCodes": {
     "RHYTHM_FIXED": "Durations fixed: {parts}",
@@ -705,5 +706,17 @@
     "customBeats": "Beats per measure (1-12)",
     "customBeatType": "Note value of one beat"
   },
-  "tagsFailed": "Couldn't set the genres on the score; you can set them again on its detail page"
+  "tagsFailed": "Couldn't set the genres on the score; you can set them again on its detail page",
+  "duplicate": {
+    "title": "Duplicate title",
+    "message": "You already have a score named \"{title}\". What would you like to do?",
+    "rename": "Create with a different name",
+    "newTitle": "Enter a new name",
+    "replace": "Replace the old one",
+    "replaceHint": "Deletes the old score (to the trash, you can restore it) and keeps the new one. Sharing, comments and albums are not carried over.",
+    "which": "Choose the score to replace",
+    "replaced": "The old score was moved to the trash",
+    "replaceFailed": "The new score was created, but the old one could not be moved to the trash",
+    "numbered": "Create as \"{title}\""
+  }
 }

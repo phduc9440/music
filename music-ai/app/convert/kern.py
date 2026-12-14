@@ -12,7 +12,7 @@ from fractions import Fraction
 from pathlib import Path
 from typing import Any, Optional
 
-from app.convert import incomplete_measures
+from app.convert import incomplete_measures, navigation
 from app.convert.errors import ConversionError
 from app.convert.musicxml import NormalizeResult, normalize_musicxml
 
@@ -47,16 +47,25 @@ def kern_file_to_musicxml_file(
     align_split_voices(score)
     mark_incomplete_measures(score)
     add_kern_slurs(score)
+    kern_text = Path(kern_path).read_text(encoding="utf-8", errors="replace")
+    if navigation.VECTOR_MARK in kern_text:
+        add_kern_beams(score)
 
     with tempfile.TemporaryDirectory(prefix="music-ai-") as workdir:
         raw_path = Path(workdir) / "raw.musicxml"
         try:
-            written = score.write("musicxml", fp=str(raw_path))
+            try:
+                written = score.write("musicxml", fp=str(raw_path))
+            except KeyError:
+                _number_voices(score)
+                written = score.write("musicxml", fp=str(raw_path))
             raw = Path(written).read_bytes()
         except Exception as exc:  # noqa: BLE001
             raise ConversionError(f"music21 không ghi được MusicXML: {type(exc).__name__}: {exc}") from exc
 
     result = normalize_musicxml(raw, tempo_bpm, title=title, composer=composer)
+    # Khung lặp, Segno, Coda... của bản đọc thẳng từ PDF (music21 không đọc được từ kern)
+    result.xml = navigation.apply(result.xml, navigation.read_marks(kern_text))
     out_path.parent.mkdir(parents=True, exist_ok=True)
     temp = out_path.with_name(out_path.name + ".tmp")
     temp.write_bytes(result.xml)
@@ -142,6 +151,11 @@ def _remember_kern_slurs() -> None:
         def process(self: Any, event: str) -> Any:
             made = original(self, event)
             opens, closes = event.count("("), event.count(")")
+            beams = (event.count("L"), event.count("J"), event.count("K"), event.count("k"), ":" in event, "yy" in event)
+            try:
+                made.editorial[_BEAM_MARK] = beams
+            except Exception:  # noqa: BLE001 - không ghi được thì giữ gạch nối music21 tự đọc
+                pass
             if opens or closes:
                 try:
                     made.editorial[_SLUR_MARK] = (opens, closes)
@@ -154,6 +168,41 @@ def _remember_kern_slurs() -> None:
     spine.processNoteEvent = wrap(spine.processNoteEvent)
     spine.processChordEvent = wrap(spine.processChordEvent)
     spine._kern_slurs_hooked = True
+
+
+_BEAM_MARK = "kernBeams"
+"""Khóa trong ``editorial``: ``(số L, số J, số K, số k, có dấu rải, ẩn)`` của token kern."""
+
+
+def add_kern_beams(score: Any) -> None:
+    """Dựng lại gạch nối đúng theo kern: ``L``/``J`` mở/đóng từng tầng, ``K``/``k`` là gạch cụt phải/trái, ``:`` là rải.
+
+    music21 coi mỗi ``L`` là một lần *bắt đầu tầng 1* nên nốt giữa nhóm mở thêm tầng 2 (móc đơn + hai móc kép) bị tách
+    nhóm, và bỏ qua dấu rải."""
+    from music21 import expressions, stream  # noqa: PLC0415
+
+    for part in score.parts:
+        for measure in part.getElementsByClass(stream.Measure):
+            for holder in list(measure.voices) or [measure]:
+                level = 0
+                for element in holder.getElementsByClass(("Note", "Chord", "Rest")):
+                    marks = element.editorial.get(_BEAM_MARK) if hasattr(element, "editorial") else None
+                    opens, closes, right, left, rolled, hidden = marks or (0, 0, 0, 0, False, False)
+                    if hidden:  # "yy": dấu lặng đệm cho bè bắt đầu giữa ô, bản gốc không in
+                        element.style.hideObjectOnPrint = True
+                    if element.duration.isGrace or element.isRest:
+                        continue
+                    if rolled and hasattr(expressions, "ArpeggioMark"):
+                        element.expressions.append(expressions.ArpeggioMark())
+                    element.beams.beamsList = []
+                    total = level + opens
+                    for number in range(1, total + 1):
+                        kind = "start" if number > level else "stop" if number > total - closes else "continue"
+                        element.beams.append(kind)
+                    if total:
+                        for direction in ["right"] * right + ["left"] * left:
+                            element.beams.append("partial", direction)
+                    level = max(0, total - closes)
 
 
 def add_kern_slurs(score: Any) -> int:
@@ -226,3 +275,15 @@ def align_split_voices(score: Any) -> int:
                 measure.insert(0, voice)
             fixed += 1
     return fixed
+
+
+def _number_voices(score: Any) -> None:
+    """Đặt tên bè ``1``, ``2``... giống nhau ở mọi ô. music21 đẩy phần dài quá ô sang bè **cùng tên** của ô sau; ô được
+    :func:`align_split_voices` căn lại mang tên ``1``, ``2`` còn ô khác giữ tên mặc định thì không tìm thấy
+    (``KeyError: '2'``). Chỉ gọi khi ghi lỗi: đổi tên bè làm đổi thứ tự nốt của những bản vốn ghi được."""
+    from music21 import stream  # noqa: PLC0415
+
+    for part in score.parts:
+        for measure in part.getElementsByClass(stream.Measure):
+            for number, voice in enumerate(measure.voices, start=1):
+                voice.id = str(number)

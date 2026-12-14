@@ -40,8 +40,8 @@ def test_staves_without_connector_are_separate_single_staff_systems():
 
 
 def test_irregular_systems_are_not_confident():
-    layout = analyze_layout(page_image(make_vocal_page(first_staves=2)))
-    assert layout.staff_counts == [2, 3, 3, 3]
+    layout = analyze_layout(page_image(make_vocal_page(system_staves=[3, 3, 2, 3])))
+    assert layout.staff_counts == [3, 3, 2, 3]
     assert layout.staff_count is None and layout.roles is None and not layout.confident
     assert any("khác nhau" in note for note in layout.notes)
 
@@ -107,3 +107,17 @@ def test_staff_lines_split_between_two_pixel_rows_are_found():
     gray[700, 40:1000] = 230
     gray[701, 40:1000] = 250
     assert analyze_layout(gray).staff_counts == [1, 1, 1, 1]
+
+
+def test_piano_intro_before_voice_and_piano_systems_is_a_trusted_mixed_page():
+    # Bản hợp xướng/giọng hát có đệm: hệ đầu chỉ có piano dạo đầu (khuông giọng bị giấu), các hệ sau giọng + piano
+    layout = analyze_layout(page_image(make_vocal_page(first_staves=2)))
+    assert layout.staff_counts == [2, 3, 3, 3]
+    assert layout.systems[0].roles == [ROLE_PIANO, ROLE_PIANO]
+    assert layout.confident and layout.mixed and layout.max_staves == 3
+
+
+def test_short_system_after_full_systems_stays_untrusted():
+    # [3, 3, 3, 2]: hệ thiếu khuông ở cuối trang thường là bố cục dò sai (bản scan Ave Maria Schubert)
+    layout = analyze_layout(page_image(make_vocal_page(system_staves=[3, 3, 3, 2])))
+    assert not layout.confident and not layout.mixed

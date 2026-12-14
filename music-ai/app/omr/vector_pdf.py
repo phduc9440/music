@@ -26,12 +26,13 @@ import cv2
 import numpy as np
 
 _MUSIC_FONT_NAMES = (
-    "opus", "maestro", "petrucci", "engraver", "jazz", "leland", "bravura", "petaluma", "emmentaler", "gonville",
-    "sebastian", "finale", "november", "mscore", "musescore", "broadway", "inkpen", "reprise", "helsinki", "norfolk",
-    "golden age", "lilyjazz", "feta", "musejazz", "kousaku", "chopin", "tamburo", "ekmelos", "fughetta",
+    "opus", "maestro", "anastasia", "petrucci", "engraver", "jazz", "leland", "bravura", "petaluma", "emmentaler",
+    "gonville", "sebastian", "finale", "november", "mscore", "musescore", "broadway", "inkpen", "reprise", "helsinki",
+    "norfolk", "golden age", "lilyjazz", "feta", "musejazz", "kousaku", "chopin", "tamburo", "ekmelos", "fughetta",
 )
-"""Tên (viết thường) có chứa một trong các chuỗi này là font nhạc. Font nhúng không tên (Finale xuất "F1") nhận ra bằng
-:data:`_SYMBOL_SHARE`."""
+"""Tên (viết thường) có chứa một trong các chuỗi này là font nhạc. "anastasia" là font nhạc của Encore: PDF in qua trình
+điều khiển máy in (PScript5 + Ghostscript) mã hóa nó theo WinAnsi nên ký tự không nằm ở vùng riêng, phải nhận theo tên.
+Font nhúng không tên (Finale xuất "F1") nhận ra bằng :data:`_SYMBOL_SHARE`."""
 
 _SYMBOL_SHARE = 0.6
 """Font không tên mà từ tỉ lệ này ký tự trở lên nằm ở vùng riêng (U+E000–U+F8FF, nơi các font nhạc đặt ký hiệu) cũng là
@@ -40,9 +41,13 @@ font nhạc (Finale xuất PDF với font con "F1" chứa ký tự U+F0xx)."""
 MIN_MUSIC_GLYPHS = 20
 """Trang có ít nhất bấy nhiêu ký tự font nhạc mới coi là trang nhạc vector (PDF scan có vài chữ OCR thì không)."""
 
-_TEMPO = re.compile("(?:\u2669|\U0001D15F|q|[\ue1d0-\ue1ef]|[\ueca0-\uecbf]|\uf071)\\s*=\\s*(\\d{2,3})")
+_TEMPO = re.compile(
+    "(?:\u2669|\U0001D15F|q|[\ue1d0-\ue1ef]|[\ueca0-\uecbf]|[\uf000-\uf0ff])"
+    "\\s*=\\s*(?:(?i:ca|c|circa|approx)\\.?\\s*|~\\s*)?(\\d{2,3})"
+)
 """Nhịp độ in trên bản: nốt đen (ký tự ♩, chữ "q" của font Opus, nốt SMuFL ở vùng nốt lẻ E1D0– hoặc vùng ký hiệu nhịp
-máy ECA0–) "=" số."""
+máy ECA0–, ký tự nốt của font chữ nhạc kiểu Finale như EngraverText ở vùng F000–F0FF) "=" số, có thể kèm "ca."/"c."
+(khoảng chừng) trước số như "♩ = ca. 84"."""
 
 _CHORD = re.compile(r"^[A-G](?:#|b|\u266f|\u266d)?(?:m|maj|min|dim|aug|sus|add|M|\u00b0|\u00f8)*\d*(?:/[A-G](?:#|b|\u266f|\u266d)?)?$")
 """Tên hợp âm (Am, G/B, Gsus4, F#dim...): không phải tên tác giả dù nằm bên phải đầu trang."""
@@ -79,6 +84,18 @@ class Glyph:
     size: float
 
 
+@dataclass(frozen=True)
+class Shape:
+    """Một nét vẽ của trang (dòng kẻ, đuôi nốt, gạch nối, dấu nối, vạch nhịp...), tọa độ điểm PDF.
+
+    ``kind``: ``"line"`` (đoạn thẳng nét ``width``), ``"poly"`` (hình tô đặc, các đỉnh), ``"curve"`` (đường cong:
+    ``points`` là hai đầu mút trái, phải)."""
+
+    kind: str
+    points: tuple[tuple[float, float], ...]
+    width: float = 0.0
+
+
 @dataclass
 class PageText:
     """Lớp chữ của một trang PDF."""
@@ -90,6 +107,9 @@ class PageText:
     """Từng ký tự của các font nhạc trên trang (:mod:`app.omr.glyphs` đọc đầu nốt, chấm dôi... từ đây)."""
     image_cover: float = 0.0
     """Tỉ lệ diện tích trang bị ảnh nhúng che phủ: trang PDF scan là một ảnh phủ gần kín trang."""
+
+    shapes: list[Shape] = field(default_factory=list)
+    """Các nét vẽ của trang nhạc (:mod:`app.omr.score_reader` dựng lại đuôi nốt, gạch nối... từ đây)."""
 
     @property
     def music_glyphs(self) -> int:
@@ -128,7 +148,44 @@ def read_spans(page) -> PageText:
                         chars.append(Glyph(font, c["c"], float(bx0), float(bx1), float(c["origin"][1]), size))
     width, height = float(page.rect.width), float(page.rect.height)
     musical = music_fonts(spans)
-    return PageText(width, height, spans, [g for g in chars if g.font in musical], _image_cover(page, width, height))
+    glyphs = [g for g in chars if g.font in musical]
+    shapes = _read_shapes(page) if glyphs else []
+    return PageText(width, height, spans, glyphs, _image_cover(page, width, height), shapes)
+
+
+def _read_shapes(page) -> list[Shape]:
+    """Nét vẽ của trang (``page.get_drawings()``); lỗi thì coi như không có (chỉ mất phần đọc thẳng bản nhạc)."""
+    try:
+        drawings = page.get_drawings()
+    except Exception:  # noqa: BLE001
+        return []
+    out: list[Shape] = []
+    for drawing in drawings:
+        items = drawing.get("items") or []
+        filled = "f" in drawing.get("type", "")
+        width = float(drawing.get("width") or 0.0)
+        curves = [item for item in items if item[0] == "c"]
+        if curves:
+            ends = sorted([(float(p.x), float(p.y)) for item in curves for p in (item[1], item[4])])
+            out.append(Shape("curve", (ends[0], ends[-1]), width))
+            continue
+        points: list[tuple[float, float]] = []
+        for item in items:
+            if item[0] == "l":
+                a, b = (float(item[1].x), float(item[1].y)), (float(item[2].x), float(item[2].y))
+                if filled:
+                    points.extend((a, b))
+                else:
+                    out.append(Shape("line", (a, b), width))
+            elif item[0] == "re":
+                r = item[1]
+                out.append(Shape("poly", ((r.x0, r.y0), (r.x1, r.y0), (r.x1, r.y1), (r.x0, r.y1))))
+            elif item[0] == "qu":
+                q = item[1]
+                out.append(Shape("poly", tuple((float(p.x), float(p.y)) for p in (q.ul, q.ur, q.lr, q.ll))))
+        if points:
+            out.append(Shape("poly", tuple(dict.fromkeys(points))))
+    return out
 
 
 def _get_text(page) -> dict:
@@ -282,7 +339,9 @@ class _Line:
 
 def _lines(spans: list[TextSpan], musical: set[str]) -> list[_Line]:
     """Gộp các span chữ thường cùng dòng (đáy lệch nhau < 40% cỡ chữ, cách nhau < 1,5 cỡ chữ) thành dòng, trên xuống."""
-    ordered = sorted((s for s in spans if s.font not in musical), key=lambda s: (round(s.y1), s.x0))
+    # Trái sang phải: chữ có dấu ở font khác ("ị" của TimesNewRoman giữa "Tr" và "nh" của Times-Roman) có đáy lệch vài
+    # phần điểm; xếp theo đáy trước thì nó bị xét sau phần bên phải và tách thành dòng riêng ("Đức Tr nh")
+    ordered = sorted((s for s in spans if s.font not in musical), key=lambda s: (s.x0, s.y1))
     lines: list[list[TextSpan]] = []
     for span in ordered:
         for line in lines:

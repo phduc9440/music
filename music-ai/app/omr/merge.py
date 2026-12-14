@@ -1014,28 +1014,44 @@ def _fit_row(row: str, delta: int) -> str:
     return TAB.join(fields[:delta]) if len(fields) > -delta else row
 
 
-def align_pages_leniently(pages: list[PageKern]) -> tuple[list[PageKern], int, list[str]]:
+def align_pages_leniently(
+    pages: list[PageKern], extra_staves: Optional[dict[int, int]] = None
+) -> tuple[list[PageKern], int, list[str]]:
     """Căn mọi trang về số spine phổ biến nhất (hòa thì lấy số lớn hơn) bằng cách thêm/bỏ cột bên phải.
 
     Dùng cho kết quả của model thật: có khi một trang bị đọc thiếu một khuông (ví dụ chỉ 2 spine trong khi các trang
     khác có 3). Thứ tự spine của kern là từ khuông dưới lên trên, nên khuông bị thiếu thường là khuông trên cùng, tức cột
     bên phải. Khác :func:`align_spines`, không yêu cầu mọi dòng cùng số cột (trang có thể tách/gộp spine giữa chừng).
     Cột thêm vào không để trống hoàn toàn (xem :func:`pad_page`) để music21 vẫn dựng đủ ô nhịp và khóa nhạc cho khuông đó.
+    ``extra_staves``: ``{số trang: số khuông}`` của các trang mà bố cục ảnh xác nhận có thêm khuông ở TRÊN so với các trang
+    khác (vd. bè descant chỉ có ở một đoạn). Nếu trang đó đọc đúng số khuông ấy thì cả bài lấy số spine lớn hơn; các trang
+    khác được thêm khuông dấu lặng ở trên mà không bị cảnh báo là đọc thiếu khuông.
     Trả ``(trang_đã_căn, số_spine_chuẩn, cảnh_báo)``.
     """
     counts: dict[int, int] = {}
     for page in pages:
         counts[page.spines] = counts.get(page.spines, 0) + 1
-    base = max(counts, key=lambda width: (counts[width], width))
-    references = spine_references([p for p in pages if p.spines == base], base)
+    common = max(counts, key=lambda width: (counts[width], width))
+    base = common
+    confirmed = [p for p in pages if extra_staves and extra_staves.get(p.number) == p.spines and p.spines > common]
     warnings: list[str] = []
+    if confirmed:
+        base = max(p.spines for p in confirmed)
+        numbers = ", ".join(str(p.number) for p in confirmed if p.spines == base)
+        warnings.append(
+            f"Trang {numbers}: có {base} khuông (thêm {base - common} khuông ở trên, vd. bè descant), các trang khác đã "
+            "được thêm khuông dấu lặng ở vị trí đó"
+        )
+    references = spine_references([p for p in pages if p.spines == base], base)
     result: list[PageKern] = []
     for page in pages:
         delta = base - page.spines
         if delta == 0:
             result.append(page)
             continue
-        if delta > 0:
+        if delta > 0 and confirmed and page.spines == common:
+            pass  # trang thường của bài có đoạn thêm khuông: không phải đọc thiếu
+        elif delta > 0:
             warnings.append(
                 f"Trang {page.number}: chỉ đọc được {page.spines} spine trong khi các trang khác có {base}, "
                 f"đã thêm {delta} cột trống bên phải (có thể thiếu một khuông nhạc)"
@@ -1217,13 +1233,15 @@ def _join_lines(groups: list[int]) -> list[str]:
     return lines
 
 
-def merge_pages(pages: list[PageKern], lenient: bool = False) -> MergeResult:
+def merge_pages(
+    pages: list[PageKern], lenient: bool = False, extra_staves: Optional[dict[int, int]] = None
+) -> MergeResult:
     """Ghép các trang (đã làm sạch, theo thứ tự trang) thành một bản kern (đặc tả mục 2.3, "Ghép trang").
 
     * Giữ header của trang đầu; bỏ header ``**kern`` và ``*-`` của các trang sau; luôn kết thúc bằng ``*-``.
     * Số spine khác trang đầu: thử căn theo trang đầu (:func:`align_spines`), không được thì
       :class:`MergeSpineMismatch`. Với ``lenient=True`` (dùng cho kết quả model thật) thay vào đó mọi trang được căn về số
-      spine phổ biến nhất bằng :func:`align_pages_leniently` và không bao giờ ném lỗi này.
+      spine phổ biến nhất bằng :func:`align_pages_leniently` và không bao giờ ném lỗi này (``extra_staves``: xem hàm đó).
     * Trang kết thúc khi còn spine đang tách (``*^`` chưa ``*v``) thì chèn dòng ``*v`` trước trang sau và trước ``*-``.
     * Trang sau thiếu khóa nhạc/dấu hóa/khóa điệu/nhịp ở đầu trang thì kế thừa từ trang trước; dòng diễn giải chỉ lặp lại
       giá trị cũ thì bỏ.
@@ -1236,7 +1254,7 @@ def merge_pages(pages: list[PageKern], lenient: bool = False) -> MergeResult:
         raise ValueError("Không có trang nào để ghép")
     warnings: list[str] = []
     if lenient:
-        pages, base, align_warnings = align_pages_leniently(pages)
+        pages, base, align_warnings = align_pages_leniently(pages, extra_staves)
         warnings.extend(align_warnings)
     else:
         base = pages[0].spines

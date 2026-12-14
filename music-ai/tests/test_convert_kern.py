@@ -151,3 +151,16 @@ def test_voices_split_in_the_middle_of_a_measure_keep_their_beat(tmp_path):
     assert sorted(bass) == [(0.0, "E3"), (1.0, "E3"), (2.0, "F3"), (2.0, "F3"), (2.5, "G3"), (3.0, "A3")]
     voices = {voice for _beat, _name, voice in _staff_events(measure, "2")}
     assert len(voices) == 2  # bè trái tiếp nối spine (cùng một voice), bè phải là voice riêng
+
+
+def test_overfull_split_measure_before_another_two_voice_measure_still_exports(tmp_path):
+    """Model đọc ô tách bè thành dài quá nhịp: music21 đẩy phần thừa sang bè cùng tên của ô sau, nên các ô phải đặt tên
+    bè giống nhau (trước đây chỉ ô được căn lại mang tên '1', '2' và bước xuất lỗi ``KeyError: '2'``)."""
+    source = tmp_path / "split.krn"
+    source.write_text(
+        "**kern\n*M4/4\n*^\n4a\t4e\n*v\t*v\n2d\n8G\n4g\n*^\n4a\t8f\n.\t8g\n=1\t=1\n"
+        "4c\t4c\n2f\t2f\n4g\t4g\n==\t==\n*v\t*v\n*-\n",
+        encoding="utf-8",
+    )
+    result = kern_file_to_musicxml_file(source, tmp_path / "split.musicxml", 100)
+    assert result.measure_count >= 2

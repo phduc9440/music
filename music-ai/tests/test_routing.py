@@ -1,5 +1,7 @@
 """Nhận diện lại theo hệ (app/omr/routing.py) với model giả: cắt trang ảo, thử lại, ghép, chọn ứng viên."""
 
+from types import SimpleNamespace
+
 import numpy as np
 
 from app.omr import merge, routing
@@ -7,6 +9,13 @@ from app.omr.layout import analyze_layout
 from app.omr.preprocess import TARGET_H, TARGET_W, PreprocessOptions, process_page
 from tests.kern_samples import PAGE_1, PIANO_ONLY, SYSTEM_3, VOICE_ONLY, kern
 from tests.synth import make_vocal_page
+
+
+CHOIR_CHORDS = (
+    "**kern\t**kern\t**kern\t**kern\n*clefF4\t*clefG2\t*clefF4\t*clefG2\n*M3/4\t*M3/4\t*M3/4\t*M3/4\n"
+    + "2.C\t2.c\t2.C 2.E\t2.cc 2.ee\n=\t=\t=\t=\n" * 3
+)
+"""SATB + piano: cột 2 (khuông Tenor/Bass) và cột 3 (Soprano/Alto) đều là hợp âm hai bè."""
 
 
 def vocal_page(**kwargs):
@@ -38,7 +47,8 @@ def test_needs_fallback_by_mode_and_spines():
     assert not routing.needs_fallback("fallback", layout, good)
     assert routing.needs_fallback("always", layout, good)
     assert not routing.needs_fallback("off", layout, bad)
-    _, irregular = vocal_page(first_staves=2)
+    _, irregular = vocal_page(system_staves=[3, 3, 3, 2])  # hệ thiếu khuông ở cuối trang: bố cục dò sai
+    assert not irregular.confident
     assert not routing.needs_fallback("fallback", irregular, bad)  # bố cục không tin cậy thì không đòi hỏi
 
 
@@ -696,3 +706,72 @@ def test_judge_takes_the_edge_noteheads_of_its_own_system():
     assert routing._judge(1, 1, layout, None, True, heads).edge_heads == (2, 8)
     assert routing._judge(1, 1, layout, None, False, heads).edge_heads == (None, None)
     assert routing._judge(1, 1, layout, None, True, [(0, 6), (1, 2)]).edge_heads == (None, None)  # lệch số ô
+
+
+# ------------------------------------------------------------------ hợp xướng có piano, hệ piano dạo đầu
+
+
+def _staves(*roles):
+    return [SimpleNamespace(role=role) for role in roles]
+
+
+def test_choir_staves_beside_piano_may_hold_chords_but_are_still_read_apart():
+    solo = _staves("SINGLE", "PIANO", "PIANO")
+    choir = _staves("SINGLE", "SINGLE", "PIANO", "PIANO")
+    assert routing.voice_columns(solo) == (2,)
+    assert routing.voice_columns(choir) == ()  # SATB chép gọn: mỗi khuông giọng hai bè, hợp âm là đúng
+    assert routing.has_voice_and_piano(solo) and routing.has_voice_and_piano(choir)
+    assert not routing.has_voice_and_piano(_staves("PIANO", "PIANO"))
+    assert not routing.has_voice_and_piano(_staves("SINGLE", "SINGLE"))
+
+
+def test_choir_page_with_two_part_chords_is_not_reread_for_voice_chords():
+    page = merge.clean_page(1, CHOIR_CHORDS)[0]
+    layout = SimpleNamespace(
+        confident=True, mixed=False, staff_count=4, measure_count=None,
+        systems=[SimpleNamespace(staves=_staves("SINGLE", "SINGLE", "PIANO", "PIANO"))],
+    )
+    assert routing.page_voice_columns(layout) == ()
+    assert not routing.needs_fallback("fallback", layout, page, check_bars=False)
+    # Bản giọng solo + piano: hợp âm trên khuông giọng là lỗi (model chép tay phải piano) nên vẫn đọc lại như cũ
+    solo_kern = (
+        "**kern\t**kern\t**kern\n*clefF4\t*clefG2\t*clefG2\n*M3/4\t*M3/4\t*M3/4\n"
+        + "2.C\t2.c\t2.cc 2.ee\n=\t=\t=\n" * 3
+    )
+    solo = SimpleNamespace(
+        confident=True, mixed=False, staff_count=3, measure_count=None,
+        systems=[SimpleNamespace(staves=_staves("SINGLE", "PIANO", "PIANO"))],
+    )
+    assert routing.needs_fallback("fallback", solo, merge.clean_page(1, solo_kern)[0], check_bars=False)
+
+
+def test_piano_intro_system_is_padded_with_voice_staves_above():
+    layout = SimpleNamespace(systems=[
+        SimpleNamespace(staves=_staves("PIANO", "PIANO")),
+        SimpleNamespace(staves=_staves("SINGLE", "SINGLE", "PIANO", "PIANO")),
+    ])
+    assert routing.bottom_aligned(layout, 0) and not routing.bottom_aligned(layout, 1)
+    piano = merge.clean_page(1, "**kern\t**kern\n*clefF4\t*clefG2\n*M3/4\t*M3/4\n2.C\t2.c\n=\t=\n")[0]
+    padded = routing.pad_to_page(piano, 4, below=False)
+    assert padded.spines == 4
+    rows = [line.split("\t") for line in padded.body if line[:1].isdigit()]
+    assert rows[0][:2] == ["2.C", "2.c"]  # piano vẫn ở hai cột dưới cùng
+    # Mặc định (không chỉ định) vẫn theo khóa nhạc như cũ: hệ có khóa Sol thêm khuông ở dưới
+    default = [line.split("\t") for line in routing.pad_to_page(piano, 4).body if line[:1].isdigit()]
+    assert default[0][2:] == ["2.C", "2.c"]
+
+
+def test_whole_page_tail_is_not_used_when_the_page_splits_a_staff_into_two_voices():
+    """Cắt đuôi một trang có tách bè (``*^``) sẽ mất dòng tách, các dòng sau thành thừa cột và kern không đọc được."""
+    from types import SimpleNamespace
+
+    layout = SimpleNamespace(systems=[SimpleNamespace(staves=[1], measures=2)])
+    judges = [routing.Judge(True, True, "*M4/4", 2)]
+    broken = routing.SystemResult(_page_of("*clefG2\n*M4/4\n4a\n=\n"), 1)
+    results = [broken]
+    whole = _page_of(  # model đọc 4 ô trong khi ảnh chỉ đếm được 2 (bộ dò sót vạch nhịp)
+        "*clefG2\n*M4/4\n*^\n4dd\t4g\n8dd\t2b\n8b\t.\n4g\t.\n4dd\t4dd\n=\t=\n4b\t4b\n8g\t2a\n8cc\t.\n4dd\t.\n4cc\t4cc\n=\t=\n"
+        "4dd\t4g\n8b\t2cc\n8dd\t.\n4cc\t.\n4a\t4cc\n=\t=\n4b\t4b\n8a\t2cc\n8b\t.\n4a\t.\n4dd\t4dd\n==\t==\n"
+    )
+    routing.graft_whole_tail(results, layout, judges, whole)
+    assert results[0] is broken

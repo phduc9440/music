@@ -183,6 +183,10 @@ class GlyphPage:
     system_staves: list[int] = field(default_factory=list)
     """Số khuông của từng hệ (theo bố cục)."""
 
+    head_dots: list[int] = field(default_factory=list)
+    """Số chấm dôi gắn vào từng đầu nốt (cùng thứ tự :attr:`heads`), rỗng nếu không gắn được; chấm dôi của dấu lặng
+    không tính ở đây. Dùng để sửa trường độ theo PDF (:mod:`app.omr.glyph_fix`)."""
+
     def measure(self, system: int, x0: float, x1: float) -> dict:
         """Bằng chứng của một ô (hệ ``system``, ``x0 <= x < x1``): số đầu nốt, số chấm dôi, vị trí khuông các đầu nốt của
         từng khuông (trên xuống, mỗi khuông theo thứ tự x rồi từ thấp lên cao)."""
@@ -192,11 +196,19 @@ class GlyphPage:
         for staff in range(count):
             own = sorted((h for h in heads if h.staff == staff), key=lambda h: (round(h.x), h.step))
             staves.append([h.step for h in own])
-        return {
+        evidence = {
             "heads": len(heads),
             "dots": sum(1 for s, x in self.dots if s == system and x0 <= x < x1),
             "staves": staves,
         }
+        if len(self.head_dots) == len(self.heads):
+            dotted: list[list[int]] = []
+            indexed = [(h, d) for h, d in zip(self.heads, self.head_dots) if h.system == system and x0 <= h.x < x1]
+            for staff in range(count):
+                own = sorted((item for item in indexed if item[0].staff == staff), key=lambda i: (round(i[0].x), i[0].step))
+                dotted.append([d for _, d in own])
+            evidence["dotted"] = dotted
+        return evidence
 
 
 MIN_HEADS = 8
@@ -220,9 +232,11 @@ def build_page(marks: list[Mark], layout: PageLayout, image: np.ndarray) -> Opti
     il = layout.interline
     staves = [(si, ti, staff) for si, system in enumerate(layout.systems) for ti, staff in enumerate(system.staves)]
     heads: list[Head] = []
+    head_y: list[float] = []
     offsets: list[float] = []
     black: list[tuple[float, float]] = []
     anchors: list[tuple[int, float, float, bool]] = []  # (hệ, x, y, là đầu nốt)
+    geometry = {(si, ti): _staff_geometry(image, staff, il) for si, ti, staff in staves}
     for mark in marks:
         if mark.kind not in (HEAD, REST):
             continue
@@ -232,10 +246,12 @@ def build_page(marks: list[Mark], layout: PageLayout, image: np.ndarray) -> Opti
         anchors.append((si, mark.x, mark.y, mark.kind == HEAD))
         if mark.kind != HEAD:
             continue
-        exact = (staff.bottom - mark.y) / (il / 2.0)
+        bottom, half = geometry[si, ti]
+        exact = (bottom - mark.y) / half
         step = int(round(exact))
         offsets.append(abs(exact - step))
         heads.append(Head(system=si, staff=ti, x=mark.x, step=step))
+        head_y.append(mark.y)
         if mark.detail == "black":
             black.append((mark.x, mark.y))
     if len(heads) < MIN_HEADS:
@@ -245,8 +261,85 @@ def build_page(marks: list[Mark], layout: PageLayout, image: np.ndarray) -> Opti
     if on_step < _MIN_ON_STEP or on_ink < _MIN_ON_INK:
         log.info("Ký hiệu PDF không khớp ảnh trang (đúng dòng kẻ %.2f, trên mực %.2f): bỏ qua", on_step, on_ink)
         return None
-    dots = _augmentation_dots([m for m in marks if m.kind == DOT], anchors, staves, il)
-    return GlyphPage(heads=heads, dots=dots, system_staves=[len(system.staves) for system in layout.systems])
+    _attach_accidentals([m for m in marks if m.kind == ACCIDENTAL], heads, head_y, staves, il)
+    points: list[tuple[int, float, float]] = []
+    dots = _augmentation_dots([m for m in marks if m.kind == DOT], anchors, staves, il, points)
+    return GlyphPage(
+        heads=heads,
+        dots=dots,
+        system_staves=[len(system.staves) for system in layout.systems],
+        head_dots=_dots_per_head(heads, head_y, points, anchors, il),
+    )
+
+
+def _staff_geometry(image: np.ndarray, staff, il: float) -> tuple[float, float]:
+    """``(y dòng dưới cùng, nửa khoảng dòng)`` của một khuông, đo lại trên ảnh, chính xác dưới một pixel.
+
+    Bố cục làm tròn tới pixel và dùng một khoảng dòng chung cho cả trang; ảnh vẽ từ PDF có khoảng lẻ (10,25 px) nên nốt
+    nhiều dòng kẻ phụ lệch gần nửa bậc. Đo từng dòng kẻ rồi nội suy; không thấy đủ dòng thì dùng số của bố cục."""
+    half = (staff.bottom - staff.top) / 8.0
+    coverage = (image[:, int(staff.left) : int(staff.right) + 1] < 128).mean(axis=1)
+    reach = max(1, int(round(0.3 * il)))
+    found: list[tuple[int, float]] = []
+    for line in range(5):
+        expected = int(round(staff.top + line * 2 * half))
+        y0, y1 = max(0, expected - reach), min(len(coverage), expected + reach + 1)
+        weights = np.where(coverage[y0:y1] >= 0.5, coverage[y0:y1], 0.0)
+        if weights.sum() > 0:
+            found.append((line, float(np.average(np.arange(y0, y1), weights=weights))))
+    if len(found) < 3:
+        return float(staff.bottom), half
+    spacing, top = np.polyfit([line for line, _y in found], [y for _line, y in found], 1)
+    return float(top + 4 * spacing), float(spacing) / 2.0
+
+
+_ALTERS = {"sharp": "#", "flat": "-", "natural": "n"}
+
+
+def _attach_accidentals(accidentals: list[Mark], heads: list[Head], head_y: list[float], staves: list, il: float) -> None:
+    """Gắn mỗi dấu hóa vào đầu nốt gần nhất bên phải cùng độ cao (0,5–2,5 khoảng dòng kẻ, lệch dọc <= 0,4 khoảng). Dấu
+    của hóa biểu đứng xa hơn, hoặc trùng với dấu nốt đã có nên gắn nhầm cũng không đổi gì."""
+    for mark in accidentals:
+        si = min(staves, key=lambda item: max(0.0, item[2].top - mark.y, mark.y - item[2].bottom))[0]
+        near = [
+            (head.x - mark.x, index)
+            for index, head in enumerate(heads)
+            if head.system == si and 0.5 * il <= head.x - mark.x <= 2.5 * il and abs(head_y[index] - mark.y) <= 0.4 * il
+        ]
+        if near:
+            heads[min(near)[1]].alter = _ALTERS.get(mark.detail, "")
+
+
+def _dots_per_head(
+    heads: list[Head], head_y: list[float], points: list[tuple[int, float, float]], anchors: list, il: float
+) -> list[int]:
+    """Gắn từng chấm dôi (``(hệ, x, y)``) vào đầu nốt gần nhất bên trái cùng độ cao (0,4–3 khoảng dòng kẻ, lệch dọc
+    <= 0,75 khoảng); chấm ngay sau một chấm đã gắn (chấm dôi kép) theo chấm đó. Chấm gần dấu lặng hơn thì bỏ qua."""
+    counts = [0] * len(heads)
+    placed: list[tuple[int, float, float, int]] = []  # (hệ, x, y, chỉ số đầu nốt)
+    for si, x, y in sorted(points, key=lambda p: p[1]):
+        owner: Optional[int] = None
+        for s, px, py, index in placed:
+            if s == si and 0.3 * il <= x - px <= 1.2 * il and abs(y - py) <= 0.3 * il:
+                owner = index
+        if owner is None:
+            best: Optional[tuple[float, int]] = None
+            for index, head in enumerate(heads):
+                gap = x - head.x
+                if head.system == si and 0.4 * il <= gap <= 3.0 * il and abs(y - head_y[index]) <= 0.75 * il:
+                    if best is None or gap < best[0]:
+                        best = (gap, index)
+            rest_gap = min(
+                (x - ax for s, ax, ay, is_head in anchors
+                 if not is_head and s == si and 0.4 * il <= x - ax <= 3.0 * il and abs(y - ay) <= 2.0 * il),
+                default=None,
+            )
+            if best is None or (rest_gap is not None and rest_gap < best[0]):
+                continue
+            owner = best[1]
+        counts[owner] += 1
+        placed.append((si, x, y, owner))
+    return counts
 
 
 def _share_on_ink(points: list[tuple[float, float]], image: np.ndarray, il: float) -> float:
@@ -266,7 +359,11 @@ def _share_on_ink(points: list[tuple[float, float]], image: np.ndarray, il: floa
 
 
 def _augmentation_dots(
-    dots: list[Mark], anchors: list[tuple[int, float, float, bool]], staves: list, il: float
+    dots: list[Mark],
+    anchors: list[tuple[int, float, float, bool]],
+    staves: list,
+    il: float,
+    points: Optional[list[tuple[int, float, float]]] = None,
 ) -> list[tuple[int, float]]:
     """Chấm dôi trong số các chấm: nằm bên phải một đầu nốt/dấu lặng (0,4–3 khoảng dòng kẻ, cùng độ cao trong 0,75 khoảng;
     dấu lặng thì 2 khoảng) hoặc ngay sau một chấm dôi khác (chấm dôi kép). Chấm nằm thẳng trên/dưới một đầu nốt là chấm
@@ -289,6 +386,8 @@ def _augmentation_dots(
         if after_note or after_dot:
             out.append((si, dot.x))
             accepted.append((si, dot.x, dot.y))
+            if points is not None:
+                points.append((si, dot.x, dot.y))
     return out
 
 
@@ -322,8 +421,11 @@ def combine(pieces: list[dict]) -> Optional[dict]:
         return None
     if len({len(p["staves"]) for p in pieces}) != 1:
         return None
-    return {
+    merged = {
         "heads": sum(p["heads"] for p in pieces),
         "dots": sum(p["dots"] for p in pieces),
         "staves": [[step for p in pieces for step in p["staves"][k]] for k in range(len(pieces[0]["staves"]))],
     }
+    if all("dotted" in p for p in pieces):
+        merged["dotted"] = [[d for p in pieces for d in p["dotted"][k]] for k in range(len(pieces[0]["staves"]))]
+    return merged

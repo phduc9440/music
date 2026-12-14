@@ -114,3 +114,36 @@ def test_read_spans_with_pymupdf(tmp_path):
     titles = [s for s in text.spans if s.text.strip() == "Giac Mo Trua"]
     assert titles and titles[0].size == pytest.approx(22, abs=0.5) and titles[0].y1 > titles[0].y0
     assert not text.is_music
+
+
+def test_encore_anastasia_font_is_music_even_without_private_use_characters():
+    # Encore in qua PScript5 + Ghostscript: font nhạc Anastasia mã hóa WinAnsi ("«", "ˆ", "œ"), không nằm ở vùng riêng
+    assert vector_pdf.is_music_font("QSHZEC+Anastasia", "«ˆ_.«««j")
+    assert not vector_pdf.is_music_font("HHOIPQ+TimesNewRoman", "Ngược dòng Hương Giang")
+
+
+@pytest.mark.parametrize(
+    "spans, bpm",
+    [
+        # Finale: nốt đen là hai ký tự của EngraverTextT, "= ca. 84)" ở font chữ thường
+        ([("Times-Bold", "Flowing tenderly (", 152), ("EngraverTextT", "", 229), ("EngraverTextT", "", 234),
+          ("Times-Bold", "= ca. 84)", 235)], 84),
+        ([("Opus", "q", 100), ("Times", " = c.72", 108)], 72),
+        ([("Opus", "q", 100), ("Times", " = 60", 108)], 60),
+        ([("Times", "Op. 3 = 12", 100)], None),
+    ],
+)
+def test_tempo_with_circa(spans, bpm):
+    page = PageText(600, 800, [TextSpan(font, text, 10, x, 150, x + 6 * len(text), 160) for font, text, x in spans])
+    assert vector_pdf._tempo(page.spans) == bpm
+
+
+def test_accented_letter_in_another_font_stays_inside_the_word():
+    # "Đức Trịnh": "Đứ" và "ị" là TimesNewRoman (đáy lệch vài phần điểm), phần còn lại là Times-Roman
+    spans = [
+        TextSpan("TimesNewRoman", "Đứ", 12, 526.0, 60.2, 541.1, 72.9),
+        TextSpan("Times-Roman", "c Tr", 12, 541.1, 61.8, 560.7, 73.8),
+        TextSpan("TimesNewRoman", "ị", 12, 560.6, 60.2, 564.0, 72.9),
+        TextSpan("Times-Roman", "nh", 12, 564.0, 61.8, 576.0, 73.8),
+    ]
+    assert [line.text for line in vector_pdf._lines(spans, set())] == ["Đức Trịnh"]

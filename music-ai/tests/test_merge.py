@@ -751,3 +751,23 @@ def test_triplet_in_a_measure_that_changes_the_meter_is_restored():
     assert count == 1
     treble = [line.split("\t")[1] for line in fixed if line[:1].isdigit() or line.startswith(".")]
     assert treble[2:5] == ["24cc(L", "24dd", "24cc)JJ"]
+
+
+def test_confirmed_extra_top_staff_widens_the_whole_score():
+    # Silent Night trang 8: thêm bè descant ở trên; bố cục ảnh xác nhận 3 khuông ở trang 2 (ở đây thu nhỏ 2 → 3)
+    two = kern("**kern|**kern", "*clefF4|*clefG2", "=1|=1", "4c|4e", "=2|=2")
+    three = kern("**kern|**kern|**kern", "*clefF4|*clefG2|*clefG2", "=1|=1|=1", "4c|4e|4g", "=2|=2|=2")
+    result = merge.merge_pages(pages(two, three, two), lenient=True, extra_staves={2: 3})
+    assert result.spines == 3
+    assert f"4c{T}4e{T}4g" in result.lines  # khuông descant được giữ
+    assert f"4c{T}4e{T}4r" in result.lines  # các trang khác: khuông dấu lặng ở trên
+    assert not any("thêm 1 cột" in w for w in result.warnings)  # không báo nhầm là đọc thiếu khuông
+    assert any(w.startswith("Trang 2: có 3 khuông") for w in result.warnings)
+
+
+def test_extra_staff_not_confirmed_by_the_layout_is_still_dropped():
+    two = kern("**kern|**kern", "*clefF4|*clefG2", "=1|=1", "4c|4e", "=2|=2")
+    three = kern("**kern|**kern|**kern", "*clefF4|*clefG2|*clefG2", "=1|=1|=1", "4c|4e|4g", "=2|=2|=2")
+    for extra in (None, {}, {2: 4}):  # không có bằng chứng, hoặc số khuông trên ảnh khác số spine đọc được
+        result = merge.merge_pages(pages(two, three, two), lenient=True, extra_staves=extra)
+        assert result.spines == 2 and any("bỏ 1 cột" in w for w in result.warnings)
