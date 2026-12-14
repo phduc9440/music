@@ -142,9 +142,9 @@ class PageLayout:
     notes: list[str] = field(default_factory=list)
     """Lý do bố cục không đáng tin (để ghi log/gỡ lỗi)."""
     mixed: bool = False
-    """Trang hỗn hợp tin được: hệ nhiều khuông (điệp khúc 2 khuông, có vạch nối) xen hệ một khuông (phần lời), xem
-    :func:`_trusted_mix`. Khi đó :attr:`staff_count` là None nhưng :attr:`confident` vẫn True; mỗi hệ đọc theo số khuông
-    của chính nó rồi độn về :attr:`max_staves`."""
+    """Trang hỗn hợp tin được: hệ nhiều khuông (điệp khúc 2 khuông, có vạch nối) xen hệ một khuông (phần lời), hoặc hệ
+    piano dạo đầu trước các hệ giọng + piano, xem :func:`_trusted_mix`. Khi đó :attr:`staff_count` là None nhưng
+    :attr:`confident` vẫn True; mỗi hệ đọc theo số khuông của chính nó rồi độn về :attr:`max_staves`."""
 
     @property
     def staff_counts(self) -> list[int]:
@@ -307,9 +307,31 @@ def _trusted_mix(systems: list[System]) -> bool:
     Không nhận trang lẫn ba loại hệ hoặc hệ thiếu một khuông trong hệ nhiều khuông (vd. [3, 3, 3, 2], [2, 3, 3, 1, 1, 1]
     ở bản scan "Ave Maria" Schubert): đó thường là bố cục dò sai (mảnh trang khác lọt vào, khuông giọng bị gộp nhầm)."""
     counts = {len(s.staves) for s in systems}
-    if len(counts) != 2 or min(counts) != 1:
+    if len(counts) != 2:
         return False
+    if min(counts) != 1:
+        return _piano_intro(systems)
     return all(s.connected for s in systems if len(s.staves) > 1)
+
+
+def _piano_intro(systems: list[System]) -> bool:
+    """Trang mở đầu bằng hệ piano dạo đầu rồi mới tới các hệ giọng + piano (bản hợp xướng có đệm: hệ piano 2 khuông, sau
+    đó các hệ 4 khuông SATB + piano). Chỉ nhận khi: hệ ít khuông đứng liền nhau ở đầu trang, chỉ gồm khuông piano, và
+    đúng bằng phần piano ở dưới cùng của mọi hệ nhiều khuông (hệ nhiều khuông có khuông giọng), mọi hệ đều có vạch nối.
+    Hệ thiếu khuông ở giữa/cuối trang ([3, 3, 3, 2]) vẫn không nhận vì thường là bố cục dò sai."""
+    small = min(len(s.staves) for s in systems)
+    if small < 2 or not all(s.connected for s in systems):
+        return False
+    lead = 0
+    while lead < len(systems) and len(systems[lead].staves) == small:
+        lead += 1
+    rest = systems[lead:]
+    if lead == 0 or not rest or any(len(s.staves) == small for s in rest):
+        return False
+    intro = systems[0].roles
+    if any(s.roles != intro for s in systems[:lead]) or any(role != ROLE_PIANO for role in intro):
+        return False
+    return all(s.roles[-small:] == intro and ROLE_SINGLE in s.roles[:-small] for s in rest)
 
 
 def analyze_layout_file(path) -> PageLayout:

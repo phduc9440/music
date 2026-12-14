@@ -51,6 +51,14 @@ _OVERSHOOT = 0.6
 _OUTER_OVERSHOOT = 1.3
 """Vạch đã nối sang khuông kề ở một đầu thì đầu còn lại (nếu là mép ngoài của hệ) được lấn ra ngoài khuông tới bấy nhiêu."""
 
+_COURTESY = 8.0
+"""Hệ không kết thúc bằng vạch nhịp nhưng vạch cuối là vạch kép và đoạn khuông còn lại không quá bấy nhiêu khoảng dòng kẻ:
+đoạn đó là hóa biểu/khóa nhạc nhắc trước cho hệ sau (đổi giọng ở cuối hệ), coi hệ như đã đóng. Hóa biểu 7 dấu cộng khóa
+nhạc rộng khoảng 7-8 khoảng dòng kẻ; một ô thật sau vạch kép ở cuối hệ thì hệ phải kết thúc bằng vạch nhịp."""
+
+_MIN_MEASURE = 2.0
+"""Bề rộng tối thiểu (khoảng dòng kẻ) giữa hai vạch nhịp liền nhau, xem :func:`_drop_slivers`."""
+
 _MERGE = 1.6
 """Hai vạch (của các khuông khác nhau trong hệ) cách nhau không quá bấy nhiêu khoảng dòng kẻ là cùng một vạch."""
 
@@ -125,20 +133,23 @@ def detect_system(
 ) -> SystemBars:
     """Vạch nhịp của một hệ. ``residue`` là mặt nạ mực đã bỏ dòng kẻ (:func:`_without_lines`); ``page_right``: mép phải
     xa nhất của các khuông trong trang."""
-    candidates: list[tuple[float, int, bool, bool]] = []
+    candidates: list[tuple[float, int, bool, bool, int]] = []
     staves = system.staves
     for index, staff in enumerate(staves):
         above = staves[index - 1] if index > 0 else None
         below = staves[index + 1] if index + 1 < len(staves) else None
-        for x, linked, weak in _staff_candidates(staff, above, below, ink, residue, interline, page_right):
-            candidates.append((x, index, linked, weak))
+        for x, linked, weak, parts in _staff_candidates(staff, above, below, ink, residue, interline, page_right):
+            candidates.append((x, index, linked, weak, parts))
     candidates.sort()
 
     clusters: list[dict] = []
-    for x, staff_index, linked, weak in candidates:
+    for x, staff_index, linked, weak, parts in candidates:
         if not (clusters and x - clusters[-1]["last"] <= _MERGE * interline):
-            clusters.append({"first": x, "last": x, "staves": set(), "strong": 0, "linked": False, "linked_staves": set()})
+            clusters.append(
+                {"first": x, "last": x, "staves": set(), "strong": 0, "linked": False, "linked_staves": set(), "parts": 1}
+            )
         cluster = clusters[-1]
+        cluster["parts"] = max(cluster["parts"], parts)
         cluster["last"] = x
         cluster["staves"].add(staff_index)
         cluster["strong"] += 0 if weak else 1
@@ -147,11 +158,29 @@ def detect_system(
             cluster["linked_staves"].add(staff_index)
 
     need = (len(staves) + 1) // 2
-    kept = [c for c in clusters if _keep_cluster(c, need)]
+    kept = _drop_slivers([c for c in clusters if _keep_cluster(c, need)], interline)
     barlines = [int(round((c["first"] + c["last"]) / 2)) for c in kept]
     closed = bool(kept) and system.right - kept[-1]["last"] <= _MERGE * interline
+    if kept and not closed and kept[-1]["parts"] >= 2 and system.right - kept[-1]["last"] <= _COURTESY * interline:
+        # Vạch kép rồi một đoạn khuông ngắn ở cuối hệ: hóa biểu (hoặc khóa nhạc) nhắc trước cho hệ sau, không phải một ô
+        closed = True
     measures = len(kept) + (0 if closed else 1)
     return SystemBars(barlines=barlines, measures=measures, closed=closed)
+
+
+def _drop_slivers(kept: list[dict], interline: float) -> list[dict]:
+    """Hai vạch nhịp sát nhau hơn :data:`_MIN_MEASURE` khoảng dòng kẻ không thể bao một ô nhịp thật (ô ngắn nhất cũng
+    phải chứa một dấu lặng hay đầu nốt cùng khoảng đệm): một trong hai là nét dọc khác, vd. ngoặc vuông "[" đánh dấu
+    đoạn đệm tùy chọn hay khung số tập dượt chỉ có ở vài khuông. Giữ vạch có mặt ở nhiều khuông hơn (bằng nhau thì giữ
+    vạch trước)."""
+    out: list[dict] = []
+    for cluster in kept:
+        if out and cluster["first"] - out[-1]["last"] < _MIN_MEASURE * interline:
+            if len(cluster["staves"]) > len(out[-1]["staves"]):
+                out[-1] = cluster
+            continue
+        out.append(cluster)
+    return out
 
 
 def _keep_cluster(cluster: dict, need: int) -> bool:
@@ -175,7 +204,8 @@ def _staff_candidates(
     interline: float,
     page_right: float = 0.0,
 ) -> list[tuple[float, bool, bool]]:
-    """Ứng viên vạch nhịp của một khuông: ``(x giữa vạch, nối liền sang khuông kề, yếu)``."""
+    """Ứng viên vạch nhịp của một khuông: ``(x giữa vạch, nối liền sang khuông kề, yếu, số nét)`` (số nét >= 2: vạch kép
+    hoặc vạch kết)."""
     height, width = ink.shape
     top, bottom = int(round(staff.top)), int(round(staff.bottom))
     if bottom <= top or top < 0 or bottom >= height:
@@ -183,7 +213,7 @@ def _staff_candidates(
     coverage = ink[top : bottom + 1, :].mean(axis=0)
     # mép phải lấy theo khuông dài nhất của hệ và của trang: dòng kẻ của ảnh quét có thể đứt sớm làm khuông trông ngắn hơn
     right_edge = max(staff.right, above.right if above else 0, below.right if below else 0, page_right)
-    results: list[tuple[float, bool, bool]] = []
+    results: list[tuple[float, bool, bool, int]] = []
     for x0, x1, parts in _bar_groups(_runs(np.flatnonzero(coverage >= _COVERAGE)), interline):
         if x1 - x0 + 1 > (_MAX_WIDTH if parts == 1 else _MAX_DOUBLE_WIDTH) * interline:
             continue
@@ -210,7 +240,7 @@ def _staff_candidates(
         weak = head > _HEAD_INK
         if weak and not linked:  # số chỉ nhịp (hai số 4 chồng nhau) cũng phủ kín khuông: ứng viên yếu phải nối liền sang khuông kề
             continue
-        results.append(((x0 + x1) / 2, linked, weak))
+        results.append(((x0 + x1) / 2, linked, weak, parts))
     return results
 
 

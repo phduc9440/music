@@ -1,4 +1,5 @@
 import threading
+import time
 import uuid
 
 import pytest
@@ -639,3 +640,29 @@ def test_extra_engine_is_compared_measure_by_measure(storage_root, java, monkeyp
     assert (report["compared"], report["agreed"], report["disagreed"]) == (12, 11, 1)
     flagged = [e["measure"] for e in data["measureMap"] if "ENGINE_DISAGREE" in e["flags"]]
     assert flagged == [5]
+
+
+class _SlowFirstPage(FakeRecognizer):
+    """Lượt đọc cả trang 1 chạy mãi (tới khi quá hạn), các lượt sau trả kết quả ngay."""
+
+    def recognize(self, png_path, check, num_beams=None, max_measures=None):
+        if not self.calls:
+            self.calls.append(str(png_path))
+            while True:  # như Transcoda thật: vẫn gọi check() giữa các bước sinh token
+                check()
+                time.sleep(0.01)
+        return super().recognize(png_path, check, num_beams, max_measures)
+
+
+def test_slow_page_is_read_by_systems_instead_of_failing_the_job(storage_root, java, monkeypatch):
+    # Trang dày đặc (hợp xướng 4 khuông) trên máy chỉ có CPU có thể đọc cả trang quá hạn: không được làm hỏng cả bài
+    monkeypatch.setenv("INFERENCE_PAGE_TIMEOUT_S", "6")
+    config.get_settings.cache_clear()
+    job = setup_pages(storage_root, "r12b")
+    recognizer = _SlowFirstPage([PAGE_1, PAGE_2_BARE, PAGE_1])
+    run(job, recognizer)
+    assert "fail" not in java.endpoints()
+    done = java.bodies("complete")[0]["resultData"]
+    assert any(w.startswith("Trang 1:") and "theo từng hệ" in w for w in done["warnings"])
+    assert len(recognizer.calls) > 2  # trang 1 đã được đọc lại theo hệ
+    assert any(r["page"] == 1 and r.get("chosen") == "systems" for r in done["routing"]["pages"])

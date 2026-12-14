@@ -24,6 +24,9 @@ import '../../../components/scores/scores.css';
 import './ScoreUpload.css';
 import CreateAlternatives from '../../../components/scores/upload/CreateAlternatives';
 import { t } from '../../../i18n/core';
+import { useDuplicateTitle } from '../../../components/scores/common/useDuplicateTitle';
+import type { TitleDecision } from '../../../components/scores/common/useDuplicateTitle';
+import { importTitle } from '../../../utils/importTitle';
 
 const IMPORT_EXTENSIONS = ['musicxml', 'xml', 'mxl', 'mid', 'midi'];
 
@@ -90,6 +93,7 @@ async function runPool<T>(queue: T[], limit: number, worker: (item: T) => Promis
 /** Trang /scores/import: nhập trực tiếp MusicXML / MIDI, không qua OMR; chọn được tối đa 20 file một lần (I5). */
 export default function ScoreImport() {
   const navigate = useNavigate();
+  const { checkTitle, removeReplaced, duplicateDialog } = useDuplicateTitle();
   const inputRef = useRef<HTMLInputElement>(null);
   // File khách đã thả vào trang chủ trước khi đăng nhập (mục 5.3): chọn sẵn để không phải chọn lại
   const [items, setItems] = useState<ImportItem[]>(() => {
@@ -180,14 +184,34 @@ export default function ScoreImport() {
     const imported = new Map<string, string>(); // id dòng -> scoreId, của lần chạy này
     const batchTitle = items.length === 1 && titleTouched ? title : '';
     const queue = sendable.map((it) => ({ ...it }));
+
+    // Hỏi về tên trùng lần lượt từng file trước khi gửi; hủy một hộp là hủy cả đợt, chưa file nào được gửi
+    const decisions = new Map<string, TitleDecision>();
+    for (const it of queue) {
+      const wanted = batchTitle.trim() || (await importTitle(it.file));
+      const chosen = [...decisions.values()];
+      const decision = await checkTitle(wanted, {
+        taken: chosen.map((d) => d.title),
+        replaced: chosen.flatMap((d) => d.replaceId ?? []),
+      });
+      if (!decision) {
+        setBusy(false);
+        return;
+      }
+      // Giữ nguyên tên thì vẫn gửi như cũ (để trống cho BE tự đặt), đổi tên mới gửi tên mới
+      decisions.set(it.id, { ...decision, title: decision.title === wanted ? batchTitle : decision.title });
+    }
     queue.forEach((it) => patchItem(it.id, { status: 'waiting', error: '', progress: 0 }));
 
     await runPool(queue, PARALLEL, async (it) => {
       patchItem(it.id, { status: 'uploading', progress: 0 });
       try {
-        const res = await importApi.importScore({ file: it.file, title: batchTitle, composer, tagIds }, (progress) =>
-          patchItem(it.id, { progress }),
+        const decision = decisions.get(it.id)!;
+        const res = await importApi.importScore(
+          { file: it.file, title: decision.title, composer, tagIds },
+          (progress) => patchItem(it.id, { progress }),
         );
+        await removeReplaced(decision.replaceId);
         imported.set(it.id, res.data.result.scoreId);
         patchItem(it.id, { status: 'done', progress: 100, scoreId: res.data.result.scoreId });
       } catch (err) {
@@ -535,6 +559,7 @@ export default function ScoreImport() {
         </form>
 
         <CreateGuide variant="import" maxFiles={MAX_FILES} />
+        {duplicateDialog}
       </main>
     </div>
   );

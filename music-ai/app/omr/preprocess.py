@@ -248,11 +248,12 @@ def _rotation(shape: tuple[int, ...], angle: float, expand: bool = True) -> tupl
     return matrix, new_w, new_h
 
 
-def _rotate(gray: np.ndarray, angle: float, expand: bool = True) -> np.ndarray:
-    """Xoay ảnh ``angle`` độ (dương = ngược chiều kim đồng hồ), nền trắng, mở rộng khung để không cắt góc."""
+def _rotate(gray: np.ndarray, angle: float, expand: bool = True, fill: int = 255) -> np.ndarray:
+    """Xoay ảnh ``angle`` độ (dương = ngược chiều kim đồng hồ), mở rộng khung để không cắt góc. ``fill`` là màu phần
+    trống: 255 (trắng) cho ảnh xám, 0 cho mặt nạ mực (ở mặt nạ, 255 nghĩa là mực)."""
     matrix, new_w, new_h = _rotation(gray.shape, angle, expand)
     return cv2.warpAffine(
-        gray, matrix, (new_w, new_h), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_CONSTANT, borderValue=255
+        gray, matrix, (new_w, new_h), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_CONSTANT, borderValue=fill
     )
 
 
@@ -307,7 +308,7 @@ def estimate_skew(gray: np.ndarray) -> Optional[float]:
     # Giai đoạn 2: thử các góc quanh `coarse`, chọn góc làm profile hàng nhọn nhất
     best_angle, best_score = coarse, -1.0
     for candidate in np.arange(coarse - 0.6, coarse + 0.601, 0.1):
-        rotated = _rotate(ink, float(candidate), expand=False)
+        rotated = _rotate(ink, float(candidate), expand=False, fill=0)
         profile = rotated.sum(axis=1, dtype=np.float64) / 255.0
         score = float(np.sum(profile**2))
         if score > best_score:

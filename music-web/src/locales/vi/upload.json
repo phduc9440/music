@@ -492,7 +492,8 @@
     "BARLINES_INSERTED": "Máy bỏ sót vạch nhịp, đã tự chèn {count} vạch theo trường độ (nên đối chiếu với ảnh)",
     "TEXT_ABOVE_STAFF": "Có chữ phía trên khuông (thường là tên hợp âm hoặc nhịp độ) chưa được nhận diện; hợp âm in trên bản gốc không có trong bản số",
     "TEMPO_DEFAULT": "Không đọc được nhịp độ trên bản gốc, đang dùng {bpm} BPM; hãy sửa lại cho đúng",
-    "PAGE_SCANNED_PDF": "Trang này là ảnh scan nằm trong PDF (không phải PDF xuất từ phần mềm), đã xử lý như bản scan"
+    "PAGE_SCANNED_PDF": "Trang này là ảnh scan nằm trong PDF (không phải PDF xuất từ phần mềm), đã xử lý như bản scan",
+    "PAGE_INFERENCE_TIMEOUT": "Đọc cả trang quá {seconds} giây nên đã nhận diện theo từng hệ; nếu vẫn thiếu thì trang này không có trong bản số, hãy đối chiếu với ảnh gốc"
   },
   "fixCodes": {
     "RHYTHM_FIXED": "Sửa trường độ: {parts}",
@@ -701,5 +702,17 @@
     "customBeats": "Số phách mỗi ô nhịp (1-12)",
     "customBeatType": "Nốt tính một phách"
   },
-  "tagsFailed": "Không gán được thể loại cho bản nhạc, bạn có thể gán lại trong trang chi tiết"
+  "tagsFailed": "Không gán được thể loại cho bản nhạc, bạn có thể gán lại trong trang chi tiết",
+  "duplicate": {
+    "title": "Trùng tên bài hát",
+    "message": "Bạn đã có bản nhạc tên \"{title}\". Bạn muốn làm gì?",
+    "rename": "Tạo mới với tên khác",
+    "newTitle": "Nhập tên mới",
+    "replace": "Thay thế bản cũ",
+    "replaceHint": "Xóa bản cũ (vào thùng rác, khôi phục được) và lấy bản mới. Chia sẻ, bình luận, album của bản cũ không chuyển sang.",
+    "which": "Chọn bản cũ cần thay",
+    "replaced": "Đã chuyển bản cũ vào thùng rác",
+    "replaceFailed": "Đã tạo bản mới nhưng chưa chuyển được bản cũ vào thùng rác",
+    "numbered": "Tạo mới với tên \"{title}\""
+  }
 }

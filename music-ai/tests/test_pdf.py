@@ -222,3 +222,21 @@ def test_scanned_page_inside_a_pdf_is_denoised_as_a_scan(storage_root, java, mon
     assert used == ["SCAN"]
     items = java.bodies("complete")[0]["resultData"]["warningItems"]
     assert [i["page"] for i in items if i["code"] == "PAGE_SCANNED_PDF"] == [1]
+
+
+def test_text_annotations_are_hidden_when_rendering(tmp_path):
+    # Lời ca gõ thêm bằng Preview (FreeText) đè lên khuông: không vẽ vào ảnh đưa cho model; chú thích vẽ tay vẫn vẽ
+    pymupdf = pytest.importorskip("pymupdf")
+    from app.omr.pdf import open_pdf, render_page_gray  # noqa: PLC0415
+
+    path = tmp_path / "annot.pdf"
+    doc = pymupdf.open()
+    page = doc.new_page(width=300, height=200)
+    box = page.add_freetext_annot(pymupdf.Rect(20, 20, 280, 80), "LOI CA GO THEM", fontsize=30)
+    box.update()
+    page.add_line_annot(pymupdf.Point(20, 150), pymupdf.Point(280, 150)).update()
+    doc.save(path)
+    doc.close()
+    gray = render_page_gray(open_pdf(path), 0, dpi=72)
+    assert gray[15:85].min() > 245  # chữ của FreeText không còn
+    assert gray[140:160].min() < 230  # nét vẽ (Line, nét mảnh 1 pt) vẫn còn

@@ -28,6 +28,7 @@ import '../../../components/scores/scores.css';
 import './ScoreUpload.css';
 import CreateAlternatives from '../../../components/scores/upload/CreateAlternatives';
 import { t } from '../../../i18n/core';
+import { useDuplicateTitle } from '../../../components/scores/common/useDuplicateTitle';
 
 const SOURCE_TYPES = Object.keys(OMR_SOURCE_LABELS) as OmrSourceType[];
 
@@ -65,6 +66,7 @@ const MAX_TAGS = 10; // khớp BE (mã lỗi 2302)
 /** Trang /scores/upload: chọn PDF hoặc ảnh, kiểm tra ngay ở client rồi gửi lên /omr/upload (doc mục 2.1). */
 export default function ScoreUpload() {
   const navigate = useNavigate();
+  const { checkTitle, removeReplaced, duplicateDialog } = useDuplicateTitle();
   const [initial] = useState<UploadItem[]>(() => takePendingScan().map(newItem));
   const [items, setItems] = useState<UploadItem[]>(initial);
   const [title, setTitle] = useState(() => (initial.length ? titleFromFileName(initial[0].file.name) : ''));
@@ -216,6 +218,17 @@ export default function ScoreUpload() {
     if (!canSubmit || submittingRef.current) return;
     submittingRef.current = true;
 
+    // Để trống thì lấy theo tên file; tên file rỗng hoặc dài hơn MAX_TITLE thì là "Untitled" (T37)
+    const decision = await checkTitle(title.trim() || titleFromFileName(items[0].file.name));
+    if (!decision) {
+      submittingRef.current = false;
+      return;
+    }
+    if (title.trim() && decision.title !== title.trim()) {
+      setTitle(decision.title);
+      setTitleTouched(true);
+    }
+
     // Áp dụng góc xoay vào ảnh thật trước khi gửi
     let finalFiles: File[];
     setPreparing(true);
@@ -232,11 +245,10 @@ export default function ScoreUpload() {
     setUploading(true);
     setProgress(0);
     try {
-      // Để trống thì lấy theo tên file; tên file rỗng hoặc dài hơn MAX_TITLE thì là "Untitled" (T37)
-      const finalTitle = title.trim() || titleFromFileName(items[0].file.name);
-      const res = await omrApi.upload({ files: finalFiles, title: finalTitle, composer, sourceType }, setProgress);
+      const res = await omrApi.upload({ files: finalFiles, title: decision.title, composer, sourceType }, setProgress);
       toast.success(t('upload.uploaded'));
       const created = res.data.result;
+      await removeReplaced(decision.replaceId);
       // Bản nhạc đã được tạo nên thể loại và album là việc phụ: lỗi thì chỉ báo, vẫn vào trang tiến độ số hóa
       if (tagIds.length > 0) {
         try {
@@ -483,6 +495,7 @@ export default function ScoreUpload() {
         </form>
 
         <CreateGuide variant="scan" />
+        {duplicateDialog}
       </main>
     </div>
   );

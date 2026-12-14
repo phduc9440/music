@@ -23,9 +23,11 @@ services:
       STORAGE_ROOT: /data/storage
       # CPU chậm hơn GPU nhiều, nới thời gian chờ (xem music-ai/README.md)
       INFERENCE_PAGE_TIMEOUT_S: "300"
-      # Ngân sách một bài = 300 s + số trang × TASK_TIMEOUT_PER_PAGE_S, không quá TASK_TIMEOUT_S (OMR-T03)
+      # Ngân sách một bài = 300 s + số trang × TASK_TIMEOUT_PER_PAGE_S, không quá TASK_TIMEOUT_S (OMR-T03). Trang dày
+      # (hợp xướng 4 khuông + piano) tính gấp đôi trang piano, nên trần 2 giờ để bài hợp xướng 9 trang chạy CPU vẫn đủ
+      # thời gian đọc lại theo hệ; bài ít trang vẫn chỉ được ngân sách theo số trang của nó
       TASK_TIMEOUT_PER_PAGE_S: "360"
-      TASK_TIMEOUT_S: "3600"
+      TASK_TIMEOUT_S: "7200"
       # AI xác minh ô nhịp qua dịch vụ ngoài (off / anthropic). music-be đọc cùng biến để trang tải lên báo người dùng (X-05)
       OMR_LLM: ${OMR_LLM:-off}
     volumes:

@@ -20,10 +20,11 @@
   },
   "dependencies": {
     "@react-oauth/google": "^0.13.5",
-    "@stomp/stompjs": "^7.5.0",
     "@spotify/basic-pitch": "1.0.1",
+    "@stomp/stompjs": "^7.5.0",
     "@tensorflow/tfjs": "3.21.0",
     "axios": "^1.18.0",
+    "jszip": "3.10.1",
     "opensheetmusicdisplay": "^2.2.1",
     "pdfjs-dist": "^4.10.38",
     "react": "^19.2.6",

@@ -36,6 +36,7 @@ _WARNING_CODES: list[tuple[str, re.Pattern[str], tuple[str, ...]]] = [
     ("TEXT_ABOVE_STAFF", re.compile(r"^có chữ phía trên khuông"), ()),
     ("TEMPO_DEFAULT", re.compile(r"^Không đọc được nhịp độ trên bản gốc, đang dùng (\d+) BPM"), ("bpm",)),
     ("PAGE_SCANNED_PDF", re.compile(r"^là ảnh scan nằm trong PDF"), ()),
+    ("PAGE_INFERENCE_TIMEOUT", re.compile(r"^đọc cả trang quá (\d+) giây"), ("seconds",)),
 ]
 
 
@@ -170,3 +171,11 @@ def _number(value: str):
         return float(value) if "." in value else int(value)
     except ValueError:
         return value.strip()
+
+
+def page_timeout_message(page_number: int, seconds: int) -> str:
+    """Trang đọc cả trang quá hạn ở lượt chính (pipeline chuyển sang đọc theo từng hệ)."""
+    return (
+        f"Trang {page_number}: đọc cả trang quá {seconds} giây, đã chuyển sang nhận diện theo từng hệ; "
+        "nếu vẫn thiếu thì trang này không có trong bản số, hãy đối chiếu với ảnh gốc"
+    )

@@ -46,6 +46,23 @@ def open_pdf(path):
     return document
 
 
+_TEXT_ANNOTATIONS = ("FreeText", "Text")
+"""Chú thích dạng chữ (hộp chữ gõ thêm bằng Preview/Acrobat, ghi chú dán): luôn là chữ, không bao giờ là ký hiệu nhạc,
+mà lại hay đè lên khuông (lời ca dịch gõ thêm) nên ẩn khi vẽ trang. Chú thích vẽ tay (Ink), đường, hình, con dấu vẫn vẽ
+vì có thể là chỗ sửa nốt bằng tay."""
+
+
+def _hide_text_annotations(pymupdf, page) -> None:
+    """Ẩn chú thích dạng chữ của trang trong bộ nhớ (không ghi lại file); lỗi thì bỏ qua và vẽ như cũ."""
+    try:
+        for annot in page.annots() or []:
+            if annot.type[1] in _TEXT_ANNOTATIONS:
+                annot.set_flags(annot.flags | pymupdf.PDF_ANNOT_IS_HIDDEN)
+                annot.update()
+    except Exception:  # noqa: BLE001 - chỉ để ảnh sạch hơn
+        log.debug("Không ẩn được chú thích của trang PDF", exc_info=True)
+
+
 def render_page_gray(document, index: int, dpi: int | None = None) -> np.ndarray:
     """Vẽ trang ``index`` (bắt đầu từ 0) thành ảnh xám uint8 ở ``dpi`` (mặc định 300).
 
@@ -56,6 +73,7 @@ def render_page_gray(document, index: int, dpi: int | None = None) -> np.ndarray
     dpi = dpi or settings.pdf_dpi
     try:
         page = document.load_page(index)
+        _hide_text_annotations(pymupdf, page)
         zoom = dpi / 72.0
         longest_pt = max(page.rect.width, page.rect.height)
         if longest_pt * zoom > settings.max_side_px:

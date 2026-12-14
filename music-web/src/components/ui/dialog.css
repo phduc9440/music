@@ -218,3 +218,32 @@
   outline: none;
   border-color: var(--ui-primary);
 }
+
+/* Lựa chọn trong hộp thoại (ví dụ trùng tên bài) */
+.ui-dialog__choice {
+  display: flex;
+  gap: 0.55rem;
+  margin-top: 0.85rem;
+  font-size: var(--ui-text-md);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ui-dialog__choice small {
+  display: block;
+  color: var(--ui-text-2);
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+.ui-dialog__input.ui-dialog__choice-field {
+  width: 100%;
+  height: 36px;
+  margin-top: 0.4rem;
+  padding: 0 0.6rem;
+  border: 1px solid var(--ui-border-strong);
+  border-radius: var(--ui-radius);
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  font: inherit;
+}
