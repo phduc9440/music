@@ -34,6 +34,10 @@ _MUSIC_FONT_NAMES = (
 điều khiển máy in (PScript5 + Ghostscript) mã hóa nó theo WinAnsi nên ký tự không nằm ở vùng riêng, phải nhận theo tên.
 Font nhúng không tên (Finale xuất "F1") nhận ra bằng :data:`_SYMBOL_SHARE`."""
 
+_MIN_SHAPE_CHARS = 3
+"""Font mã theo thứ tự glyph có ít nhất bấy nhiêu ký tự trên trang mới được thử nhận theo hình dạng (font nốt hoa mỹ cỡ nhỏ
+chỉ có vài ký tự)."""
+
 _SYMBOL_SHARE = 0.6
 """Font không tên mà từ tỉ lệ này ký tự trở lên nằm ở vùng riêng (U+E000–U+F8FF, nơi các font nhạc đặt ký hiệu) cũng là
 font nhạc (Finale xuất PDF với font con "F1" chứa ký tự U+F0xx)."""
@@ -111,9 +115,20 @@ class PageText:
     shapes: list[Shape] = field(default_factory=list)
     """Các nét vẽ của trang nhạc (:mod:`app.omr.score_reader` dựng lại đuôi nốt, gạch nối... từ đây)."""
 
+    shape_codes: dict[str, dict[str, tuple[str, str]]] = field(default_factory=dict)
+    """Font nhạc mã ký tự vô nghĩa (Encore in qua Adobe PS: ``MSTT31938a...``, mã là thứ tự glyph) nhận ra theo HÌNH DẠNG glyph
+    (:mod:`app.omr.shape_font`): ``{tên font: {ký tự: (loại, chi tiết)}}``. Bảng Sonata/SMuFL không dùng được cho các font này."""
+
+    def music_font_names(self) -> set[str]:
+        """Mọi font nhạc của trang: nhận theo tên/mã ký tự và nhận theo hình dạng glyph (:attr:`shape_codes`)."""
+        return music_fonts(self.spans) | set(self.shape_codes)
+
     @property
     def music_glyphs(self) -> int:
-        return sum(len(s.text.strip()) for s in self.spans if is_music_font(s.font, s.text))
+        return sum(
+            len(s.text.replace(" ", "")) if s.font in self.shape_codes else len(s.text.strip())
+            for s in self.spans if s.font in self.shape_codes or is_music_font(s.font, s.text)
+        )
 
     @property
     def is_music(self) -> bool:
@@ -128,6 +143,7 @@ def read_spans(page) -> PageText:
     ký tự của font nhạc được giữ riêng từng cái kèm tọa độ (:class:`Glyph`). Không lấy dữ liệu ảnh nhúng (chỉ lấy khung
     ảnh để biết trang có phải ảnh scan không)."""
     data = _get_text(page)
+    shape_codes = _shape_codes(page, data)
     spans: list[TextSpan] = []
     chars: list[Glyph] = []
     for block in data.get("blocks", []):
@@ -138,19 +154,54 @@ def read_spans(page) -> PageText:
                 font, size = span.get("font", ""), float(span.get("size", 0.0))
                 raw = span.get("chars")
                 text = "".join(c.get("c", "") for c in raw) if raw is not None else span.get("text", "")
-                if not text.strip():
+                shaped = font in shape_codes
+                if not (text if shaped else text.strip()):
                     continue
                 x0, y0, x1, y1 = span["bbox"]
                 spans.append(TextSpan(font, text, size, x0, y0, x1, y1))
                 for c in raw or []:
-                    if c.get("c", "").strip():
+                    # font mã theo thứ tự glyph dùng cả mã điều khiển (tab, xuống dòng...) cho đầu nốt, thân nốt: không được
+                    # coi là khoảng trắng
+                    if c.get("c", "") != " " if shaped else c.get("c", "").strip():
                         bx0, _by0, bx1, _by1 = c["bbox"]
                         chars.append(Glyph(font, c["c"], float(bx0), float(bx1), float(c["origin"][1]), size))
     width, height = float(page.rect.width), float(page.rect.height)
-    musical = music_fonts(spans)
+    musical = music_fonts(spans) | set(shape_codes)
     glyphs = [g for g in chars if g.font in musical]
     shapes = _read_shapes(page) if glyphs else []
-    return PageText(width, height, spans, glyphs, _image_cover(page, width, height), shapes)
+    return PageText(
+        width, height, spans, glyphs, _image_cover(page, width, height), shapes,
+        {name: table for name, table in shape_codes.items() if any(g.font == name for g in glyphs)},
+    )
+
+
+def _shape_codes(page, data: dict) -> dict[str, dict[str, tuple[str, str]]]:
+    """Font nhạc của trang nhận theo hình dạng glyph. Chỉ thử font mà tên và mã ký tự không cho thấy là font nhạc đã biết và
+    toàn bộ chữ của nó là ký tự điều khiển/ít chữ cái (font mã theo thứ tự glyph), để trang PDF thường không tốn thêm."""
+    fonts: dict[str, list[str]] = {}
+    for block in data.get("blocks", []):
+        if block.get("type", 0) != 0:
+            continue
+        for line in block.get("lines", []):
+            for span in line.get("spans", []):
+                raw = span.get("chars")
+                text = "".join(c.get("c", "") for c in raw) if raw is not None else span.get("text", "")
+                fonts.setdefault(span.get("font", ""), []).append(text)
+    candidates = {
+        font for font, texts in fonts.items()
+        if not is_music_font(font, "".join(texts)) and _looks_glyph_indexed("".join(texts))
+    }
+    if not candidates:
+        return {}
+    from app.omr import shape_font  # noqa: PLC0415
+
+    return shape_font.tables_for_page(page, candidates)
+
+
+def _looks_glyph_indexed(text: str) -> bool:
+    """Chữ gồm chủ yếu mã dưới 0x30 (điều khiển, dấu câu, số): font mã theo thứ tự glyph chứ không phải chữ thật."""
+    chars = [c for c in text if c != " "]
+    return len(chars) >= _MIN_SHAPE_CHARS and sum(1 for c in chars if ord(c) < 0x30) / len(chars) >= 0.7
 
 
 def _read_shapes(page) -> list[Shape]:
@@ -254,7 +305,7 @@ def is_music_pdf(pages: list[PageText]) -> bool:
 
 def text_boxes(page: PageText, scale_x: float, scale_y: float) -> list[tuple[int, int, int, int]]:
     """Khung (pixel trên ảnh đã vẽ) của mọi đoạn chữ KHÔNG thuộc font nhạc."""
-    musical = music_fonts(page.spans)
+    musical = page.music_font_names()
     boxes = []
     for span in page.spans:
         if span.font in musical:
@@ -380,7 +431,7 @@ def page_text(page: PageText) -> dict:
     * nhịp độ: "♩ = 60" (ký tự nốt của font nhạc hoặc chữ "q" của font Opus) ở bất kỳ đâu trên trang, 20–300.
     """
     out: dict = {}
-    musical = music_fonts(page.spans)
+    musical = page.music_font_names()
     lines = _lines(page.spans, musical)
     sizes = [s.size for s in page.spans if s.font not in musical and s.size > 0]
     if lines and sizes:
@@ -409,7 +460,7 @@ def page_text(page: PageText) -> dict:
 def chord_names(page: PageText) -> int:
     """Số tên hợp âm in trên trang (đoạn chữ thường dạng Am, G/B, Gsus4). Chữ đã bị xóa khỏi ảnh nên cảnh báo "hợp âm
     trên bản gốc không có trong bản số" dựa vào số này thay vì dò chữ trên ảnh."""
-    musical = music_fonts(page.spans)
+    musical = page.music_font_names()
     return sum(
         1
         for span in page.spans

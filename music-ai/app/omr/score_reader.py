@@ -297,7 +297,9 @@ def _symbols(page: PageText) -> list[_Symbol]:
     by_font: dict[str, list[Glyph]] = {}
     for glyph in page.glyphs:
         by_font.setdefault(glyph.font, []).append(glyph)
-    for items in by_font.values():
+    for font, items in by_font.items():
+        if font in getattr(page, "shape_codes", {}):
+            continue  # font nhận theo hình dạng: chưa đọc được thân nốt/đuôi (là glyph), để model đọc
         chars = [g.char for g in items]
         smufl = sum(1 for c in chars if 0xE000 <= ord(c[0]) <= 0xEFFF) >= 0.5 * len(chars)
         codes = [ord(c[0]) for c in chars] if smufl else glyphs._sonata_codes(chars)

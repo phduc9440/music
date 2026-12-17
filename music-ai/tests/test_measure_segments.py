@@ -189,8 +189,8 @@ def test_measure_map_places_a_measure_across_two_systems_and_pools_its_pdf_evide
         system_staves=[1, 1],
     )
     assert glyphs.attach(entries, {1: pdf}, {1: layout}) == 3
-    assert entries[1]["_glyph"] == {"heads": 2, "dots": 1, "staves": [[1, 2]]}
-    assert entries[2]["_glyph"] == {"heads": 1, "dots": 0, "staves": [[3]]}
+    assert entries[1]["_glyph"] == {"heads": 2, "distinct": 2, "dots": 1, "staves": [[1, 2]]}
+    assert entries[2]["_glyph"] == {"heads": 1, "distinct": 1, "dots": 0, "staves": [[3]]}
 
 
 def test_pdf_evidence_is_not_pooled_across_systems_with_different_staff_counts():
