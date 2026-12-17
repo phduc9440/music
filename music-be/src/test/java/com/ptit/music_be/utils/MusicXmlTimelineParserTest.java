@@ -426,6 +426,18 @@ class MusicXmlTimelineParserTest {
     }
 
     @Test
+    void caesuraAddsAPauseAfterTheNote() {
+        StudioTimelineResponse timeline = parseMeasures("<measure number=\"1\">"
+                + "<attributes><divisions>1</divisions><time><beats>2</beats><beat-type>4</beat-type></time></attributes>"
+                + "<note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration>"
+                + "<notations><articulations><caesura/></articulations></notations></note>"
+                + quarter("D") + "</measure>");
+
+        assertThat(timeline.pauses()).containsExactly(new StudioTimelineResponse.Pause(1, 1, 1));
+        assertThat(timeline.measures().getFirst().beats()).isEqualTo(2);
+    }
+
+    @Test
     void gradualOfMatchesThePlayerWording() {
         assertThat(MusicXmlTimelineParser.gradualOf("poco rit.")).isEqualTo("slower");
         assertThat(MusicXmlTimelineParser.gradualOf("molto rall.")).isEqualTo("slower");

@@ -46,10 +46,34 @@ function createBeatToMs(timeline: StudioTimeline, tempoPercent: number) {
     }),
   ].sort((left, right) => left.startBeat - right.startBeat);
 
-  return (targetBeat: number): number => {
+  const bpmAtBeat = (beat: number): number => {
+    let bpm = timeline.tempoBpm;
+    for (const segment of tempoSegments) if (segment.startBeat <= beat + 1e-9) bpm = segment.bpm;
+    return bpm;
+  };
+  const pauses = (timeline.pauses ?? []).flatMap((pause) => {
+    const measure = measures.get(pause.measure);
+    if (!measure || !(pause.beats > 0)) return [];
+    const beat = measure.startBeat + pause.offset;
+    return [{ beat, ms: pause.beats * (60000 / (bpmAtBeat(beat) * (tempoPercent / 100))) }];
+  });
+
+  /**
+   * Mili giây kể từ đầu bài tới phách `targetBeat`. `isEnd`: đó là lúc một nốt NHẢ ra, quãng lặng đặt đúng tại đó chưa tính
+   * (nốt kết thúc đúng chỗ, nốt sau mới chờ), như Player.
+   */
+  return (targetBeat: number, isEnd = false): number => {
     if (!Number.isFinite(targetBeat) || targetBeat < 0) {
       throw new RangeError('Studio timeline beat is invalid');
     }
+    let paused = 0;
+    for (const pause of pauses) {
+      if (isEnd ? pause.beat < targetBeat - 1e-9 : pause.beat <= targetBeat + 1e-9) paused += pause.ms;
+    }
+    return paused + tempoMs(targetBeat);
+  };
+
+  function tempoMs(targetBeat: number): number {
     let elapsed = 0;
     let beat = 0;
     let bpm = timeline.tempoBpm;
@@ -65,7 +89,7 @@ function createBeatToMs(timeline: StudioTimeline, tempoPercent: number) {
       bpm = segment.bpm;
     }
     return elapsed + (targetBeat - beat) * (60000 / (bpm * (tempoPercent / 100)));
-  };
+  }
 }
 
 function buildWaitSteps(
@@ -196,7 +220,7 @@ export function buildStudioSchedule(timeline: StudioTimeline, options: StudioSch
       hand: note.hand,
       midi: note.midi,
       expectedMs: Math.round(beatToMs(note.startBeat) - startMs),
-      durationMs: Math.max(0, Math.round(beatToMs(note.startBeat + note.durationBeat) - beatToMs(note.startBeat))),
+      durationMs: Math.max(0, Math.round(beatToMs(note.startBeat + note.durationBeat, true) - beatToMs(note.startBeat))),
       scorable: note.scorable,
     }))
     .sort((left, right) => left.expectedMs - right.expectedMs || left.noteId.localeCompare(right.noteId));

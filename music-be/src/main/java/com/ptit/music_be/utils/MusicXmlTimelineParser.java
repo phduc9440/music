@@ -79,6 +79,8 @@ public final class MusicXmlTimelineParser {
         Map<Integer, List<double[]>> fermatas = new HashMap<>();
         /** Chỉ dẫn tempo đổi dần và dấu tempo của từng ô (mọi part), để dựng đoạn chậm/nhanh dần như Player. */
         Map<Integer, List<GradualMark>> gradualMarks = new HashMap<>();
+        /** Dấu ngắt nghỉ của từng ô (mọi part): vị trí (nốt đen từ đầu ô) kết thúc nốt mang dấu. */
+        Map<Integer, java.util.TreeSet<Double>> caesuras = new HashMap<>();
 
         for (int partIndex = 0; partIndex < parts.size(); partIndex++) {
             Element part = parts.get(partIndex);
@@ -169,6 +171,10 @@ public final class MusicXmlTimelineParser {
                             if (entryIndex == null) {
                                 entryIndex = nextEntryIndex++;
                                 entryIndices.put(entryKey, entryIndex);
+                            }
+                            if (!grace && duration > 0 && child.getElementsByTagName("caesura").getLength() > 0) {
+                                caesuras.computeIfAbsent(measureNumber, k -> new java.util.TreeSet<>())
+                                        .add(roundBeat(start + duration));
                             }
                             if (!grace && duration > 0 && child.getElementsByTagName("fermata").getLength() > 0) {
                                 fermatas.computeIfAbsent(measureNumber, k -> new ArrayList<>())
@@ -347,6 +353,7 @@ public final class MusicXmlTimelineParser {
 
         // Tempo từng ô theo thứ tự phát: tempo ghi trên bản nhạc, rồi đoạn chậm/nhanh dần, rồi fermata (như Player)
         List<double[]> ramps = gradualRamps(playOrder, playStarts, gradualMarks);
+        List<StudioTimelineResponse.Pause> pauses = new ArrayList<>();
         Integer firstMark = tempos.getOrDefault(playOrder.getFirst(), List.of()).stream()
                 .filter(mark -> mark.offset() == 0)
                 .map(TempoMark::bpm)
@@ -374,6 +381,9 @@ public final class MusicXmlTimelineParser {
                     playedTempos.add(new TempoChange(position, value, roundBeat(segment.getKey())));
                     emitted = value;
                 }
+            }
+            for (double at : caesuras.getOrDefault(source, new java.util.TreeSet<>())) {
+                pauses.add(new StudioTimelineResponse.Pause(position, Math.min(at, length), CAESURA_BEATS));
             }
             bpm = written.lastEntry().getValue();
         }
@@ -456,7 +466,8 @@ public final class MusicXmlTimelineParser {
                 measures,
                 notes,
                 steps,
-                List.copyOf(warnings));
+                List.copyOf(warnings),
+                pauses);
     }
 
     /** Mã cảnh báo (web dịch): dấu nhắc lại đã được mở, số ô là theo thứ tự phát. */
@@ -953,6 +964,8 @@ public final class MusicXmlTimelineParser {
     private static final int GRADUAL_MAX_MEASURES = 4;
     /** Bước (nốt đen) chia đoạn tempo thay đổi dần thành các đoạn tempo hằng. */
     private static final double GRADUAL_STEP = 0.25;
+    /** Dấu ngắt nghỉ (//): lặng thêm chừng này phách sau nốt mang dấu, như Player. */
+    private static final double CAESURA_BEATS = 1;
 
     private static final java.util.regex.Pattern GRADUAL_PREFIX = java.util.regex.Pattern.compile(
             "^((poco\\s+a\\s+poco|un\\s+poco|poco|molto|sempre|pi\u00f9|piu|assai)\\s+)+");

@@ -292,3 +292,23 @@ test('a unison between both hands is scored once when practising with both hands
   const right = buildStudioSchedule(unison, { startMeasure: 1, endMeasure: 1, tempoPercent: 100, handMode: 'RIGHT_ONLY' });
   assert.deepEqual(right.notes.map((note) => note.noteId), ['right'], 'tập một tay vẫn chấm nốt của tay đó');
 });
+
+test('a caesura pause delays the notes after it but not the note that ends there', () => {
+  const withPause = {
+    ...timeline,
+    tempoChanges: [],
+    pauses: [{ measure: 1, offset: 1, beats: 1 }],
+    notes: [
+      { id: 'a', measure: 1, staff: 1, hand: 'RIGHT', midi: 60, startBeat: 0, durationBeat: 1, scorable: true },
+      { id: 'b', measure: 1, staff: 1, hand: 'RIGHT', midi: 62, startBeat: 1, durationBeat: 1, scorable: true },
+    ],
+    steps: [],
+  };
+  const schedule = buildStudioSchedule(withPause, { startMeasure: 1, endMeasure: 1, tempoPercent: 100, handMode: 'BOTH' });
+  // 120 bpm: một phách 500 ms; quãng lặng một phách sau nốt a
+  assert.deepEqual(schedule.notes.map((note) => [note.noteId, note.expectedMs, note.durationMs]), [
+    ['a', 0, 500],
+    ['b', 1000, 500],
+  ]);
+  assert.equal(schedule.durationMs, 2500);
+});
