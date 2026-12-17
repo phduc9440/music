@@ -73,6 +73,9 @@ class MergeResult:
     lines: list[str] = field(default_factory=list)
     """Các dòng của bản ghép, không gồm header và ``*-``."""
     header: str = ""
+    dropped_measures: list[int] = field(default_factory=list)
+    """Số thứ tự ô (từ 1, như measureMap, đánh số TRƯỚC :func:`split_merged_measures_at`) có dòng bị cắt bớt cột thừa khi
+    sửa cấu trúc spine (:func:`repair_spine_structure`): nốt ở các cột đó đã mất, người dùng cần đối chiếu ô này."""
 
 
 # ====================================================================== làm sạch từng trang
@@ -1223,7 +1226,9 @@ _RE_KNOWN_INTERPRETATION = re.compile(
 ``*clefTAB5``, ``*clefX``; những token đó bị đổi thành ``*``."""
 
 
-def repair_spine_structure(lines: list[str], width: int) -> tuple[list[str], int]:
+def repair_spine_structure(
+    lines: list[str], width: int, dropped: Optional[list[int]] = None
+) -> tuple[list[str], int]:
     """Đưa các dòng kern về cấu trúc spine hợp lệ, giữ NGUYÊN số dòng (nên các bảng theo chỉ số dòng vẫn khớp).
 
     Kern hỏng cấu trúc làm music21 báo "Could not determine spineType" và cả job thất bại dù phần lớn nốt đọc đúng. Sửa tại chỗ:
@@ -1232,7 +1237,8 @@ def repair_spine_structure(lines: list[str], width: int) -> tuple[list[str], int
     * ``*v`` lẻ (không có ``*v`` liền kề cùng spine gốc để gộp) thành ``*``;
     * token diễn giải lạ thành ``*``.
 
-    Dòng hợp lệ không bị đụng tới. Trả ``(các dòng, số dòng đã sửa)``."""
+    Dòng hợp lệ không bị đụng tới. Trả ``(các dòng, số dòng đã sửa)``. ``dropped`` (nếu có) nhận chỉ số các dòng DỮ LIỆU bị
+    cắt bớt cột: nốt ở đó đã mất nên ô chứa chúng phải được đánh dấu cho người dùng kiểm lại."""
     out: list[str] = []
     fixed = 0
     groups = list(range(width))
@@ -1250,6 +1256,8 @@ def repair_spine_structure(lines: list[str], width: int) -> tuple[list[str], int
                     filler = "."
                 fields += [filler] * (current - len(fields))
             else:
+                if dropped is not None and is_data_line(line) and any(tok != "." for tok in fields[current:]):
+                    dropped.append(len(out))
                 fields = fields[:current]
         if _is_interpretation(line):
             fields = [tok if _RE_KNOWN_INTERPRETATION.match(tok) else "*" for tok in fields]
@@ -1413,6 +1421,7 @@ def merge_pages(
 
     lines: list[str] = []
     line_pages: list[int] = []
+    dropped_lines: list[int] = []  # chỉ số trong ``lines`` của các dòng bị cắt cột (mất nốt)
 
     def emit(line: str, page_no: int) -> None:
         nonlocal groups
@@ -1434,8 +1443,9 @@ def merge_pages(
             current = aligned
 
         body = list(current.body)
+        cut: list[int] = []
         if lenient:
-            body, restructured = repair_spine_structure(body, base)
+            body, restructured = repair_spine_structure(body, base, cut)
             if restructured:
                 warnings.append(
                     f"Trang {current.number}: model ghi sai cấu trúc khuông ở {restructured} dòng "
@@ -1452,6 +1462,8 @@ def merge_pages(
                 emit(inherited, current.number)
             # Chỉ bỏ dòng thừa trong phần đầu trang; dòng đổi nhịp/khóa giữa trang phải giữ
             kept_prologue = [ln for ln in prologue if not state.is_redundant(ln)]
+            shift = len(kept_prologue) - len(prologue)
+            cut = [i + shift if i >= len(prologue) else i for i in cut if i >= len(prologue) or i < len(kept_prologue)]
             body = kept_prologue + body[len(prologue) :]
             # Vạch nhịp trùng ở chỗ nối: trang trước kết thúc bằng vạch nhịp và trang này lại mở đầu bằng vạch nhịp
             last_content = next((ln for ln in reversed(lines) if not ln.startswith("*")), None)
@@ -1463,13 +1475,24 @@ def merge_pages(
                 and is_barline(body[first_content_index])
             ):
                 del body[first_content_index]
+                cut = [i - 1 if i > first_content_index else i for i in cut if i != first_content_index]
 
-        for line in body:
+        cut_set = set(cut)
+        for position, line in enumerate(body):
+            if position in cut_set:
+                dropped_lines.append(len(lines))
             emit(line, current.number)
 
     for join in _join_lines(groups):
         emit(join, pages[-1].number)
     _finalize_barlines(lines)
+    ordinals = _line_ordinals(lines)
+    dropped_measures = sorted({ordinals[i] for i in dropped_lines})
+    if dropped_measures:
+        warnings.append(
+            "Model ghi thừa cột nhạc ở ô " + ", ".join(str(m) for m in dropped_measures)
+            + ": phần thừa đã bị bỏ nên có thể mất nốt, các ô này được đánh dấu để kiểm lại"
+        )
     if lenient:
         invented = repair_invented_meters(lines, base)
         if invented:
@@ -1484,7 +1507,26 @@ def merge_pages(
             warnings.append(f"Trang {page_no}: model ghi dấu nối thiếu đầu hoặc cuối, đã sửa ở {count} dòng")
     header = first.header
     text = "\n".join([header, *lines, TAB.join(["*-"] * base)]) + "\n"
-    return MergeResult(text=text, spines=base, warnings=warnings, line_pages=line_pages, lines=lines, header=header)
+    return MergeResult(
+        text=text, spines=base, warnings=warnings, line_pages=line_pages, lines=lines, header=header,
+        dropped_measures=dropped_measures,
+    )
+
+
+def _line_ordinals(lines: list[str]) -> list[int]:
+    """Số thứ tự ô (từ 1, chỉ đếm ô có dòng dữ liệu, như measureMap) của từng dòng."""
+    out: list[int] = []
+    measure, has_data = 1, False
+    for line in lines:
+        if is_barline(line):
+            out.append(measure)
+            if has_data:
+                measure += 1
+            has_data = False
+            continue
+        has_data = has_data or is_data_line(line)
+        out.append(measure)
+    return out
 
 
 def _finalize_barlines(lines: list[str]) -> None:

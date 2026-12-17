@@ -1268,6 +1268,17 @@ def _ask_ai(
     )
 
 
+def _after_split(ordinals: list[int], split_ordinals: list[int]) -> set[int]:
+    """Đổi số thứ tự ô (đánh số trước :func:`merge.split_merged_measures_at`) sang cách đánh số sau khi tách: mỗi lần tách một
+    ô đứng trước làm số tăng một; ô bị tách thành nhiều ô thì lấy mọi phần."""
+    out: set[int] = set()
+    for ordinal in ordinals:
+        before = sum(1 for split in split_ordinals if split < ordinal)
+        own = sum(1 for split in split_ordinals if split == ordinal)
+        out.update(range(ordinal + before, ordinal + before + own + 1))
+    return out
+
+
 def _merge_pages(ctx: JobContext, pages: list[merge.PageKern]) -> Optional[tuple[dict, dict]]:
     """Bước MERGE (85-90%): ghép kern, kiểm tra, lưu ``kern/merged.krn`` và báo file KERN.
 
@@ -1282,9 +1293,11 @@ def _merge_pages(ctx: JobContext, pages: list[merge.PageKern]) -> Optional[tuple
 
     merged = merge.merge_pages(pages, lenient=settings.lenient_spines, extra_staves=_extra_top_staves(ctx))
     before_ranges = merge.page_measure_ranges(merged)
+    dropped = merged.dropped_measures
     merged, split_ordinals = merge.split_merged_measures_at(merged)
     if split_ordinals:
         _adjust_system_counts(ctx.system_counts, before_ranges, split_ordinals)
+    ctx.fixed_measures.update(_after_split(dropped, split_ordinals))  # ô bị cắt cột thừa (mất nốt): người dùng kiểm lại
     ctx.staff_roles = _job_roles(ctx, merged.spines)
     if ctx.staff_roles is not None:
         merged = merge.annotate_roles(merged, ctx.staff_roles)

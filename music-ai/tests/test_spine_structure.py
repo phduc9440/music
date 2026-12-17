@@ -104,3 +104,32 @@ def test_real_meter_change_is_kept():
     before = list(lines)
     assert merge.repair_invented_meters(lines, 2) == 0
     assert lines == before
+
+
+def test_measures_that_lose_extra_columns_are_reported():
+    """Cột thừa bị cắt là mất nốt: ô chứa dòng đó phải được báo để người dùng kiểm lại, không chỉ cảnh báo chung cả trang."""
+    rows = _lines("4c | 4e", "4d | 4f", "=1 | =1", "4e | 4g | 4b", "4f | 4a", "=2 | =2", "2c | 2e", "== | ==")
+    dropped: list[int] = []
+    merge.repair_spine_structure(rows, 2, dropped)
+    assert dropped == [3]
+    header = TAB.join(["**kern"] * 2)
+    first = merge.PageKern(number=1, header=header, body=_lines("*clefG2 | *clefG2", "*M2/4 | *M2/4") + rows)
+    result = merge.merge_pages([first], lenient=True)
+    assert result.dropped_measures == [2]
+    assert any("ô 2" in warning for warning in result.warnings)
+
+
+def test_padding_a_short_row_is_not_reported_as_lost_notes():
+    rows = _lines("4c | 4e", "4d", "=1 | =1")
+    dropped: list[int] = []
+    merge.repair_spine_structure(rows, 2, dropped)
+    assert dropped == []
+
+
+def test_dropped_measure_numbers_follow_split_measures():
+    from app.omr.pipeline import _after_split
+
+    # ô 2 bị tách làm hai (một vạch chèn), ô 5 sau đó dời thành ô 6
+    assert _after_split([5], [2]) == {6}
+    assert _after_split([2], [2]) == {2, 3}
+    assert _after_split([1], [2]) == {1}
