@@ -37,7 +37,7 @@ def token(event: Event, beam: str = "") -> str:
     if event.full_measure:
         raise ValueError("dấu lặng cả ô ghi bằng _rest")
     if event.rest:
-        return f"{duration}r"
+        return f"{duration}r" + ("yy" if event.padded else "")  # dấu lặng bộ đọc tự bù: bản gốc không vẽ
     marks = ("q" if event.grace else "") + ("'" if event.staccato else "") + ("^" if event.accent else "")
     parts = []
     for note in event.notes:

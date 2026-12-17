@@ -174,3 +174,51 @@ def test_shared_rest_is_copied_to_the_other_voice():
     shared = reader.share_rests(upper, lower, Fraction(1, 8))
     assert shared is not None and len(shared) == 1 and shared[0].rest and shared[0] is not rest
     assert reader.share_rests(upper, lower, Fraction(1, 4)) is None
+
+
+def test_padded_end_rest_is_written_hidden():
+    """Dấu lặng bộ đọc tự bù (bản gốc không vẽ) phải ẩn (``yy``), không thành dấu lặng in ra."""
+    from app.omr.score_reader import Event
+
+    pad = Event(0, 90.0, Fraction(1, 8), padded=True)
+    assert score_kern.token(pad) == "8ryy"
+    assert score_kern.token(Event(0, 90.0, Fraction(1, 8))) == "8r"
+
+
+def _short_measure(clefs: list[tuple[str, int]], real: int) -> score_reader.Measure:
+    from app.omr.score_reader import Event, Measure, Note
+
+    measure = Measure(page=1, system=0, x0=10.0, x1=90.0, top=0.0, bottom=50.0)
+    measure.staves = [[[Event(k, 20.0, Fraction(1, 2), notes=[Note(degree=30)])]] for k in range(real)]
+    measure.clefs = list(clefs)  # như bộ đọc: state.clefs còn giữ khóa cũ của khuông không có trong hệ
+    measure.keys = [{"b": -1}] * len(clefs)
+    return measure
+
+
+def test_short_treble_system_is_padded_below_with_the_previous_clef():
+    reference = _short_measure([("G", 2), ("F", 4)], 2)
+    measure = _short_measure([("G", 2), ("F", 4)], 1)
+    score_reader._pad_staves(measure, 2, reference)
+    assert len(measure.staves) == len(measure.clefs) == len(measure.keys) == 2
+    assert measure.clefs == [("G", 2), ("F", 4)]  # không đổi khóa khuông dưới thành Sol rồi đổi lại
+    assert measure.staves[1][0][0].full_measure and not measure.staves[0][0][0].rest
+
+
+def test_short_bass_system_is_padded_above_like_the_model_path():
+    """Hệ một khuông khóa Fa (dòng "Nam") là bè dưới: thêm khuông dấu lặng ở TRÊN như :func:`routing.pad_to_page`."""
+    reference = _short_measure([("G", 2), ("F", 4)], 2)
+    measure = _short_measure([("F", 4), ("F", 4)], 1)
+    score_reader._pad_staves(measure, 2, reference)
+    assert measure.clefs == [("G", 2), ("F", 4)]
+    assert measure.staves[0][0][0].full_measure
+    assert not measure.staves[1][0][0].rest and measure.staves[1][0][0].staff == 1
+
+
+def test_closed_quadratic_contour_without_on_curve_points_is_kept():
+    from app.omr.shape_font import _flatten
+
+    # TrueType: đường viền chỉ toàn điểm điều khiển, điểm cuối None (fontTools RecordingPen)
+    contours = _flatten([("qCurveTo", ((0, 10), (10, 0), (0, -10), (-10, 0), None)), ("closePath", ())])
+    assert len(contours) == 1
+    xs = [p[0] for p in contours[0]]
+    assert min(xs) < -4 and max(xs) > 4

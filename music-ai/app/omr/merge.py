@@ -1236,7 +1236,6 @@ def repair_spine_structure(lines: list[str], width: int) -> tuple[list[str], int
     out: list[str] = []
     fixed = 0
     groups = list(range(width))
-    next_id = width
     for line in lines:
         fields = line.split(TAB)
         original = list(fields)
@@ -1255,7 +1254,7 @@ def repair_spine_structure(lines: list[str], width: int) -> tuple[list[str], int
         if _is_interpretation(line):
             fields = [tok if _RE_KNOWN_INTERPRETATION.match(tok) else "*" for tok in fields]
             fields = _valid_joins(fields, groups)
-            groups, next_id = _apply_spine_changes(groups, fields, next_id)
+            groups = _apply_spine_changes(groups, fields)
         if fields != original:
             fixed += 1
         out.append(TAB.join(fields))
@@ -1281,7 +1280,7 @@ def _valid_joins(fields: list[str], groups: list[int]) -> list[str]:
     return result
 
 
-def _apply_spine_changes(groups: list[int], fields: list[str], next_id: int) -> tuple[list[int], int]:
+def _apply_spine_changes(groups: list[int], fields: list[str]) -> list[int]:
     updated: list[int] = []
     previous: Optional[int] = None
     for gid, token in zip(groups, fields):
@@ -1295,7 +1294,7 @@ def _apply_spine_changes(groups: list[int], fields: list[str], next_id: int) -> 
         else:
             updated.append(gid)
             previous = None
-    return updated, next_id
+    return updated
 
 
 
@@ -1348,7 +1347,6 @@ def _measured_rows(lines: list[str], width: int) -> list[tuple[int, Optional[Fra
     out: list[tuple[int, Optional[Fraction]]] = []
     groups = list(range(width))
     start = 0
-    chunk_width = width
     chunk_start_groups = len(groups)
     for index, line in enumerate(lines):
         if is_barline(line):

@@ -252,23 +252,30 @@ def _flatten(operations) -> list[list[tuple[float, float]]]:
                     u**3 * p0[0] + 3 * u * u * t * p1[0] + 3 * u * t * t * p2[0] + t**3 * p3[0],
                     u**3 * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t**3 * p3[1],
                 ))
-        elif op == "qCurveTo" and current:
-            p0 = current[-1]
-            points = list(args)
-            # chuỗi điểm điều khiển TrueType: các điểm giữa ngầm có điểm trên đường ở trung điểm
-            ends = points[-1]
-            controls = points[:-1] if ends is not None else points[:-1]
-            anchors = [p0]
+        elif op == "qCurveTo":
+            # chuỗi điểm điều khiển TrueType: giữa hai điểm điều khiển liền nhau có điểm trên đường ngầm ở trung điểm
+            controls = list(args[:-1])
+            ends = args[-1]
+            if ends is None:
+                # đường viền kín toàn điểm điều khiển (không có moveTo): bắt đầu và kết thúc ở trung điểm cuối-đầu
+                if len(current) > 2:
+                    contours.append(current)
+                if not controls:
+                    continue
+                ends = ((controls[-1][0] + controls[0][0]) / 2.0, (controls[-1][1] + controls[0][1]) / 2.0)
+                current = [ends]
+            elif not current:
+                continue
+            start = current[-1]
             for index, control in enumerate(controls):
                 end = ends if index == len(controls) - 1 else (
                     (control[0] + controls[index + 1][0]) / 2.0, (control[1] + controls[index + 1][1]) / 2.0)
                 for step in range(1, 7):
                     t = step / 6.0
                     u = 1.0 - t
-                    start = anchors[-1]
                     current.append((u * u * start[0] + 2 * u * t * control[0] + t * t * end[0],
                                     u * u * start[1] + 2 * u * t * control[1] + t * t * end[1]))
-                anchors.append(end)
+                start = end
         elif op in ("closePath", "endPath"):
             if len(current) > 2:
                 contours.append(current)

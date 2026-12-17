@@ -420,15 +420,38 @@ def _max_staves(pages: list[tuple[int, PageText]]) -> int:
     return best
 
 
-def _pad_staves(measure: Measure, staff_count: int) -> None:
-    """Hệ ít khuông hơn cả bản (một dòng "Nữ"/"Nam" giữa hai khuông hợp xướng): các khuông dưới độn dấu lặng cả ô để mọi ô cùng
-    số khuông (cùng cách :func:`app.omr.routing.pad_to_page` làm cho đường model)."""
-    while len(measure.staves) < staff_count:
-        index = len(measure.staves)
-        rest = Event(index, measure.x0, Fraction(1), full_measure=True)
-        measure.staves.append([[rest]])
-        measure.keys.append(dict(measure.keys[-1]) if measure.keys else {})
-        measure.clefs.append(("G", 2))
+def _pad_staves(measure: Measure, staff_count: int, reference: Optional[Measure] = None) -> None:
+    """Hệ ít khuông hơn cả bản (một dòng "Nữ"/"Nam" giữa các hệ hợp xướng): độn khuông dấu lặng cả ô cho mọi ô cùng số khuông,
+    cùng quy tắc :func:`app.omr.routing.pad_to_page` của đường model: hệ toàn khóa Fa (bè trầm) thêm khuông ở TRÊN, còn lại thêm
+    ở dưới. Khóa của khuông độn lấy theo ô đủ khuông gần nhất (``reference``) để không sinh đổi khóa giả."""
+    real = len(measure.staves)
+    if real >= staff_count:
+        return
+    missing = staff_count - real
+    clefs = measure.clefs[:real]  # phần sau là khóa cũ của các khuông không có trong hệ (state của bộ đọc)
+    keys = measure.keys[:real]
+    above = bool(clefs) and all(letter == "F" for letter, _line in clefs)
+    shift = missing if above else 0
+    known = reference.clefs if reference is not None else []
+    key = dict(keys[0]) if keys else {}
+    staves: list[list[list[Event]]] = []
+    new_clefs: list[tuple[str, int]] = []
+    new_keys: list[dict[str, int]] = []
+    for index in range(staff_count):
+        source = index - shift
+        if 0 <= source < real:
+            for voice in measure.staves[source]:
+                for event in voice:
+                    event.staff = index
+            staves.append(measure.staves[source])
+            new_clefs.append(clefs[source] if source < len(clefs) else ("G", 2))
+            new_keys.append(keys[source] if source < len(keys) else dict(key))
+        else:
+            staves.append([[Event(index, measure.x0, Fraction(1), full_measure=True)]])
+            new_clefs.append(known[index] if index < len(known) else ("F", 4) if index else ("G", 2))
+            new_keys.append(dict(key))
+    measure.staves, measure.clefs, measure.keys = staves, new_clefs, new_keys
+    measure.clef_changes = [(staff + shift, onset, letter, line) for staff, onset, letter, line in measure.clef_changes]
 
 
 def read_score(pages: list[tuple[int, PageText]]) -> Score:
@@ -437,6 +460,7 @@ def read_score(pages: list[tuple[int, PageText]]) -> Score:
     measures: list[Measure] = []
     lenient = any(page.lenient for _number, page in pages)
     staff_count = _max_staves(pages) if lenient else 0
+    reference: Optional[Measure] = None
     for page_number, page in pages:
         symbols = _symbols(page)
         staves = _find_staves(page.shapes, page.width)
@@ -458,7 +482,9 @@ def read_score(pages: list[tuple[int, PageText]]) -> Score:
             read = reader.read()
             for measure in read:
                 if lenient:
-                    _pad_staves(measure, staff_count)
+                    _pad_staves(measure, staff_count, reference)
+                    if len(measure.staves) == staff_count and len(system) == staff_count:
+                        reference = measure
             measures.extend(read)
     if not measures:
         raise Unsupported("không có ô nhịp nào")
