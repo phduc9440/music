@@ -274,3 +274,21 @@ test('tempo change inside a measure applies from its own beat, including the cou
   assert.equal(countInOf(midMeasure, 1, 100).bpm, 120);
   assert.equal(countInOf(midMeasure, 2, 100).bpm, 60);
 });
+
+test('a unison between both hands is scored once when practising with both hands', () => {
+  const unison = {
+    ...timeline,
+    notes: [
+      { id: 'right', measure: 1, staff: 1, hand: 'RIGHT', midi: 65, startBeat: 0, durationBeat: 1, scorable: true },
+      { id: 'left', measure: 1, staff: 2, hand: 'LEFT', midi: 65, startBeat: 0, durationBeat: 2, scorable: true },
+      { id: 'other', measure: 1, staff: 2, hand: 'LEFT', midi: 60, startBeat: 0, durationBeat: 1, scorable: true },
+    ],
+    steps: [{ stepIndex: 0, startBeat: 0, noteIds: ['right', 'left', 'other'] }],
+  };
+  const both = buildStudioSchedule(unison, { startMeasure: 1, endMeasure: 1, tempoPercent: 100, handMode: 'BOTH' });
+  assert.deepEqual(both.notes.map((note) => note.noteId).sort(), ['left', 'other']);
+  assert.deepEqual(both.waitSteps[0].notes.map((note) => note.noteId).sort(), ['left', 'other']);
+  assert.equal(both.visualNotes.length, 3, 'nốt trùng vẫn hiện, chỉ không chấm hai lần');
+  const right = buildStudioSchedule(unison, { startMeasure: 1, endMeasure: 1, tempoPercent: 100, handMode: 'RIGHT_ONLY' });
+  assert.deepEqual(right.notes.map((note) => note.noteId), ['right'], 'tập một tay vẫn chấm nốt của tay đó');
+});

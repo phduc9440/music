@@ -29,7 +29,12 @@ import com.ptit.music_be.exception.code.ScoreErrorCode;
  * <p>ST-08: dấu nhắc lại (forward/backward, times) và volta (ending 1, 2...) được mở theo thứ tự phát như Player, nên
  * {@code measures}, {@code measureCount} và {@code Note.measure} là thứ tự lượt phát (từ 1); {@code Measure.source} là số
  * ô trên bản nhạc. Tay trái / phải chỉ gán cho part có 2 khuông (khuông 1 = phải, khuông 2 = trái); part 1 khuông (giai
- * điệu, từng bè) không có tay. D.C./D.S./Coda chưa mở, có cảnh báo.
+ * điệu, từng bè) không có tay.
+ *
+ * <p>Nhịp chấm điểm phải khớp với tiếng Player phát ({@code music-web/.../editor/audio/playback.ts},
+ * {@code playOrder.ts}): D.C./D.S./Coda/Fine được mở cùng quy tắc; fermata (nốt dài gấp đôi) và rit./accel. (tempo đổi dần)
+ * thành các đổi tempo; nốt hoa mỹ lấy thời gian của nốt chính (nốt hoa mỹ sau lấy ở cuối nốt trước); một phím không thể bấm
+ * hai lần cùng lúc nên nốt trùng (hai bè đồng âm) chỉ chấm một.
  */
 public final class MusicXmlTimelineParser {
 
@@ -70,6 +75,10 @@ public final class MusicXmlTimelineParser {
         for (int m = 0; m <= measureCount; m++) {
             repeatInfo[m] = new RepeatInfo();
         }
+        /** Fermata của từng ô (mọi part): (đầu, cuối) nốt đen kể từ đầu ô. */
+        Map<Integer, List<double[]>> fermatas = new HashMap<>();
+        /** Chỉ dẫn tempo đổi dần và dấu tempo của từng ô (mọi part), để dựng đoạn chậm/nhanh dần như Player. */
+        Map<Integer, List<GradualMark>> gradualMarks = new HashMap<>();
 
         for (int partIndex = 0; partIndex < parts.size(); partIndex++) {
             Element part = parts.get(partIndex);
@@ -86,6 +95,13 @@ public final class MusicXmlTimelineParser {
                 int nextEntryIndex = 0;
                 Map<String, RawNote> previousNoteByVoice = new HashMap<>();
                 Map<String, Integer> entryIndices = new LinkedHashMap<>();
+                /** Nốt hoa mỹ chưa có nốt chính, theo bè: các nhóm (hợp âm hoa mỹ) và nhóm có gạch hay không. */
+                Map<String, List<List<RawNote>>> pendingGraces = new LinkedHashMap<>();
+                Map<String, List<Boolean>> pendingSlashes = new HashMap<>();
+                /** Nốt (hoặc hợp âm) gần nhất của từng bè trong ô; rỗng sau dấu lặng. */
+                Map<String, List<RawNote>> lastGroupByVoice = new HashMap<>();
+                /** Phần đầu nốt chính đã nhường cho nốt hoa mỹ, theo bè: các nốt hợp âm theo sau bớt cùng chừng ấy. */
+                Map<String, Double> graceShift = new HashMap<>();
                 List<TempoMark> measureTempos = new ArrayList<>();
                 implicitMeasures[measureNumber] |= "yes".equals(measure.getAttribute("implicit"));
 
@@ -113,19 +129,37 @@ public final class MusicXmlTimelineParser {
                             double offset = cursor + signedDuration(childText(child, "offset"), divisions);
                             NodeList sounds = child.getElementsByTagName("sound");
                             for (int index = 0; index < sounds.getLength(); index++) {
-                                addTempo(measureTempos, (Element) sounds.item(index), offset);
+                                Element sound = (Element) sounds.item(index);
+                                addTempo(measureTempos, sound, offset);
+                                if (positiveNumber(sound.getAttribute("tempo"))) {
+                                    gradualMarks.computeIfAbsent(measureNumber, k -> new ArrayList<>())
+                                            .add(new GradualMark(Math.max(0, offset), GradualMark.TEMPO));
+                                }
+                            }
+                            NodeList words = child.getElementsByTagName("words");
+                            for (int index = 0; index < words.getLength(); index++) {
+                                String mode = gradualOf(words.item(index).getTextContent());
+                                if (mode != null) {
+                                    gradualMarks.computeIfAbsent(measureNumber, k -> new ArrayList<>())
+                                            .add(new GradualMark(Math.max(0, offset), mode));
+                                    break;
+                                }
+                            }
+                            if (partIndex == 0) {
+                                readJumps(child, repeatInfo[measureNumber]);
                             }
                         }
                         case "note" -> {
                             boolean chord = firstChild(child, "chord") != null;
-                            boolean grace = firstChild(child, "grace") != null;
+                            Element graceElement = firstChild(child, "grace");
+                            boolean grace = graceElement != null;
                             double duration = duration(child, divisions);
                             int staff = positiveIntegerOrDefault(childText(child, "staff"), 1);
                             partStaves[partIndex] = Math.max(partStaves[partIndex], staff);
                             int voice = positiveIntegerOrDefault(childText(child, "voice"), 1);
                             String voiceKey = staff + ":" + voice;
                             RawNote previous = previousNoteByVoice.get(voiceKey);
-                            double start = chord && previous != null ? previous.localStartBeat : cursor;
+                            double start = chord && previous != null ? previous.writtenStartBeat : cursor;
                             int midi = midi(child);
                             String groupKey = chord && previous != null
                                     ? previous.groupKey
@@ -135,6 +169,26 @@ public final class MusicXmlTimelineParser {
                             if (entryIndex == null) {
                                 entryIndex = nextEntryIndex++;
                                 entryIndices.put(entryKey, entryIndex);
+                            }
+                            if (!grace && duration > 0 && child.getElementsByTagName("fermata").getLength() > 0) {
+                                fermatas.computeIfAbsent(measureNumber, k -> new ArrayList<>())
+                                        .add(new double[] {start, roundBeat(start + duration)});
+                            }
+
+                            // Nốt hoa mỹ đứng trước nốt / dấu lặng này trong cùng bè: lấy thời gian như Player
+                            double shift = 0;
+                            if (!grace && !chord) {
+                                graceShift.remove(voiceKey);
+                                List<List<RawNote>> graces = pendingGraces.remove(voiceKey);
+                                if (graces != null) {
+                                    shift = placeLeadingGraces(
+                                            graces, pendingSlashes.remove(voiceKey), start, duration, midi >= 0);
+                                    if (shift > 0) {
+                                        graceShift.put(voiceKey, shift);
+                                    }
+                                }
+                            } else if (!grace) {
+                                shift = graceShift.getOrDefault(voiceKey, 0.0);
                             }
 
                             if (midi >= 0) {
@@ -147,31 +201,54 @@ public final class MusicXmlTimelineParser {
                                         voice,
                                         midi,
                                         start,
-                                        duration,
-                                        !grace && !tieStop,
+                                        grace ? 0 : roundBeat(duration - shift),
+                                        !grace,
                                         groupKey,
                                         entryIndex);
+                                note.localStartBeat = roundBeat(start + shift);
+                                note.tieStart = tieStart;
                                 rawNotes.add(note);
                                 previousNoteByVoice.put(voiceKey, note);
 
-                                TieKey tieKey = new TieKey(staff, voice, midi);
-                                RawNote tiedStart = openTies.get(tieKey);
-                                if (tieStop && tiedStart != null) {
-                                    tiedStart.durationBeat = roundBeat(tiedStart.durationBeat + duration);
-                                    note.scorable = false;
-                                    if (!tieStart) {
-                                        openTies.remove(tieKey);
+                                if (grace) {
+                                    List<List<RawNote>> groups =
+                                            pendingGraces.computeIfAbsent(voiceKey, k -> new ArrayList<>());
+                                    List<Boolean> slashes = pendingSlashes.computeIfAbsent(voiceKey, k -> new ArrayList<>());
+                                    if (chord && !groups.isEmpty()) {
+                                        groups.getLast().add(note);
+                                    } else {
+                                        groups.add(new ArrayList<>(List.of(note)));
+                                        slashes.add("yes".equals(graceElement.getAttribute("slash")));
                                     }
-                                } else if (tieStart) {
-                                    openTies.put(tieKey, note);
-                                } else if (tieStop) {
-                                    note.scorable = false;
+                                } else {
+                                    if (chord) {
+                                        lastGroupByVoice.computeIfAbsent(voiceKey, k -> new ArrayList<>()).add(note);
+                                    } else {
+                                        lastGroupByVoice.put(voiceKey, new ArrayList<>(List.of(note)));
+                                    }
+                                    TieKey tieKey = new TieKey(staff, voice, midi);
+                                    RawNote tiedStart = openTies.get(tieKey);
+                                    if (tieStop && tiedStart != null) {
+                                        // nốt nối tiếp: gộp vào nốt đang ngân, không đánh lại
+                                        tiedStart.durationBeat = roundBeat(tiedStart.durationBeat + duration);
+                                        note.scorable = false;
+                                        if (!tieStart) {
+                                            openTies.remove(tieKey);
+                                        }
+                                    } else if (tieStart) {
+                                        openTies.put(tieKey, note);
+                                    }
+                                    // dấu nối kết thúc mà không có nốt bắt đầu (nối từ bè khác): Player đánh lại nốt này,
+                                    // nên vẫn chấm
                                 }
                             } else {
                                 previousNoteByVoice.remove(voiceKey);
+                                if (!grace && !chord) {
+                                    lastGroupByVoice.put(voiceKey, new ArrayList<>());
+                                }
                             }
 
-                            if (!chord) {
+                            if (!chord && !grace) {
                                 cursor = roundBeat(cursor + duration);
                                 furthestBeat = Math.max(furthestBeat, cursor);
                             }
@@ -196,6 +273,13 @@ public final class MusicXmlTimelineParser {
                         case "sound" -> {
                             hasJumps |= hasJump(child);
                             addTempo(measureTempos, child, cursor);
+                            if (positiveNumber(child.getAttribute("tempo"))) {
+                                gradualMarks.computeIfAbsent(measureNumber, k -> new ArrayList<>())
+                                        .add(new GradualMark(Math.max(0, cursor), GradualMark.TEMPO));
+                            }
+                            if (partIndex == 0) {
+                                readJumps(child, repeatInfo[measureNumber]);
+                            }
                         }
                         default -> {
                             // Other MusicXML elements do not affect note timing.
@@ -203,6 +287,10 @@ public final class MusicXmlTimelineParser {
                     }
                 }
 
+                // Nốt hoa mỹ còn lại cuối ô (sau nốt cuối của bè): nốt hoa mỹ SAU, lấy thời gian ở cuối nốt đứng trước
+                for (Map.Entry<String, List<List<RawNote>>> entry : pendingGraces.entrySet()) {
+                    placeTrailingGraces(entry.getValue(), lastGroupByVoice.getOrDefault(entry.getKey(), List.of()));
+                }
                 measureLengths[measureNumber] = Math.max(measureLengths[measureNumber], furthestBeat);
                 // Như Player: tempo của một ô lấy ở part đầu tiên có ghi
                 if (!measureTempos.isEmpty()) {
@@ -255,19 +343,42 @@ public final class MusicXmlTimelineParser {
             if (signature != null && (timeSignatures.isEmpty() || !sameMeter(timeSignatures.getLast(), signature))) {
                 timeSignatures.add(new TimeSignature(position, signature.beats(), signature.beatType()));
             }
+        }
+
+        // Tempo từng ô theo thứ tự phát: tempo ghi trên bản nhạc, rồi đoạn chậm/nhanh dần, rồi fermata (như Player)
+        List<double[]> ramps = gradualRamps(playOrder, playStarts, gradualMarks);
+        Integer firstMark = tempos.getOrDefault(playOrder.getFirst(), List.of()).stream()
+                .filter(mark -> mark.offset() == 0)
+                .map(TempoMark::bpm)
+                .reduce((first, second) -> second)
+                .orElse(null);
+        double bpm = firstMark == null ? fallbackTempoBpm : firstMark;
+        firstTempo = firstMark;
+        int emitted = (int) Math.round(bpm);
+        for (int position = 1; position <= playedCount; position++) {
+            int source = playOrder.get(position - 1);
+            double length = sourceLengths[source];
             // Cùng một vị trí ghi nhiều lần thì lấy lần sau cùng
-            Map<Double, Integer> marks = new TreeMap<>();
+            TreeMap<Double, Double> written = new TreeMap<>();
+            written.put(0.0, bpm);
             for (TempoMark mark : tempos.getOrDefault(source, List.of())) {
-                marks.put(Math.min(mark.offset(), length), mark.bpm());
+                written.put(Math.min(mark.offset(), length), (double) mark.bpm());
             }
-            for (Map.Entry<Double, Integer> mark : marks.entrySet()) {
-                if (position == 1 && mark.getKey() == 0) {
-                    firstTempo = mark.getValue();
-                } else {
-                    playedTempos.add(new TempoChange(position, mark.getValue(), mark.getKey()));
+            TreeMap<Double, Double> segments =
+                    applyRamps(written, playStarts[position - 1], length, ramps);
+            segments = applyFermatas(segments, fermatas.getOrDefault(source, List.of()), length);
+            for (Map.Entry<Double, Double> segment : segments.entrySet()) {
+                int value = (int) Math.max(1, Math.round(segment.getValue()));
+                if (value != emitted) {
+                    // ô đầu: tempo gốc vẫn là tempo ghi; fermata / chậm dần ngay đầu bài là một lần đổi tempo ở phách 0
+                    playedTempos.add(new TempoChange(position, value, roundBeat(segment.getKey())));
+                    emitted = value;
                 }
             }
+            bpm = written.lastEntry().getValue();
         }
+
+        markDuplicatesNotScorable(rawNotes, partStaves);
 
         rawNotes.sort(Comparator.comparingInt((RawNote note) -> note.measure)
                 .thenComparingDouble(note -> note.localStartBeat)
@@ -330,7 +441,7 @@ public final class MusicXmlTimelineParser {
         if (unfolded) {
             warnings.add(WARNING_REPEATS_UNFOLDED);
         }
-        if (hasJumps) {
+        if (hasJumps && !jumpsExpanded(repeatInfo, measureCount)) {
             warnings.add(WARNING_JUMPS_NOT_EXPANDED);
         }
 
@@ -350,7 +461,7 @@ public final class MusicXmlTimelineParser {
 
     /** Mã cảnh báo (web dịch): dấu nhắc lại đã được mở, số ô là theo thứ tự phát. */
     public static final String WARNING_REPEATS_UNFOLDED = "REPEATS_UNFOLDED";
-    /** Mã cảnh báo: có D.C., D.S., Coda hoặc Fine nhưng timeline chưa mở các bước nhảy này. */
+    /** Mã cảnh báo: có D.C., D.S., Coda hoặc Fine nhưng không mở được (D.S. không có dấu segno, To Coda không có Coda). */
     public static final String WARNING_JUMPS_NOT_EXPANDED = "JUMPS_NOT_EXPANDED";
     /** Giới hạn số ô sau khi mở nhắc lại, chống file lỗi lặp vô hạn. */
     private static final int MAX_PLAYED_MEASURES_FACTOR = 8;
@@ -364,46 +475,110 @@ public final class MusicXmlTimelineParser {
     }
 
     /**
-     * Thứ tự phát các ô (số ô trên bản nhạc, từ 1): nhắc lại về dấu forward gần nhất (hoặc đầu bài), lặp {@code times}
-     * lần (mặc định 2); ô thuộc volta chỉ phát ở lượt có số đó.
+     * Thứ tự phát các ô (số ô trên bản nhạc, từ 1), cùng quy tắc với Player ({@code playOrder.ts}): lặp về dấu forward gần
+     * nhất (hoặc đầu bài) {@code times} lần; ô thuộc volta chỉ phát ở lượt có số đó; D.C./D.S. quay về đầu bài / dấu segno
+     * và không lặp lại nữa, chỉ lấy nhà cuối của mỗi cụm volta; Fine dừng, To Coda nhảy tới Coda sau khi đã quay lại.
      */
     static List<Integer> playOrder(RepeatInfo[] info, int measureCount) {
         List<Integer> order = new ArrayList<>();
-        Map<Integer, Integer> passesDone = new HashMap<>();
-        int repeatStart = 1;
-        int pass = 1;
-        int measure = 1;
-        int limit = measureCount * MAX_PLAYED_MEASURES_FACTOR;
-        while (measure <= measureCount && order.size() < limit) {
-            RepeatInfo current = info[measure];
-            if (current.forward && measure != repeatStart) {
-                repeatStart = measure;
-                pass = 1;
+        int segnoAt = -1;
+        int codaAt = -1;
+        for (int measure = 1; measure <= measureCount; measure++) {
+            if (segnoAt < 0 && info[measure].segno) {
+                segnoAt = measure;
             }
-            if (current.endings != null && !current.endings.contains(pass)) {
+            if (codaAt < 0 && measure > 1 && info[measure].coda) {
+                codaAt = measure;
+            }
+        }
+        int measure = 1;
+        int pass = 1;
+        int repeatStart = 1;
+        boolean jumped = false;
+        boolean jumpsDone = false;
+        for (int guard = 0; measure <= measureCount && guard < measureCount * 12; guard++) {
+            RepeatInfo current = info[measure];
+            if (current.endings != null
+                    && (jumped ? !current.endings.contains(current.groupLast) : !current.endings.contains(pass))) {
                 measure++;
                 continue;
             }
-            if (current.endings == null && measure > 1 && info[measure - 1].endings != null && !current.backward) {
-                // ra khỏi khối volta: phần sau là lượt thường
-                pass = 1;
+            if (current.forward && !jumped) {
+                repeatStart = measure;
             }
             order.add(measure);
-            if (current.backward) {
-                int done = passesDone.getOrDefault(measure, 1);
-                if (done < current.times) {
-                    passesDone.put(measure, done + 1);
-                    pass = done + 1;
+            if (jumped && current.fine) {
+                break;
+            }
+            if (jumped && current.toCoda && codaAt >= 0) {
+                measure = codaAt;
+                jumped = false;
+                pass = 1;
+                repeatStart = measure;
+                jumpsDone = true; // sau khi nhảy tới Coda không còn quay lại nữa
+                continue;
+            }
+            if (!jumped && current.backward) {
+                if (pass < current.times) {
+                    pass++;
                     measure = repeatStart;
                     continue;
                 }
-                passesDone.remove(measure);
-                repeatStart = measure + 1;
                 pass = 1;
+                repeatStart = measure + 1;
+            }
+            if (!jumped && !jumpsDone && (current.daCapo || current.dalSegno)) {
+                int target = current.dalSegno ? segnoAt : 1;
+                if (target >= 1) {
+                    jumped = true;
+                    pass = 1;
+                    measure = target;
+                    continue;
+                }
             }
             measure++;
         }
+        if (order.isEmpty()) {
+            for (int m = 1; m <= measureCount; m++) {
+                order.add(m);
+            }
+        }
         return order;
+    }
+
+    /** Mọi bước nhảy đều có đích: D.S. có dấu segno, To Coda có Coda. */
+    private static boolean jumpsExpanded(RepeatInfo[] info, int measureCount) {
+        boolean segno = false;
+        boolean coda = false;
+        boolean dalSegno = false;
+        boolean toCoda = false;
+        for (int measure = 1; measure <= measureCount; measure++) {
+            segno |= info[measure].segno;
+            coda |= measure > 1 && info[measure].coda;
+            dalSegno |= info[measure].dalSegno;
+            toCoda |= info[measure].toCoda;
+        }
+        return (!dalSegno || segno) && (!toCoda || coda);
+    }
+
+    /** Dấu segno, coda, D.C., D.S., Fine, To Coda ghi trong {@code <sound>} (như Player đọc). */
+    private static void readJumps(Element element, RepeatInfo info) {
+        List<Element> sounds = new ArrayList<>();
+        if ("sound".equals(element.getTagName())) {
+            sounds.add(element);
+        }
+        NodeList nested = element.getElementsByTagName("sound");
+        for (int index = 0; index < nested.getLength(); index++) {
+            sounds.add((Element) nested.item(index));
+        }
+        for (Element sound : sounds) {
+            info.segno |= sound.hasAttribute("segno");
+            info.coda |= sound.hasAttribute("coda");
+            info.daCapo |= "yes".equals(sound.getAttribute("dacapo"));
+            info.dalSegno |= sound.hasAttribute("dalsegno");
+            info.fine |= sound.hasAttribute("fine");
+            info.toCoda |= sound.hasAttribute("tocoda");
+        }
     }
 
     private static void readBarline(Element barline, RepeatInfo info) {
@@ -479,6 +654,14 @@ public final class MusicXmlTimelineParser {
         List<Integer> endingStart;
 
         boolean endingStop;
+        /** Số nhà cuối của cụm volta (các ô volta liền nhau) chứa ô này; 0 nếu không thuộc volta. */
+        int groupLast;
+        boolean segno;
+        boolean coda;
+        boolean daCapo;
+        boolean dalSegno;
+        boolean fine;
+        boolean toCoda;
     }
 
     /** Gán số lượt của volta cho mọi ô từ ô bắt đầu tới ô kết thúc của nó. */
@@ -492,6 +675,26 @@ public final class MusicXmlTimelineParser {
             if (info[measure].endingStop) {
                 active = null;
             }
+        }
+        // Cụm nhà = các ô volta liền nhau; khi quay lại bằng D.C./D.S. chỉ phát nhà cuối của cụm
+        int start = 1;
+        while (start <= measureCount) {
+            if (info[start].endings == null) {
+                start++;
+                continue;
+            }
+            int end = start;
+            int last = 0;
+            while (end <= measureCount && info[end].endings != null) {
+                for (int number : info[end].endings) {
+                    last = Math.max(last, number);
+                }
+                end++;
+            }
+            for (int measure = start; measure < end; measure++) {
+                info[measure].groupLast = last;
+            }
+            start = end;
         }
     }
 
@@ -653,14 +856,279 @@ public final class MusicXmlTimelineParser {
 
     private record TieKey(int staff, int voice, int midi) {}
 
+    // ====================================================================== nốt hoa mỹ (như Player)
+
+    /** Nốt hoa mỹ có gạch lấy 1/8 phách đen; nốt hoa mỹ trước dấu lặng / nốt hoa mỹ sau cũng vậy. */
+    private static final double GRACE_QUARTERS = 0.125;
+
+    /**
+     * Đặt các nhóm nốt hoa mỹ đứng trước một nốt (hoặc dấu lặng) bắt đầu ở {@code start}, dài {@code duration}: có gạch 1/8
+     * phách, không gạch chia đều nửa nốt chính, tổng không quá nửa nốt chính. Trả phần đầu nốt chính bị nhường (0 nếu đứng
+     * trước dấu lặng: nốt hoa mỹ chen vào đầu dấu lặng).
+     */
+    private static double placeLeadingGraces(
+            List<List<RawNote>> groups, List<Boolean> slashes, double start, double duration, boolean sounding) {
+        boolean playable = sounding && duration > 0;
+        long plain = slashes.stream().filter(slash -> !slash).count();
+        double[] lengths = new double[groups.size()];
+        double total = 0;
+        for (int index = 0; index < groups.size(); index++) {
+            lengths[index] = slashes.get(index) || !playable ? GRACE_QUARTERS : duration / 2 / plain;
+            total += lengths[index];
+        }
+        if (duration > 0 && total > duration / 2) {
+            for (int index = 0; index < lengths.length; index++) {
+                lengths[index] = lengths[index] * duration / 2 / total;
+            }
+            total = duration / 2;
+        }
+        placeGraces(groups, lengths, start);
+        return playable ? roundBeat(total) : 0;
+    }
+
+    /**
+     * Nốt hoa mỹ sau (ghi sau nốt cuối của bè, trước vạch nhịp): mỗi nhóm 1/8 phách, kết thúc đúng chỗ ghi, lấy thời gian ở cuối
+     * nốt đứng trước (không quá nửa nốt đó). Nốt đứng trước còn nối sang ô sau thì giữ nguyên độ dài (như Player).
+     */
+    private static void placeTrailingGraces(List<List<RawNote>> groups, List<RawNote> before) {
+        double written = groups.getFirst().getFirst().writtenStartBeat;
+        double from = before.stream().mapToDouble(note -> note.localStartBeat).min().orElse(0);
+        double[] lengths = new double[groups.size()];
+        double total = GRACE_QUARTERS * groups.size();
+        double room = written - Math.max(0, from);
+        double scale = room > 1e-6 && total > room / 2 ? room / 2 / total : 1;
+        java.util.Arrays.fill(lengths, GRACE_QUARTERS * scale);
+        double graceStart = Math.max(0, roundBeat(written - total * scale));
+        for (RawNote note : before) {
+            if (!note.tieStart && note.localStartBeat + note.durationBeat > graceStart + 1e-6) {
+                note.durationBeat = roundBeat(Math.max(0, graceStart - note.localStartBeat));
+            }
+        }
+        placeGraces(groups, lengths, graceStart);
+    }
+
+    private static void placeGraces(List<List<RawNote>> groups, double[] lengths, double start) {
+        double offset = start;
+        for (int index = 0; index < groups.size(); index++) {
+            for (RawNote grace : groups.get(index)) {
+                grace.localStartBeat = roundBeat(offset);
+                grace.durationBeat = roundBeat(lengths[index]);
+            }
+            offset += lengths[index];
+        }
+    }
+
+    // ====================================================================== nốt trùng
+
+    /**
+     * Hai bè đồng âm (hoặc hai part) có cùng một nốt cùng lúc: một phím không bấm hai lần cùng lúc được, nên chỉ chấm một nốt
+     * (nốt ngân dài nhất), các nốt kia vẫn hiện nhưng không chấm. Tính theo tay: tay trái và tay phải là hai lượt bấm riêng.
+     */
+    private static void markDuplicatesNotScorable(List<RawNote> rawNotes, int[] partStaves) {
+        Map<String, RawNote> kept = new HashMap<>();
+        for (RawNote note : rawNotes) {
+            if (!note.scorable) {
+                continue;
+            }
+            String key = note.measure + ":" + beatKey(note.localStartBeat) + ":" + note.midi + ":"
+                    + handOf(partStaves[note.partIndex], note.staff);
+            RawNote existing = kept.get(key);
+            if (existing == null) {
+                kept.put(key, note);
+            } else if (note.durationBeat > existing.durationBeat) {
+                existing.scorable = false;
+                kept.put(key, note);
+            } else {
+                note.scorable = false;
+            }
+        }
+    }
+
+    // ====================================================================== tempo đổi dần, fermata (như Player)
+
+    /** Chậm dần / nhanh dần: tới cuối đoạn tempo còn bấy nhiêu lần tempo lúc bắt đầu. */
+    private static final double SLOWER_FACTOR = 0.75;
+    private static final double FASTER_FACTOR = 1.25;
+    /** Chỉ dẫn chậm / nhanh dần không có "a tempo" phía sau kéo dài tối đa bấy nhiêu ô. */
+    private static final int GRADUAL_MAX_MEASURES = 4;
+    /** Bước (nốt đen) chia đoạn tempo thay đổi dần thành các đoạn tempo hằng. */
+    private static final double GRADUAL_STEP = 0.25;
+
+    private static final java.util.regex.Pattern GRADUAL_PREFIX = java.util.regex.Pattern.compile(
+            "^((poco\\s+a\\s+poco|un\\s+poco|poco|molto|sempre|pi\u00f9|piu|assai)\\s+)+");
+    private static final java.util.regex.Pattern RESET = java.util.regex.Pattern.compile("^(a\\s*tempo|tempo\\s*(i|1|primo)\\b)");
+    private static final java.util.regex.Pattern SLOWER =
+            java.util.regex.Pattern.compile("^(rit\\b|rit\\.|ritard|riten|rall|allarg|calando|morendo|slentando)");
+    private static final java.util.regex.Pattern FASTER = java.util.regex.Pattern.compile("^(accel|string)");
+
+    /** Như {@code gradualOf} của Player: "slower", "faster", "reset" hoặc null. */
+    static String gradualOf(String text) {
+        if (text == null) {
+            return null;
+        }
+        String t = GRADUAL_PREFIX.matcher(text.trim().toLowerCase(java.util.Locale.ROOT)).replaceFirst("");
+        if (RESET.matcher(t).find()) {
+            return GradualMark.RESET;
+        }
+        if (SLOWER.matcher(t).find()) {
+            return GradualMark.SLOWER;
+        }
+        if (FASTER.matcher(t).find()) {
+            return GradualMark.FASTER;
+        }
+        return null;
+    }
+
+    /** Các đoạn chậm/nhanh dần {@code [từ phách, tới phách, hệ số]} của cả lượt phát (như {@code gradualRamps}). */
+    private static List<double[]> gradualRamps(
+            List<Integer> playOrder, double[] playStarts, Map<Integer, List<GradualMark>> marksBySource) {
+        List<double[]> marks = new ArrayList<>(); // {phách, loại: 0 tempo/reset, 1 chậm, 2 nhanh}
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (int position = 1; position <= playOrder.size(); position++) {
+            for (GradualMark mark : marksBySource.getOrDefault(playOrder.get(position - 1), List.of())) {
+                double at = roundBeat(playStarts[position - 1] + mark.offset());
+                String key = mark.mode() + "@" + at;
+                if (seen.add(key)) {
+                    double kind = GradualMark.SLOWER.equals(mark.mode()) ? 1 : GradualMark.FASTER.equals(mark.mode()) ? 2 : 0;
+                    marks.add(new double[] {at, kind});
+                }
+            }
+        }
+        marks.sort(Comparator.comparingDouble(mark -> mark[0]));
+        int played = playOrder.size();
+        double total = playStarts[played];
+        List<double[]> ramps = new ArrayList<>();
+        for (int index = 0; index < marks.size(); index++) {
+            double[] mark = marks.get(index);
+            if (mark[1] == 0) {
+                continue;
+            }
+            int measure = 0;
+            while (measure + 1 < played && playStarts[measure + 1] <= mark[0] + 1e-6) {
+                measure++;
+            }
+            double cap = measure + GRADUAL_MAX_MEASURES < played ? playStarts[measure + GRADUAL_MAX_MEASURES] : total;
+            double next = total;
+            for (int later = index + 1; later < marks.size(); later++) {
+                if (marks.get(later)[0] > mark[0] + 1e-6) {
+                    next = marks.get(later)[0];
+                    break;
+                }
+            }
+            double to = Math.min(cap, next);
+            if (to - mark[0] > 1e-6) {
+                ramps.add(new double[] {mark[0], to, mark[1] == 1 ? SLOWER_FACTOR : FASTER_FACTOR});
+            }
+        }
+        return ramps;
+    }
+
+    private static double bpmAt(TreeMap<Double, Double> segments, double q) {
+        Map.Entry<Double, Double> entry = segments.floorEntry(q + 1e-6);
+        return entry == null ? segments.firstEntry().getValue() : entry.getValue();
+    }
+
+    /** Phủ các đoạn chậm/nhanh dần lên tempo ghi của một ô (như {@code applyRamps}): mỗi bước 1/4 phách một tempo hằng. */
+    private static TreeMap<Double, Double> applyRamps(
+            TreeMap<Double, Double> written, double startBeat, double length, List<double[]> ramps) {
+        List<double[]> covering = ramps.stream()
+                .filter(r -> r[1] > startBeat + 1e-6 && r[0] < startBeat + length - 1e-6)
+                .toList();
+        if (covering.isEmpty()) {
+            return written;
+        }
+        java.util.TreeSet<Double> points = new java.util.TreeSet<>(written.keySet());
+        for (double[] r : covering) {
+            double a = Math.max(0, r[0] - startBeat);
+            double b = Math.min(length, r[1] - startBeat);
+            for (double q = a; q < b - 1e-6; q += GRADUAL_STEP) {
+                points.add(roundBeat(q));
+            }
+            if (b < length - 1e-6) {
+                points.add(roundBeat(b));
+            }
+        }
+        List<Double> sorted = points.stream().filter(q -> q < length - 1e-6 || q == 0).toList();
+        TreeMap<Double, Double> out = new TreeMap<>();
+        for (int index = 0; index < sorted.size(); index++) {
+            double q = sorted.get(index);
+            double next = index + 1 < sorted.size() ? sorted.get(index + 1) : length;
+            double mid = startBeat + (q + Math.max(q, next)) / 2;
+            double multiplier = 1;
+            for (double[] r : covering) {
+                if (mid >= r[0] - 1e-6 && mid < r[1] - 1e-6) {
+                    multiplier = 1 + (r[2] - 1) * ((mid - r[0]) / (r[1] - r[0]));
+                    break;
+                }
+            }
+            out.put(q, bpmAt(written, q) * multiplier);
+        }
+        return out;
+    }
+
+    /**
+     * Fermata: Player ngân nốt có fermata dài gấp đôi rồi mới đi tiếp, tức là nửa tempo trong suốt nốt đó. Nhiều fermata cùng
+     * kết thúc một chỗ thì lấy nốt dài nhất.
+     */
+    private static TreeMap<Double, Double> applyFermatas(
+            TreeMap<Double, Double> segments, List<double[]> spans, double length) {
+        if (spans.isEmpty()) {
+            return segments;
+        }
+        Map<Double, Double> longest = new TreeMap<>(); // cuối -> đầu sớm nhất
+        for (double[] span : spans) {
+            longest.merge(span[1], span[0], Math::min);
+        }
+        java.util.TreeSet<Double> points = new java.util.TreeSet<>(segments.keySet());
+        for (Map.Entry<Double, Double> span : longest.entrySet()) {
+            points.add(span.getValue());
+            points.add(span.getKey());
+        }
+        TreeMap<Double, Double> out = new TreeMap<>();
+        for (double q : points) {
+            if (q > 0 && q >= length - 1e-6) {
+                continue; // hết ô: ô sau tự bắt đầu lại từ tempo ghi
+            }
+            boolean held = false;
+            for (Map.Entry<Double, Double> span : longest.entrySet()) {
+                if (q >= span.getValue() - 1e-6 && q < span.getKey() - 1e-6) {
+                    held = true;
+                    break;
+                }
+            }
+            out.put(q, bpmAt(segments, q) * (held ? 0.5 : 1));
+        }
+        return out;
+    }
+
+    private static boolean positiveNumber(String text) {
+        try {
+            double value = Double.parseDouble(text.trim());
+            return Double.isFinite(value) && value > 0;
+        } catch (NumberFormatException exception) {
+            return false;
+        }
+    }
+
+    /** Chỉ dẫn tempo ở {@code offset} nốt đen kể từ đầu ô: dấu tempo, chậm dần, nhanh dần hay về tempo cũ. */
+    private record GradualMark(double offset, String mode) {
+        static final String TEMPO = "tempo";
+        static final String RESET = "reset";
+        static final String SLOWER = "slower";
+        static final String FASTER = "faster";
+    }
+
     private static final class RawNote {
         private final int partIndex;
         private final int measure;
         private final int staff;
         private final int voice;
         private final int midi;
-        private final double localStartBeat;
+        /** Vị trí ghi trên bản nhạc (nốt đen từ đầu ô); {@link #localStartBeat} là lúc đánh (sau nốt hoa mỹ). */
+        private final double writtenStartBeat;
+        private double localStartBeat;
         private double durationBeat;
+        private boolean tieStart;
         private boolean scorable;
         private final String groupKey;
         private final int entryIndex;
@@ -681,6 +1149,7 @@ public final class MusicXmlTimelineParser {
             this.staff = staff;
             this.voice = voice;
             this.midi = midi;
+            this.writtenStartBeat = localStartBeat;
             this.localStartBeat = localStartBeat;
             this.durationBeat = durationBeat;
             this.scorable = scorable;

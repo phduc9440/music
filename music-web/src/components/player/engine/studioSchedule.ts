@@ -109,6 +109,22 @@ function buildWaitSteps(
   return waitSteps.sort((left, right) => left.expectedMs - right.expectedMs || left.stepIndex - right.stepIndex);
 }
 
+/**
+ * Một phím không bấm hai lần cùng lúc được: nốt cùng cao độ, cùng thời điểm (hai bè đồng âm, hai khuông cùng giai điệu khi
+ * tập cả hai tay) chỉ chấm một lần, giữ nốt ngân dài nhất. Timeline đã gộp nốt trùng trong cùng một tay; ở đây gộp nốt trùng
+ * giữa hai tay sau khi đã chọn tay tập.
+ */
+function playableOnce<T extends { midi: number; expectedMs: number; durationMs: number }>(notes: T[]): T[] {
+  const kept = new Map<string, T>();
+  for (const note of notes) {
+    const key = `${note.expectedMs}|${note.midi}`;
+    const existing = kept.get(key);
+    if (!existing || note.durationMs > existing.durationMs) kept.set(key, note);
+  }
+  const keep = new Set(kept.values());
+  return notes.filter((note) => keep.has(note));
+}
+
 export function buildStudioSchedule(timeline: StudioTimeline, options: StudioScheduleOptions): StudioSchedule {
   const { startMeasure, endMeasure, tempoPercent, handMode } = options;
   if (
@@ -186,16 +202,18 @@ export function buildStudioSchedule(timeline: StudioTimeline, options: StudioSch
     .sort((left, right) => left.expectedMs - right.expectedMs || left.noteId.localeCompare(right.noteId));
 
   const visualNotes = selectedNotes;
-  const notes = visualNotes
-    .filter((note) => note.scorable)
-    .map(({ noteId, measure, hand, midi, expectedMs, durationMs }) => ({
-      noteId,
-      measure,
-      hand,
-      midi,
-      expectedMs,
-      durationMs,
-    }));
+  const notes = playableOnce(
+    visualNotes
+      .filter((note) => note.scorable)
+      .map(({ noteId, measure, hand, midi, expectedMs, durationMs }) => ({
+        noteId,
+        measure,
+        hand,
+        midi,
+        expectedMs,
+        durationMs,
+      })),
+  );
 
   const accompanimentNotes =
     handMode === 'BOTH'
