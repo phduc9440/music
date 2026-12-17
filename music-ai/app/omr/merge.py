@@ -1212,6 +1212,157 @@ def first_invalid_join(body: list[str], spines: int) -> Optional[int]:
     return None
 
 
+
+# ====================================================================== cấu trúc spine hợp lệ
+
+_RE_KNOWN_INTERPRETATION = re.compile(
+    r"^\*(?:|\^|v|\+|x|-|clef[GFC][v^]?\d|k\[[a-gA-G#\-]*\]|[A-Ga-g][#\-]*:|M\d+/\d+.*|MM\d+(?:\.\d+)?|met\(.*\)|"
+    r"I[^\s]*|staff\d.*|[Xx]?\d+[vb]a|\d+(?:va|ba)|oct.*|ottava.*|part\d.*|tb\d.*|[a-z]+:.*)$"
+)
+"""Token diễn giải hợp lệ (cả những token pipeline tự thêm như ``*Ivox``). Model đôi khi bịa token như ``*stria6``,
+``*clefTAB5``, ``*clefX``; những token đó bị đổi thành ``*``."""
+
+
+def repair_spine_structure(lines: list[str], width: int) -> tuple[list[str], int]:
+    """Đưa các dòng kern về cấu trúc spine hợp lệ, giữ NGUYÊN số dòng (nên các bảng theo chỉ số dòng vẫn khớp).
+
+    Kern hỏng cấu trúc làm music21 báo "Could not determine spineType" và cả job thất bại dù phần lớn nốt đọc đúng. Sửa tại chỗ:
+
+    * dòng có số cột khác số cột đang hiệu lực: độn ``.`` (dữ liệu), ``*`` (diễn giải), lặp vạch nhịp, hoặc cắt bớt cột thừa;
+    * ``*v`` lẻ (không có ``*v`` liền kề cùng spine gốc để gộp) thành ``*``;
+    * token diễn giải lạ thành ``*``.
+
+    Dòng hợp lệ không bị đụng tới. Trả ``(các dòng, số dòng đã sửa)``."""
+    out: list[str] = []
+    fixed = 0
+    groups = list(range(width))
+    next_id = width
+    for line in lines:
+        fields = line.split(TAB)
+        original = list(fields)
+        current = len(groups)
+        if len(fields) != current:
+            if len(fields) < current:
+                if _is_interpretation(line):
+                    filler = "*"
+                elif is_barline(line):
+                    filler = fields[-1]
+                else:
+                    filler = "."
+                fields += [filler] * (current - len(fields))
+            else:
+                fields = fields[:current]
+        if _is_interpretation(line):
+            fields = [tok if _RE_KNOWN_INTERPRETATION.match(tok) else "*" for tok in fields]
+            fields = _valid_joins(fields, groups)
+            groups, next_id = _apply_spine_changes(groups, fields, next_id)
+        if fields != original:
+            fixed += 1
+        out.append(TAB.join(fields))
+    return out, fixed
+
+
+def _valid_joins(fields: list[str], groups: list[int]) -> list[str]:
+    """Giữ ``*v`` chỉ khi có ít nhất hai ``*v`` liền kề thuộc cùng một spine gốc; ``*v`` lẻ thành ``*``."""
+    result = list(fields)
+    position = 0
+    while position < len(result):
+        if result[position] != "*v":
+            position += 1
+            continue
+        end = position
+        while end < len(result) and result[end] == "*v" and groups[end] == groups[position]:
+            end += 1
+        if end - position < 2:
+            result[position] = "*"
+            position += 1
+        else:
+            position = end
+    return result
+
+
+def _apply_spine_changes(groups: list[int], fields: list[str], next_id: int) -> tuple[list[int], int]:
+    updated: list[int] = []
+    previous: Optional[int] = None
+    for gid, token in zip(groups, fields):
+        if token == "*^":
+            updated += [gid, gid]
+            previous = None
+        elif token == "*v":
+            if previous != gid:
+                updated.append(gid)
+            previous = gid
+        else:
+            updated.append(gid)
+            previous = None
+    return updated, next_id
+
+
+
+# ====================================================================== số chỉ nhịp model tự bịa
+
+_MIN_METER_MEASURES = 2
+_METER_AGREEMENT = 0.75
+
+
+def repair_invented_meters(lines: list[str], width: int) -> int:
+    """Trả lại số chỉ nhịp cũ khi model tự bịa một số chỉ nhịp mới (sửa trực tiếp ``lines``, giữ nguyên số dòng; trả số dòng
+    ``*M`` đã sửa).
+
+    Hệ nhạc đọc riêng (ảnh cắt một khuông, như dòng "Nữ"/"Nam" của bài 2/4) không in số chỉ nhịp nên model mặc định ``*M4/4``,
+    kéo theo cả đoạn sau bị coi là sai trường độ. Chỉ sửa khi có bằng chứng từ chính các ô: từ ``*M`` mới trở đi ít nhất hai ô
+    đo được, từ 75% trở lên có cùng độ dài ``T``, ``T`` khác số chỉ nhịp ghi và đúng bằng số chỉ nhịp đang hiệu lực ngay
+    trước đó. Bài đổi nhịp thật (các ô đúng với số chỉ nhịp mới) không bị đụng tới."""
+    meter_rows: list[tuple[int, str, Fraction]] = []
+    for index, line in enumerate(lines):
+        if _is_interpretation(line) and not line.startswith("**"):
+            for token in line.split(TAB):
+                value = _meter_fraction(token)
+                if value is not None:
+                    meter_rows.append((index, token, value))
+                    break
+    if len(meter_rows) < 2:
+        return 0
+    measures = _measured_rows(lines, width)
+    fixed = 0
+    for position in range(1, len(meter_rows)):
+        row, token, declared = meter_rows[position]
+        end = meter_rows[position + 1][0] if position + 1 < len(meter_rows) else len(lines)
+        previous_token, previous = meter_rows[position - 1][1], meter_rows[position - 1][2]
+        if declared == previous:
+            continue
+        lengths = [length for start, length in measures if row <= start < end and length is not None]
+        if len(lengths) < _MIN_METER_MEASURES:
+            continue
+        common = max(set(lengths), key=lengths.count)
+        if lengths.count(common) < _METER_AGREEMENT * len(lengths) or common != previous:
+            continue
+        lines[row] = TAB.join(previous_token if _meter_fraction(tok) is not None else tok for tok in lines[row].split(TAB))
+        meter_rows[position] = (row, previous_token, previous)
+        fixed += 1
+    return fixed
+
+
+def _measured_rows(lines: list[str], width: int) -> list[tuple[int, Optional[Fraction]]]:
+    """``(dòng bắt đầu, độ dài)`` của từng ô (độ dài None nếu không đo được), theo vạch nhịp, theo dõi ``*^``/``*v``."""
+    out: list[tuple[int, Optional[Fraction]]] = []
+    groups = list(range(width))
+    start = 0
+    chunk_width = width
+    chunk_start_groups = len(groups)
+    for index, line in enumerate(lines):
+        if is_barline(line):
+            chunk = lines[start:index]
+            if any(is_data_line(item) for item in chunk):
+                out.append((start, measure_length(chunk, chunk_start_groups)))
+            start = index + 1
+            chunk_start_groups = len(groups)
+            continue
+        if _is_interpretation(line):
+            groups = _track_groups(groups, line)
+    return out
+
+
 def _join_lines(groups: list[int]) -> list[str]:
     """Các dòng ``*v`` đưa các spine đang tách về lại một cột mỗi spine gốc (rỗng nếu không còn cột nào tách)."""
     lines: list[str] = []
@@ -1285,6 +1436,14 @@ def merge_pages(
             current = aligned
 
         body = list(current.body)
+        if lenient:
+            body, restructured = repair_spine_structure(body, base)
+            if restructured:
+                warnings.append(
+                    f"Trang {current.number}: model ghi sai cấu trúc khuông ở {restructured} dòng "
+                    "(số cột lệch, gộp khuông chưa tách hoặc ký hiệu lạ), đã sửa để bản kern đọc được; "
+                    "nên kiểm tra kỹ các ô quanh chỗ này"
+                )
         if index > 0:
             # Trang trước còn spine đang tách: gộp lại trước khi sang trang mới (trang mới bắt đầu ở số cột chuẩn)
             for join in _join_lines(groups):
@@ -1314,6 +1473,12 @@ def merge_pages(
         emit(join, pages[-1].number)
     _finalize_barlines(lines)
     if lenient:
+        invented = repair_invented_meters(lines, base)
+        if invented:
+            warnings.append(
+                f"Model tự thêm số chỉ nhịp mới ở {invented} chỗ nhưng các ô đúng với số chỉ nhịp đang dùng "
+                "(thường là hệ in riêng không có số chỉ nhịp), đã giữ lại số chỉ nhịp cũ"
+            )
         warnings.extend(repair_split_segments(lines, line_pages))
         tied = repair_ties(lines)
         for page_no in sorted({line_pages[i] for i in tied}):
