@@ -222,3 +222,27 @@ def test_closed_quadratic_contour_without_on_curve_points_is_kept():
     assert len(contours) == 1
     xs = [p[0] for p in contours[0]]
     assert min(xs) < -4 and max(xs) > 4
+
+
+def test_one_tie_over_a_unison_head_ties_both_voices():
+    """Hai bè đồng âm dùng chung đầu nốt (thân lên + thân xuống): Encore vẽ MỘT dấu nối, cả hai bè đều phải nối (ô 16-17 bài
+    Hang Belem trước đây chỉ bè trên được nối, bè dưới thành hai nốt đánh lại)."""
+    from dataclasses import replace
+
+    from app.omr.vector_pdf import Shape
+
+    page = Page()
+    for x in (100, 130, 185, 215):
+        page.note(x, 4, up=True)
+        page.note(x, 4, up=False)
+    page.bar(165)
+    page.bar(page.right - 1)
+    y = page.y(4) - 0.8 * IL
+    text = replace(page.page(), shapes=[Shape("curve", ((133.0, y), (186.0, y)), 0.5)])
+    score = score_reader.read_score([(1, shape_page.normalise(text))])
+    kern, _lines, _pages = score_kern.write(score, None)
+    body = [line for line in kern.split("\n") if line and line[0].isdigit() or line.startswith("[")]
+    starts = [line for line in body if "[" in line]
+    stops = [line for line in body if "]" in line]
+    assert len(starts) == 1 and starts[0].count("[") == 2, kern
+    assert len(stops) == 1 and stops[0].count("]") == 2, kern

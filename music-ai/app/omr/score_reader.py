@@ -1193,6 +1193,17 @@ class _SystemReader:
             found = near(x, y)
             return (found[0][1], found[0][2]) if found else None
 
+        def twins(event: Event, note: Note) -> list[tuple[Event, Note]]:
+            """Bè đồng âm dùng chung đầu nốt với ``note`` (Encore vẽ một đầu nốt cho hai thân và chỉ MỘT dấu nối): chỉ trang
+            font hình dạng."""
+            if not self.lenient:
+                return []
+            return [
+                (e, n) for e, n in notes
+                if e is not event and not e.grace and e.staff == event.staff and n.degree == note.degree
+                and abs(n.x - note.x) <= 0.5 * il
+            ]
+
         first_x = min((e.x for _s, m, _v, e in events if m == 0), default=self.left)
         pending = list(state.open_ties)
         state.open_ties = []
@@ -1222,21 +1233,33 @@ class _SystemReader:
                     start[1].tie_start = stop[1].tie_stop = True
                     if stop[1].accidental is None:
                         stop[1].alter = start[1].alter
+                    ends = twins(*stop)
+                    for twin, twin_note in twins(*start):
+                        match = next((pair for pair in ends if continues(twin, pair[0])), None)
+                        if match is not None:
+                            ends.remove(match)
+                            twin_note.tie_start = match[1].tie_stop = True
+                            if match[1].accidental is None:
+                                match[1].alter = twin_note.alter
                 elif start[0] is not stop[0]:
                     start[0].slur_start += 1
                     stop[0].slur_stop += 1
             elif start is not None and bx >= self.right - 2 * il:
-                start[1].tie_start = True
                 key = (start[0].staff, start[1].degree)
-                state.open_ties.append(key)
+                for _event, note in [start, *twins(*start)]:
+                    note.tie_start = True
+                    state.open_ties.append(key)
                 state.open_tie_alters[key] = start[1].alter
             elif stop is not None and ax <= first_x:
                 key = (stop[0].staff, stop[1].degree)
                 if key not in pending:
                     raise self.fail("dấu nối sang hệ không có nốt bắt đầu")
-                pending.remove(key)
-                stop[1].tie_stop = True
-                if stop[1].accidental is None:
-                    stop[1].alter = state.open_tie_alters[key]
+                for index, (_event, note) in enumerate([stop, *twins(*stop)]):
+                    if index and key not in pending:
+                        break
+                    pending.remove(key)
+                    note.tie_stop = True
+                    if note.accidental is None:
+                        note.alter = state.open_tie_alters[key]
         if pending:
             raise self.fail("dấu nối từ hệ trước không có nốt kết thúc")
