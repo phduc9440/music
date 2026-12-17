@@ -80,7 +80,10 @@ def read(frames: dict[int, PageFrame], tempo: Optional[int]) -> Optional[Reading
         measure.page = frame.number
         entries.append({
             "measure": ordinal, "page": frame.number, "system": measure.system + 1, "box": box,
-            "flags": [], "reasons": [], "confidence": 1.0,
+            "flags": ["AUTO_FIXED"] if measure.padded else [],
+            "reasons": ["Một khuông thiếu phách ở ô này (bản gốc ẩn dấu lặng), đã bù dấu lặng ẩn cho đủ ô"]
+            if measure.padded else [],
+            "confidence": 0.7 if measure.padded else 1.0,
         })
     text, lines, line_pages = score_kern.write(score, tempo)
     header = text.split("\n", 1)[0]

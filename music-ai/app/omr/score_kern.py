@@ -37,7 +37,7 @@ def token(event: Event, beam: str = "") -> str:
     if event.full_measure:
         raise ValueError("dấu lặng cả ô ghi bằng _rest")
     if event.rest:
-        return f"{duration}r"
+        return f"{duration}r" + ("yy" if event.padded else "")  # dấu lặng bộ đọc tự bù: bản gốc không vẽ
     marks = ("q" if event.grace else "") + ("'" if event.staccato else "") + ("^" if event.accent else "")
     parts = []
     for note in event.notes:
@@ -125,6 +125,8 @@ def _voice_cells(voice: list[Event], length: Fraction, rest_length: Fraction) ->
         cursor = event.onset + event.duration
     if cursor < length:
         fill(length)
+    for k, text in enumerate(graces):  # nốt hoa mỹ cuối ô (đứng trước nốt đầu ô sau): ghi ở cuối ô thay vì bỏ mất
+        cells.append((length, k - len(graces), text))
     return cells
 
 

@@ -278,22 +278,173 @@ class MusicXmlTimelineParserTest {
                         org.assertj.core.groups.Tuple.tuple(48, "LEFT"));
     }
 
+    private static final String HEAD = "<attributes><divisions>1</divisions><time><beats>1</beats><beat-type>4</beat-type>"
+            + "</time></attributes>";
+
+    private static String quarter(String step) {
+        return "<note><pitch><step>" + step + "</step><octave>4</octave></pitch><duration>1</duration></note>";
+    }
+
+    private static String jump(String sound) {
+        return "<direction><direction-type><words>x</words></direction-type><sound " + sound + "/></direction>";
+    }
+
     @Test
-    void flagsDaCapoThatIsNotExpanded() {
-        StudioTimelineResponse timeline = parse("""
-				<score-partwise version="3.1">
-				<part-list><score-part id="P1"><part-name>Melody</part-name></score-part></part-list>
-				<part id="P1">
-					<measure number="1">
-					<attributes><divisions>1</divisions><time><beats>1</beats><beat-type>4</beat-type></time></attributes>
-					<note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration></note>
-					<direction><direction-type><words>D.C. al Fine</words></direction-type><sound dacapo="yes"/></direction>
-					</measure>
-				</part>
-				</score-partwise>
-				""");
+    void expandsDaCapoAlFineLikeThePlayer() {
+        StudioTimelineResponse timeline = parseMeasures("<measure number=\"1\">" + HEAD + quarter("C") + "</measure>"
+                + "<measure number=\"2\">" + quarter("D") + jump("fine=\"yes\"") + "</measure>"
+                + "<measure number=\"3\">" + quarter("E") + jump("dacapo=\"yes\"") + "</measure>");
+
+        assertThat(timeline.measures())
+                .extracting(StudioTimelineResponse.Measure::source)
+                .containsExactly(1, 2, 3, 1, 2);
+        assertThat(timeline.warnings()).doesNotContain(MusicXmlTimelineParser.WARNING_JUMPS_NOT_EXPANDED);
+    }
+
+    @Test
+    void expandsDalSegnoAlCodaLikeThePlayer() {
+        StudioTimelineResponse timeline = parseMeasures("<measure number=\"1\">" + HEAD + quarter("C") + "</measure>"
+                + "<measure number=\"2\">" + jump("segno=\"s\"") + quarter("D") + "</measure>"
+                + "<measure number=\"3\">" + quarter("E") + jump("tocoda=\"c\"") + "</measure>"
+                + "<measure number=\"4\">" + quarter("F") + jump("dalsegno=\"s\"") + "</measure>"
+                + "<measure number=\"5\">" + jump("coda=\"c\"") + quarter("G") + "</measure>");
+
+        assertThat(timeline.measures())
+                .extracting(StudioTimelineResponse.Measure::source)
+                .containsExactly(1, 2, 3, 4, 2, 3, 5);
+    }
+
+    @Test
+    void flagsDalSegnoWithoutASegno() {
+        StudioTimelineResponse timeline = parseMeasures(
+                "<measure number=\"1\">" + HEAD + quarter("C") + jump("dalsegno=\"s\"") + "</measure>");
 
         assertThat(timeline.warnings()).containsExactly(MusicXmlTimelineParser.WARNING_JUMPS_NOT_EXPANDED);
+    }
+
+    @Test
+    void unisonVoicesAreScoredOnce() {
+        // hai bè đồng âm (Encore/OMR hợp xướng): một phím không bấm hai lần cùng lúc được
+        StudioTimelineResponse timeline = parseMeasures("<measure number=\"1\">"
+                + "<attributes><divisions>1</divisions><time><beats>2</beats><beat-type>4</beat-type></time></attributes>"
+                + "<note><pitch><step>F</step><octave>4</octave></pitch><duration>2</duration><voice>1</voice></note>"
+                + "<backup><duration>2</duration></backup>"
+                + "<note><pitch><step>F</step><octave>4</octave></pitch><duration>1</duration><voice>2</voice></note>"
+                + "<note><pitch><step>E</step><octave>4</octave></pitch><duration>1</duration><voice>2</voice></note>"
+                + "</measure>");
+
+        assertThat(timeline.notes()).hasSize(3);
+        assertThat(timeline.notes())
+                .filteredOn(StudioTimelineResponse.Note::scorable)
+                .extracting(StudioTimelineResponse.Note::midi, StudioTimelineResponse.Note::durationBeat)
+                .containsExactlyInAnyOrder(
+                        org.assertj.core.groups.Tuple.tuple(65, 2.0), org.assertj.core.groups.Tuple.tuple(64, 1.0));
+        assertThat(timeline.steps().getFirst().noteIds()).hasSize(1);
+    }
+
+    @Test
+    void tieStopWithoutStartIsStillScoredBecauseThePlayerStrikesIt() {
+        StudioTimelineResponse timeline = parseMeasures("<measure number=\"1\">" + HEAD
+                + "<note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration><tie type=\"stop\"/></note>"
+                + "</measure>");
+
+        assertThat(timeline.notes().getFirst().scorable()).isTrue();
+    }
+
+    @Test
+    void graceNotesTakeTimeFromTheMainNoteLikeThePlayer() {
+        StudioTimelineResponse timeline = parseMeasures("<measure number=\"1\">"
+                + "<attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>"
+                + "<note><grace/><pitch><step>D</step><octave>4</octave></pitch></note>"
+                + "<note><pitch><step>C</step><octave>4</octave></pitch><duration>2</duration></note>"
+                + "<note><grace slash=\"yes\"/><pitch><step>F</step><octave>4</octave></pitch></note>"
+                + "<note><pitch><step>E</step><octave>4</octave></pitch><duration>2</duration></note>"
+                + "</measure>");
+
+        // nốt hoa mỹ không gạch: nửa nốt chính; có gạch: 1/8 phách
+        assertThat(timeline.notes())
+                .extracting(StudioTimelineResponse.Note::midi, StudioTimelineResponse.Note::startBeat)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple(62, 0.0),
+                        org.assertj.core.groups.Tuple.tuple(60, 1.0),
+                        org.assertj.core.groups.Tuple.tuple(65, 2.0),
+                        org.assertj.core.groups.Tuple.tuple(64, 2.125));
+    }
+
+    @Test
+    void afterGracesTakeTimeFromTheEndOfThePreviousNote() {
+        // như ô 6 bài Hang Belem: nốt La rồi hai nốt hoa mỹ nhỏ trước vạch nhịp
+        StudioTimelineResponse timeline = parseMeasures("<measure number=\"1\">"
+                + "<attributes><divisions>1</divisions><time><beats>2</beats><beat-type>4</beat-type></time></attributes>"
+                + "<note><pitch><step>A</step><octave>4</octave></pitch><duration>2</duration></note>"
+                + "<note><grace/><pitch><step>C</step><octave>5</octave></pitch></note>"
+                + "<note><grace/><pitch><step>A</step><octave>4</octave></pitch></note>"
+                + "</measure>"
+                + "<measure number=\"2\">" + "<note><pitch><step>G</step><octave>4</octave></pitch><duration>2</duration></note></measure>");
+
+        assertThat(timeline.notes())
+                .extracting(StudioTimelineResponse.Note::midi, StudioTimelineResponse.Note::startBeat,
+                        StudioTimelineResponse.Note::durationBeat)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple(69, 0.0, 1.75),
+                        org.assertj.core.groups.Tuple.tuple(72, 1.75, 0.125),
+                        org.assertj.core.groups.Tuple.tuple(69, 1.875, 0.125),
+                        org.assertj.core.groups.Tuple.tuple(67, 2.0, 2.0));
+    }
+
+    @Test
+    void fermataHalvesTheTempoWhileTheNoteIsHeld() {
+        StudioTimelineResponse timeline = parseMeasures("<measure number=\"1\">"
+                + "<attributes><divisions>1</divisions><time><beats>2</beats><beat-type>4</beat-type></time></attributes>"
+                + "<sound tempo=\"60\"/>" + quarter("C")
+                + "<note><pitch><step>D</step><octave>4</octave></pitch><duration>1</duration><notations><fermata/></notations></note>"
+                + "</measure><measure number=\"2\">" + quarter("E").repeat(2) + "</measure>");
+
+        assertThat(timeline.tempoBpm()).isEqualTo(60);
+        assertThat(timeline.tempoChanges())
+                .containsExactly(
+                        new StudioTimelineResponse.TempoChange(1, 30, 1),
+                        new StudioTimelineResponse.TempoChange(2, 60, 0));
+    }
+
+    @Test
+    void ritardandoSlowsDownGraduallyUntilATempo() {
+        StudioTimelineResponse timeline = parseMeasures("<measure number=\"1\">"
+                + "<attributes><divisions>1</divisions><time><beats>2</beats><beat-type>4</beat-type></time></attributes>"
+                + "<sound tempo=\"100\"/><direction><direction-type><words>rit.</words></direction-type></direction>"
+                + quarter("C").repeat(2) + "</measure>"
+                + "<measure number=\"2\"><direction><direction-type><words>a tempo</words></direction-type></direction>"
+                + quarter("D").repeat(2) + "</measure>");
+
+        assertThat(timeline.tempoChanges()).isNotEmpty();
+        assertThat(timeline.tempoChanges())
+                .filteredOn(change -> change.measure() == 1)
+                .extracting(StudioTimelineResponse.TempoChange::bpm)
+                .isSortedAccordingTo(java.util.Comparator.reverseOrder())
+                .allMatch(bpm -> bpm < 100 && bpm >= 75);
+        assertThat(timeline.tempoChanges().getLast()).isEqualTo(new StudioTimelineResponse.TempoChange(2, 100, 0));
+    }
+
+    @Test
+    void caesuraAddsAPauseAfterTheNote() {
+        StudioTimelineResponse timeline = parseMeasures("<measure number=\"1\">"
+                + "<attributes><divisions>1</divisions><time><beats>2</beats><beat-type>4</beat-type></time></attributes>"
+                + "<note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration>"
+                + "<notations><articulations><caesura/></articulations></notations></note>"
+                + quarter("D") + "</measure>");
+
+        assertThat(timeline.pauses()).containsExactly(new StudioTimelineResponse.Pause(1, 1, 1));
+        assertThat(timeline.measures().getFirst().beats()).isEqualTo(2);
+    }
+
+    @Test
+    void gradualOfMatchesThePlayerWording() {
+        assertThat(MusicXmlTimelineParser.gradualOf("poco rit.")).isEqualTo("slower");
+        assertThat(MusicXmlTimelineParser.gradualOf("molto rall.")).isEqualTo("slower");
+        assertThat(MusicXmlTimelineParser.gradualOf("accel.")).isEqualTo("faster");
+        assertThat(MusicXmlTimelineParser.gradualOf("a tempo")).isEqualTo("reset");
+        assertThat(MusicXmlTimelineParser.gradualOf("Tempo I")).isEqualTo("reset");
+        assertThat(MusicXmlTimelineParser.gradualOf("dolce")).isNull();
     }
 
     @Test
