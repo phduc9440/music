@@ -125,6 +125,8 @@ def _voice_cells(voice: list[Event], length: Fraction, rest_length: Fraction) ->
         cursor = event.onset + event.duration
     if cursor < length:
         fill(length)
+    for k, text in enumerate(graces):  # nốt hoa mỹ cuối ô (đứng trước nốt đầu ô sau): ghi ở cuối ô thay vì bỏ mất
+        cells.append((length, k - len(graces), text))
     return cells
 
 

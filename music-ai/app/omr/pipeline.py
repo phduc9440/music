@@ -57,6 +57,7 @@ from app.omr import (
     stability,
     glyph_fix,
     glyphs,
+    shape_page,
     textstrip,
     vector_pdf,
     vector_score,
@@ -406,6 +407,18 @@ def _split_pages(ctx: JobContext) -> list[Optional[tuple[int, np.ndarray]]]:
     return pages
 
 
+def _reader_text(text: "vector_pdf.PageText") -> "vector_pdf.PageText":
+    """Lớp chữ đưa cho bộ đọc cả bản: font nhạc nhận theo hình dạng thì chuẩn hóa về ký tự SMuFL và nét vẽ
+    (:mod:`app.omr.shape_page`); lỗi hay không có thì giữ nguyên."""
+    if not text.shape_geometry:
+        return text
+    try:
+        return shape_page.normalise(text) or text
+    except Exception:  # noqa: BLE001 - đường tắt: lỗi thì để model đọc
+        log.exception("Không chuẩn hóa được trang PDF font hình dạng")
+        return text
+
+
 def _clean_vector_pages(
     ctx: JobContext, pages: list[Optional[tuple[int, np.ndarray]]], texts: list[Optional["vector_pdf.PageText"]]
 ) -> None:
@@ -430,7 +443,7 @@ def _clean_vector_pages(
         pages[index] = (entry[0], cleaned)
         if text.glyphs:
             ctx.vector_pages[entry[0]] = (text, cleaned.shape)
-            ctx.score_frames[entry[0]] = vector_score.PageFrame(text, cleaned.shape)
+            ctx.score_frames[entry[0]] = vector_score.PageFrame(_reader_text(text), cleaned.shape)
         erased += count
         music_pages += 1
         if vector_pdf.chord_names(text) >= 2:

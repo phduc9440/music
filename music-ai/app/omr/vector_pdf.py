@@ -25,6 +25,8 @@ from typing import Iterable, Optional
 import cv2
 import numpy as np
 
+from app.omr import shape_font
+
 _MUSIC_FONT_NAMES = (
     "opus", "maestro", "anastasia", "petrucci", "engraver", "jazz", "leland", "bravura", "petaluma", "emmentaler",
     "gonville", "sebastian", "finale", "november", "mscore", "musescore", "broadway", "inkpen", "reprise", "helsinki",
@@ -119,6 +121,14 @@ class PageText:
     """Font nhạc mã ký tự vô nghĩa (Encore in qua Adobe PS: ``MSTT31938a...``, mã là thứ tự glyph) nhận ra theo HÌNH DẠNG glyph
     (:mod:`app.omr.shape_font`): ``{tên font: {ký tự: (loại, chi tiết)}}``. Bảng Sonata/SMuFL không dùng được cho các font này."""
 
+    shape_geometry: dict[str, "shape_font.FontGeometry"] = field(default_factory=dict)
+    """Hình học đầy đủ của các font trên (khung bao từng glyph, thân nốt, đuôi, dòng kẻ...) để dựng lại nét vẽ cho bộ đọc cả bản
+    (:mod:`app.omr.shape_page`)."""
+
+    lenient: bool = False
+    """Trang đã chuẩn hóa từ font nhận theo hình dạng (:mod:`app.omr.shape_page`): bộ đọc cả bản cho phép hệ ít khuông hơn (độn dấu
+    lặng) và bù dấu lặng ẩn cuối ô, đánh dấu để người dùng kiểm lại. PDF khác giữ nguyên hàng rào chặt cũ."""
+
     def music_font_names(self) -> set[str]:
         """Mọi font nhạc của trang: nhận theo tên/mã ký tự và nhận theo hình dạng glyph (:attr:`shape_codes`)."""
         return music_fonts(self.spans) | set(self.shape_codes)
@@ -143,7 +153,8 @@ def read_spans(page) -> PageText:
     ký tự của font nhạc được giữ riêng từng cái kèm tọa độ (:class:`Glyph`). Không lấy dữ liệu ảnh nhúng (chỉ lấy khung
     ảnh để biết trang có phải ảnh scan không)."""
     data = _get_text(page)
-    shape_codes = _shape_codes(page, data)
+    shape_geometry = _shape_geometry(page, data)
+    shape_codes = {name: shape_font.table_of(geometry) for name, geometry in shape_geometry.items()}
     spans: list[TextSpan] = []
     chars: list[Glyph] = []
     for block in data.get("blocks", []):
@@ -169,13 +180,15 @@ def read_spans(page) -> PageText:
     musical = music_fonts(spans) | set(shape_codes)
     glyphs = [g for g in chars if g.font in musical]
     shapes = _read_shapes(page) if glyphs else []
+    used = {g.font for g in glyphs}
     return PageText(
         width, height, spans, glyphs, _image_cover(page, width, height), shapes,
-        {name: table for name, table in shape_codes.items() if any(g.font == name for g in glyphs)},
+        shape_codes={name: table for name, table in shape_codes.items() if name in used},
+        shape_geometry={name: geo for name, geo in shape_geometry.items() if name in used},
     )
 
 
-def _shape_codes(page, data: dict) -> dict[str, dict[str, tuple[str, str]]]:
+def _shape_geometry(page, data: dict) -> dict[str, "shape_font.FontGeometry"]:
     """Font nhạc của trang nhận theo hình dạng glyph. Chỉ thử font mà tên và mã ký tự không cho thấy là font nhạc đã biết và
     toàn bộ chữ của nó là ký tự điều khiển/ít chữ cái (font mã theo thứ tự glyph), để trang PDF thường không tốn thêm."""
     fonts: dict[str, list[str]] = {}
@@ -193,9 +206,7 @@ def _shape_codes(page, data: dict) -> dict[str, dict[str, tuple[str, str]]]:
     }
     if not candidates:
         return {}
-    from app.omr import shape_font  # noqa: PLC0415
-
-    return shape_font.tables_for_page(page, candidates)
+    return shape_font.geometries_for_page(page, candidates)
 
 
 def _looks_glyph_indexed(text: str) -> bool:

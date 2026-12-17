@@ -82,8 +82,8 @@ def test_font_is_recognised_by_glyph_shapes():
     assert kinds[chr(0xE008)] == ("head", "black")
     assert kinds[chr(0xE00B)] == ("head", "half")
     assert kinds[chr(0xE015)] == ("dot", "")
-    assert kinds[chr(0xE014)] == ("rest", "")
-    assert kinds[chr(0xE013)] == ("rest", "")
+    assert kinds[chr(0xE014)] == ("rest", "h")  # thanh dẹt ngồi trên dòng kẻ: lặng trắng
+    assert kinds[chr(0xE013)] == ("rest", "q")
     assert kinds[chr(0xE003)] == ("accidental", "flat")
     assert kinds[chr(0xE002)] == ("clef", "G")
     assert kinds[chr(0xE007)] is None  # thanh mảnh nằm ngang (dòng kẻ phụ/gạch nối): không phải ký hiệu cần đọc
@@ -165,3 +165,24 @@ def test_page_with_shape_table_is_a_music_page_and_marks_are_classified():
 def test_font_without_shape_table_keeps_code_tables():
     page = PageText(600, 800, [], [Glyph("Leland", "\ue0a4", 10, 20, 100, 20)])
     assert [(m.kind, m.detail) for m in glyphs.classify(page)] == [("head", "black")]
+
+
+def test_time_signature_digits_are_read_from_their_shape():
+    """Chữ số nhịp (Encore vẽ bằng glyph của font nhạc) được nhận theo mẫu chữ số đậm có chân."""
+    import os
+
+    import matplotlib
+    from fontTools.pens.recordingPen import RecordingPen
+    from fontTools.ttLib import TTFont
+
+    path = os.path.join(os.path.dirname(matplotlib.__file__), "mpl-data", "fonts", "ttf", "DejaVuSerif-Bold.ttf")
+    font = TTFont(path)
+    cmap, glyph_set = font.getBestCmap(), font.getGlyphSet()
+    for digit in (2, 3, 4, 6, 8):
+        pen = RecordingPen()
+        glyph_set[cmap[ord(str(digit))]].draw(pen)
+        contours = shape_font._flatten(pen.value)
+        measured = shape_font._measure(contours)
+        height = measured[1][3] - measured[1][1]
+        shape, _scale = shape_font._normalise(measured, height / 1.9)  # chữ số nhịp cao gần hai khoảng dòng kẻ
+        assert shape_font._digit_value(shape) == digit
