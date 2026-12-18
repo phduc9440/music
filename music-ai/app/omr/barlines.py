@@ -158,7 +158,7 @@ def detect_system(
             cluster["linked_staves"].add(staff_index)
 
     need = (len(staves) + 1) // 2
-    kept = _drop_slivers([c for c in clusters if _keep_cluster(c, need)], interline)
+    kept = _drop_slivers(_drop_strays([c for c in clusters if _keep_cluster(c, need)], len(staves)), interline)
     barlines = [int(round((c["first"] + c["last"]) / 2)) for c in kept]
     closed = bool(kept) and system.right - kept[-1]["last"] <= _MERGE * interline
     if kept and not closed and kept[-1]["parts"] >= 2 and system.right - kept[-1]["last"] <= _COURTESY * interline:
@@ -166,6 +166,19 @@ def detect_system(
         closed = True
     measures = len(kept) + (0 if closed else 1)
     return SystemBars(barlines=barlines, measures=measures, closed=closed)
+
+
+def _drop_strays(kept: list[dict], staff_count: int) -> list[dict]:
+    """Hệ có vạch nhịp kẻ xuyên qua khe giữa các khuông (grand staff piano, phần lớn vạch đã giữ đều nối liền) thì một nét
+    dọc chỉ có ở một phần các khuông và không nối sang khuông nào không phải vạch nhịp. Hay gặp nhất là số chỉ nhịp "4/4":
+    nét dọc của hai số 4 chồng nhau phủ kín khuông như một vạch mảnh, làm hệ đầu có thêm một ô. Hệ mà vạch nhịp vốn không
+    nối qua khe (giọng hát, hợp xướng) không bị đụng tới."""
+    if staff_count < 2:
+        return kept
+    linked = sum(1 for c in kept if c["linked"])
+    if linked < 2 or 2 * linked <= len(kept):
+        return kept
+    return [c for c in kept if c["linked"] or len(c["staves"]) >= staff_count]
 
 
 def _drop_slivers(kept: list[dict], interline: float) -> list[dict]:
