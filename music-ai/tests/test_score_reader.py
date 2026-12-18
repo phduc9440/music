@@ -212,3 +212,21 @@ def test_vector_score_builds_measure_boxes():
 
 def test_page_dropped_by_preprocessing_falls_back_to_model():
     assert vector_score.read({1: vector_score.PageFrame(two_bar_page().build(), (800, 600))}, None) is None
+
+
+def test_melody_only_page_after_two_staff_page_is_padded_with_rests():
+    # "Thánh Vịnh 137" (Sibelius): điệp khúc hai bè rồi phần câu xướng chỉ còn khuông giai điệu. PDF thường (không phải font
+    # nhận theo hình dạng) cũng phải đọc được: khuông vắng mặt thành dấu lặng cả ô, như đường model
+    first = Page(bars=(RIGHT,))
+    first.note(0, 100, 4, WHOLE)
+    first.note(1, 100, 3, WHOLE)
+    second = Page(bars=(RIGHT,))
+    second.shapes = [s for s in second.shapes if min(p[1] for p in s.points) < TOPS[1] - IL]  # bỏ khuông Fa
+    second.shapes.append(Shape("line", ((RIGHT, TOPS[0]), (RIGHT, TOPS[0] + 4 * IL)), 1.0))
+    second.glyphs = [g for g in second.glyphs if g.y < TOPS[1] - IL]
+    second.note(0, 100, 6, WHOLE)
+    score = score_reader.read_score([(1, first.build()), (2, second.build())])
+    assert len(score.measures) == 2 and score.staff_count == 2
+    melody, padded = score.measures[1].staves
+    assert melody[0][0].notes and not melody[0][0].rest
+    assert padded[0][0].full_measure and padded[0][0].rest

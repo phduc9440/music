@@ -126,8 +126,8 @@ class PageText:
     (:mod:`app.omr.shape_page`)."""
 
     lenient: bool = False
-    """Trang đã chuẩn hóa từ font nhận theo hình dạng (:mod:`app.omr.shape_page`): bộ đọc cả bản cho phép hệ ít khuông hơn (độn dấu
-    lặng) và bù dấu lặng ẩn cuối ô, đánh dấu để người dùng kiểm lại. PDF khác giữ nguyên hàng rào chặt cũ."""
+    """Trang đã chuẩn hóa từ font nhận theo hình dạng (:mod:`app.omr.shape_page`): bộ đọc cả bản bù dấu lặng ẩn cuối ô, đánh dấu
+    để người dùng kiểm lại. PDF khác giữ nguyên hàng rào chặt cũ (hệ ít khuông hơn thì mọi PDF đều được độn dấu lặng)."""
 
     def music_font_names(self) -> set[str]:
         """Mọi font nhạc của trang: nhận theo tên/mã ký tự và nhận theo hình dạng glyph (:attr:`shape_codes`)."""
