@@ -164,3 +164,56 @@ def test_overfull_split_measure_before_another_two_voice_measure_still_exports(t
     )
     result = kern_file_to_musicxml_file(source, tmp_path / "split.musicxml", 100)
     assert result.measure_count >= 2
+
+
+# Bè trái tách lồng hai lần rồi gộp lại, sau đó một ô quá dài: music21 dựng ô 8 hai lần trong cùng part và báo
+# ``StreamException: ... is already found in this Stream`` khi ghi MusicXML (gặp ở ảnh chụp hợp xướng hangbelem2).
+_NESTED_SPLIT_CRASH = (
+    "**kern\t**kern\n*^\t*\n*\t*^\t*\n4c\t4e\t4g\t4C\n=7\t=7\t=7\t=7\n4c\t4e\t4g\t4C\n"
+    "*v\t*v\t*\t*\n*v\t*v\t*\n*\t*^\n1r\t8cc\t8f\n1r\t4f\t4d\n*\t*v\t*v\n*-\t*-\n"
+)
+
+
+def test_kern_music21_cannot_write_is_exported_with_main_voices_only(tmp_path):
+    """Kern hợp lệ nhưng music21 không ghi được: vẫn xuất MusicXML từ bè chính của mỗi spine, kèm cảnh báo mất bè phụ,
+    thay vì làm cả job thất bại với ``EXPORT_ERROR``."""
+    source = tmp_path / "nested.krn"
+    source.write_text(_NESTED_SPLIT_CRASH, encoding="utf-8")
+    result = kern_file_to_musicxml_file(source, tmp_path / "nested.musicxml", 100)
+    assert result.measure_count >= 1
+    assert (tmp_path / "nested.musicxml").exists()
+    dropped = [w for w in result.warnings if w.startswith("Bộ chuyển MusicXML không đọc được")]
+    assert len(dropped) == 1 and "6 nốt" in dropped[0]
+
+
+def test_main_voices_keep_the_first_column_of_each_spine():
+    from app.convert.kern import keep_main_voices  # noqa: PLC0415
+
+    text, dropped = keep_main_voices(_NESTED_SPLIT_CRASH)
+    assert dropped == 6  # 4e 4g hai lần ở bè trái, 8f 4d ở bè phải
+    assert text.splitlines() == [
+        "**kern\t**kern", "4c\t4C", "=7\t=7", "4c\t4C", "1r\t8cc", "1r\t4f", "*-\t*-",
+    ]
+
+
+def test_main_voices_leave_unsplit_kern_alone():
+    from app.convert.kern import keep_main_voices  # noqa: PLC0415
+
+    plain = "**kern\t**kern\n4c\t4C\n=1\t=1\n*-\t*-\n"
+    assert keep_main_voices(plain) == (plain, 0)
+
+
+def test_empty_staff_in_a_five_four_measure_still_exports(tmp_path):
+    """Khuông dưới không có nốt nào trong ô 5/4: music21 lấp bằng một dấu lặng 5 phách không ghi được MusicXML
+    ("Cannot convert complex durations"); giờ ô đó được lấp bằng dấu lặng cả ô."""
+    source = tmp_path / "odd.krn"
+    source.write_text(
+        "**kern\t**kern\n*M4/4\t*M4/4\n1c\t1C\n=1\t=1\n*M5/4\t*M5/4\n2c\t.\n2c\t.\n4c\t.\n"
+        "=2\t=2\n2c\t2C\n2c\t2C\n4c\t4C\n*-\t*-\n",
+        encoding="utf-8",
+    )
+    result = kern_file_to_musicxml_file(source, tmp_path / "odd.musicxml", 100)
+    assert result.measure_count == 3
+    root = ET.parse(tmp_path / "odd.musicxml").getroot()
+    rests = root.findall(".//note/rest[@measure='yes']")
+    assert len(rests) == 1

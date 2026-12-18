@@ -53,3 +53,10 @@ def test_unchecked_layout_warning_is_coded_with_staff_counts():
     item = messages.warning_item(_layout_message(2, layout))
     assert (item["code"], item["page"]) == ("PAGE_LAYOUT_UNCHECKED", 2)
     assert item["params"] == {"counts": "2, 1"}
+
+
+def test_export_fallback_message_is_coded():
+    from app.convert.kern import main_voices_message  # noqa: PLC0415
+
+    item = messages.warning_item(main_voices_message(12))
+    assert item["code"] == "VOICES_DROPPED_FOR_EXPORT" and item["params"] == {"count": 12} and item["page"] is None

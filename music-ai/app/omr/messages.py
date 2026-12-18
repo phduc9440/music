@@ -37,6 +37,7 @@ _WARNING_CODES: list[tuple[str, re.Pattern[str], tuple[str, ...]]] = [
     ("TEXT_ABOVE_STAFF", re.compile(r"^có chữ phía trên khuông"), ()),
     ("TEMPO_DEFAULT", re.compile(r"^Không đọc được nhịp độ trên bản gốc, đang dùng (\d+) BPM"), ("bpm",)),
     ("PAGE_SCANNED_PDF", re.compile(r"^là ảnh scan nằm trong PDF"), ()),
+    ("VOICES_DROPPED_FOR_EXPORT", re.compile(r"^Bộ chuyển MusicXML không đọc được chỗ tách bè.*?đã bỏ (\d+) nốt"), ("count",)),
     ("PAGE_INFERENCE_TIMEOUT", re.compile(r"^đọc cả trang quá (\d+) giây"), ("seconds",)),
 ]
 
