@@ -479,6 +479,7 @@
   "warningCodes": {
     "PAGE_LANDSCAPE": "Trang nằm ngang, đã thu nhỏ cho vừa khổ dọc",
     "PAGE_BORDER_CROPPED": "Đã cắt dải viền đều màu ở mép ảnh (thường là thanh trạng thái)",
+    "PAGE_PAPER_CROPPED": "Đã cắt theo mép tờ giấy, bỏ phần nền xung quanh trong ảnh chụp",
     "PAGE_SKEW_TOO_LARGE": "Ảnh nghiêng khoảng {angle}°, quá {max}° nên không tự xoay; hãy chụp thẳng hơn",
     "PAGE_NO_STAFF": "Không thấy khuông nhạc, trang này đã bị bỏ qua",
     "PAGE_NO_NOTES": "Không nhận diện được nốt nào, trang này đã bị bỏ qua",

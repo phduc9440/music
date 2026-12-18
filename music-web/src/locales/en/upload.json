@@ -483,6 +483,7 @@
   "warningCodes": {
     "PAGE_LANDSCAPE": "Landscape page, scaled down to fit portrait",
     "PAGE_BORDER_CROPPED": "Cropped a solid border at the image edge (usually a status bar)",
+    "PAGE_PAPER_CROPPED": "Cropped the photo to the edges of the sheet, dropping the background around it",
     "PAGE_SKEW_TOO_LARGE": "The image is tilted about {angle}°, more than {max}°, so it wasn't straightened; take a straighter photo",
     "PAGE_NO_STAFF": "No staff found, this page was skipped",
     "PAGE_NO_NOTES": "No notes recognized, this page was skipped",

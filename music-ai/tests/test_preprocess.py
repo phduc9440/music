@@ -2,7 +2,9 @@ import cv2
 import numpy as np
 import pytest
 
+from app.omr import messages
 from app.omr import preprocess as pp
+from app.omr.layout import analyze_layout
 from app.omr.model_input import to_model_array
 from tests.synth import make_score_page
 
@@ -220,3 +222,49 @@ def test_short_staff_on_straight_page_is_not_rotated_or_skipped():
     assert abs(pp.estimate_skew(page)) < 0.05
     result = pp.process_page(page, PHOTO, 1)
     assert not result.skipped and result.meta["deskewAngle"] == 0.0
+
+
+def _photo_on_table(shadow: bool = False) -> tuple[np.ndarray, tuple[int, int, int, int]]:
+    """Trang nhạc chụp trên mặt bàn tối lốm đốm: tờ giấy chiếm phần giữa, chạm mép trên ảnh; ``shadow`` thêm bóng đổ
+    hình bầu dục làm tối một mảng lớn của tờ giấy (bóng điện thoại/tay người chụp). Trả ``(ảnh, khung giấy)``."""
+    rng = np.random.default_rng(3)
+    page = make_score_page(width=1400, height=1980).astype(np.float32) * 0.85  # giấy hơi xám như ảnh chụp
+    height, width = 2600, 2000
+    table = rng.normal(70, 18, (height // 8, width // 8)).clip(0, 255).astype(np.uint8)
+    photo = cv2.resize(table, (width, height), interpolation=cv2.INTER_LINEAR).astype(np.float32)
+    top, left = 0, 260
+    photo[top : top + page.shape[0], left : left + page.shape[1]] = page
+    if shadow:
+        mask = np.zeros((height, width), np.float32)
+        cv2.ellipse(mask, (left, top + 1200), (700, 900), 0, 0, 360, 1.0, -1)
+        mask = cv2.GaussianBlur(mask, (0, 0), 60)
+        photo *= 1.0 - 0.35 * mask
+    return photo.clip(0, 255).astype(np.uint8), (top, top + page.shape[0], left, left + page.shape[1])
+
+
+@pytest.mark.parametrize("shadow", [False, True])
+def test_photo_is_cropped_to_the_sheet_of_paper(shadow):
+    photo, (top, bottom, left, right) = _photo_on_table(shadow)
+    box = pp._paper_box(photo)
+    assert box is not None
+    y0, y1, x0, x1 = box
+    tolerance = 0.02 * photo.shape[0]
+    assert y0 <= top + tolerance and abs(y1 - bottom) <= tolerance
+    assert abs(x0 - left) <= tolerance and abs(x1 - right) <= tolerance
+
+    result = pp.process_page(photo, PHOTO, 1)
+    assert result.meta.get("paperCropped") is True
+    cropped = [w for w in result.warnings if "mép tờ giấy" in w]
+    assert cropped and messages.warning_item(cropped[0])["code"] == "PAGE_PAPER_CROPPED"
+    # mặt bàn không còn thành mảng mực: bố cục thấy đủ 4 hệ piano và nhạc vẫn chiếm gần hết bề rộng ảnh
+    layout = analyze_layout(result.image)
+    assert layout.staff_counts == [2, 2, 2, 2]
+    staves = [staff for system in layout.systems for staff in system.staves]
+    assert max(s.right for s in staves) - min(s.left for s in staves) > 0.8 * pp.TARGET_W
+
+
+def test_paper_crop_leaves_pages_without_background_alone():
+    assert pp._paper_box(make_score_page()) is None
+    assert pp._paper_box(make_score_page(shade=True, noise=6)) is None  # chỉ tối dần về một bên, không có nền
+    result = pp.process_page(make_score_page(shade=True, noise=6), PHOTO, 1)
+    assert "paperCropped" not in result.meta

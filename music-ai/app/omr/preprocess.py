@@ -195,6 +195,85 @@ def strip_edge_bands(gray: np.ndarray, max_fraction: float = 0.1) -> np.ndarray:
     return gray[top:bottom, left:right]
 
 
+_PAPER_SIDE = 600
+"""Cạnh dài của bản thu nhỏ dùng để tìm tờ giấy (chỉ cần hình dạng lớn, không cần nét nhạc)."""
+
+_PAPER_DARK = 0.6
+"""Vùng nền tối hơn bấy nhiêu lần độ sáng giữa tờ giấy (kể cả chỗ giấy bị bóng đổ) mới chắc là nền, không phải giấy."""
+
+_PAPER_MIN_CONTRAST = 50
+"""Độ sáng trung vị của tờ giấy phải hơn nền bấy nhiêu mức xám; ít hơn thì không chắc đã tách đúng, không cắt."""
+
+
+def _paper_box(gray: np.ndarray) -> Optional[tuple[int, int, int, int]]:
+    """Khung ``(trên, dưới, trái, phải)`` của tờ giấy trong ảnh chụp có nền xung quanh (bàn, ghế, tay cầm, bìa nhựa).
+
+    Nếu giữ nền, bước cân bằng sáng và nhị phân hóa biến nền thành từng mảng mực lốm đốm: bố cục không tìm đủ khuông, cắt lề
+    không bớt được gì (mực chạm mép ảnh) nên nhạc bị thu nhỏ, và model đọc nhiễu thành nốt. Cách tìm, trên bản thu nhỏ:
+
+    1. Đóng hình thái (lấy max) xóa nét chữ và nốt, còn lại độ sáng của giấy và nền.
+    2. Hạt giống "giấy" là vùng giữa ảnh; hạt giống "nền" là các mảng tối (< ``_PAPER_DARK`` lần độ sáng giữa ảnh) chạm mép
+       ảnh. Không có mảng nền nào thì ảnh chỉ có giấy (ảnh số, bản scan), không làm gì.
+    3. Watershed loang hai loại hạt giống theo độ lớn gradient: ranh giới dừng ở mép giấy (đổi sáng đột ngột), không dừng ở
+       bóng đổ trên giấy (đổi sáng từ từ) nên phần giấy bị bóng vẫn là giấy.
+    4. Khung lấy theo các hàng/cột mà vùng giấy phủ ít nhất nửa mức phủ lớn nhất: một mẩu nền lọt vào vùng giấy (hoặc một
+       góc giấy tối bị tính là nền) không kéo lệch khung. Chỉ cắt, không tô trắng phần ngoài vùng giấy, vì góc giấy bị
+       bóng đổ đậm có thể bị tính nhầm là nền mà vẫn có nhạc.
+    """
+    height, width = gray.shape
+    scale = _PAPER_SIDE / max(height, width)
+    if scale >= 1:
+        return None
+    small = cv2.resize(gray, (max(1, round(width * scale)), max(1, round(height * scale))), interpolation=cv2.INTER_AREA)
+    small = cv2.morphologyEx(small, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_RECT, (11, 11)))
+    small = cv2.GaussianBlur(small, (0, 0), 1.5)
+    s_height, s_width = small.shape
+    reference = float(np.median(small[int(s_height * 0.35) : int(s_height * 0.65), int(s_width * 0.35) : int(s_width * 0.65)]))
+
+    dark = (small < _PAPER_DARK * reference).astype(np.uint8)
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(dark, connectivity=8)
+    markers = np.zeros(small.shape, np.int32)
+    for index in range(1, count):
+        x, y, w, h, area = stats[index]
+        touches = x == 0 or y == 0 or x + w == s_width or y + h == s_height
+        if touches and area >= 0.002 * small.size:
+            markers[labels == index] = 2
+    if not (markers == 2).any():
+        return None
+    markers[int(s_height * 0.4) : int(s_height * 0.6), int(s_width * 0.4) : int(s_width * 0.6)] = 1
+    cv2.watershed(cv2.cvtColor(small, cv2.COLOR_GRAY2BGR), markers)
+    paper = markers == 1
+    if paper.mean() < 0.3 or not (~paper).any():
+        return None
+    if float(np.median(small[paper])) - float(np.median(small[~paper])) < _PAPER_MIN_CONTRAST:
+        return None
+
+    rows = paper.mean(axis=1)
+    cols = paper.mean(axis=0)
+    row_hit = np.flatnonzero(rows >= 0.5 * rows.max())
+    col_hit = np.flatnonzero(cols >= 0.5 * cols.max())
+    top, bottom = int(row_hit[0]), int(row_hit[-1]) + 1
+    left, right = int(col_hit[0]), int(col_hit[-1]) + 1
+    if (bottom - top) * (right - left) > 0.95 * small.size:
+        return None  # nền chỉ là vài góc nhỏ: cắt không được gì
+    # thu vào một chút để mép giấy (sau nhị phân hóa thành nét đen dài) không lọt vào ảnh
+    inset = 2
+    if top > 0:
+        top += inset
+    if left > 0:
+        left += inset
+    if bottom < s_height:
+        bottom -= inset
+    if right < s_width:
+        right -= inset
+    return (
+        int(round(top / scale)),
+        min(height, int(round(bottom / scale))),
+        int(round(left / scale)),
+        min(width, int(round(right / scale))),
+    )
+
+
 def is_clean_digital(gray: np.ndarray) -> bool:
     """Ảnh số đã sạch (chụp màn hình, xuất PDF) thì không cần nhị phân hóa.
 
@@ -468,6 +547,14 @@ def process_page(
         result.warnings.append(f"Trang {page_number}: đã cắt dải viền đều màu ở mép ảnh (thường là thanh trạng thái)")
         result.meta["edgeBandsStripped"] = True
     clean_source = is_clean_digital(gray)
+    if not clean_source:
+        paper = _paper_box(gray)
+        if paper is not None:
+            top, bottom, left, right = paper
+            gray = gray[top:bottom, left:right]
+            matrix = _crop_matrix(top, left) @ matrix
+            result.warnings.append(f"Trang {page_number}: đã cắt theo mép tờ giấy, bỏ phần nền xung quanh trong ảnh chụp")
+            result.meta["paperCropped"] = True
     # Ảnh số sạch (PDF xuất từ phần mềm, ảnh chụp màn hình) không có nhiễu để khử: median/bilateral chỉ làm mờ dòng kẻ
     # mảnh. Đo trên "Thánh Vịnh 22" (PNG sạch) với sourceType=SCAN: median làm bố cục chỉ còn 1 hệ thay vì 5.
     work = gray if clean_source else denoise(gray, options.source_type)
