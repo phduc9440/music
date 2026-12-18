@@ -55,6 +55,27 @@ def test_smufl_and_sonata_codes_are_classified_in_every_encoding():
     ]  # fmt: skip
 
 
+def test_sibelius_augmentation_dot_lives_in_the_special_font_in_both_encodings():
+    # "Thánh Vịnh 137": OpusStd "." là chấm staccato dưới nốt; chấm dôi là byte 0xAA của OpusSpecialStd, đọc ra "™"
+    # (MacRoman) hoặc U+F0AA tùy cách nhúng font
+    page = PageText(
+        600,
+        800,
+        [],
+        [Glyph("OpusSpecialStd", c, 10, 12, 100, 20) for c in ("\u2122", "\uf0aa", "\u00b0")]
+        + [Glyph("OpusStd", "\u2122", 10, 12, 100, 20)],
+    )
+    assert _kinds(glyphs.classify(page)) == [("dot", ""), ("dot", "")]
+
+
+def test_chord_symbol_font_is_text_not_music():
+    from app.omr.vector_pdf import is_music_font  # noqa: PLC0415
+
+    # tên hợp âm "Bb", "C7" in bằng OpusChordsStd: "B" và "b" là khóa Đô và dấu giáng trong bảng Sonata, "7" là số chỉ nhịp
+    assert not is_music_font("ABCDEF+OpusChordsStd", "Bb C7")
+    assert is_music_font("OpusStd", "œ") and is_music_font("OpusTextStd", "q")
+
+
 def _melody(measures=(3, 2), shift_y: float = 0.0):
     """Trang giai điệu tổng hợp + lớp ký hiệu "PDF" tương ứng: đầu nốt, một chấm dôi sau nốt đen ô đầu và một chấm
     staccato trên nốt móc đơn ô đầu (cả hai chấm đều vẽ lên ảnh)."""

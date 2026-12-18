@@ -312,7 +312,7 @@ def _symbols(page: PageText) -> list[_Symbol]:
             if code is None:
                 continue
             kind, value = _smufl_symbol(code) if smufl else _sonata_symbol(code)
-            if not smufl and ord(glyph.char[0]) == 0xF0AA and "special" in glyph.font.lower():
+            if not smufl and glyphs.is_special_dot(glyph.font, glyph.char):
                 kind, value = "dot", None  # chấm dôi của Sibelius (OpusSpecial)
             elif text_font and not smufl:  # font chữ nhạc (OpusText...): chỉ số của nó là số liên ba
                 kind = "tuplet" if kind == "digit" else None

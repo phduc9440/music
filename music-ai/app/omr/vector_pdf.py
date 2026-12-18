@@ -289,6 +289,8 @@ def font_name(raw: str) -> str:
 def is_music_font(raw_name: str, sample: str = "") -> bool:
     """Font chứa ký hiệu nhạc: tên quen thuộc của font nhạc, hoặc phần lớn ký tự ở vùng riêng Unicode."""
     name = font_name(raw_name).lower()
+    if "chord" in name:
+        return False  # font tên hợp âm của bộ font nhạc (OpusChords): chữ cái, chữ số và dấu hóa của tên hợp âm, không phải nốt
     if any(key in name for key in _MUSIC_FONT_NAMES):
         return True
     chars = [c for c in sample if not c.isspace()]
