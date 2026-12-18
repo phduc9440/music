@@ -3,8 +3,9 @@
 Mục tiêu: mỗi trang nhạc ra một ảnh xám 8-bit đúng 1050 (rộng) x 1485 (cao), nền trắng, giống bản render sạch của
 Verovio mà Transcoda đã được huấn luyện. Thứ tự các bước:
 
-    đọc ảnh (xoay theo EXIF) -> xám -> bỏ dải viền đều màu (ảnh chụp màn hình) -> khử nhiễu -> căn thẳng (deskew) -> kiểm tra có khuông nhạc
-    -> cắt bớt lề thừa -> nhị phân hóa thích ứng (bỏ qua với ảnh số đã sạch) -> resize + pad về 1050x1485
+    đọc ảnh (xoay theo EXIF) -> xám -> bỏ dải viền đều màu (ảnh chụp màn hình) -> cắt theo tờ giấy (ảnh chụp có nền xung
+    quanh) -> khử nhiễu -> căn thẳng (deskew) -> kiểm tra có khuông nhạc -> cắt bớt lề thừa -> nhị phân hóa thích ứng (bỏ qua
+    với ảnh số đã sạch) -> resize + pad về 1050x1485
 
 Tệp này chỉ dùng numpy, OpenCV và Pillow, không phụ thuộc FastAPI hay PyMuPDF nên test được độc lập. Việc vẽ PDF thành
 ảnh nằm ở ``app/omr/pdf.py``.
