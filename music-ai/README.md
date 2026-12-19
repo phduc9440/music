@@ -449,6 +449,20 @@ như Leland/Bravura, Maestro/Anastasia...). Với loại PDF này (tự nhận t
   `pitch_check` sửa cả tên nốt lẫn quãng tám theo từng ô ở mọi khuông (mã `PDF_PITCH_FIXED`), mỗi ô được so số đầu nốt,
   số chấm dôi, cao độ với PDF (cờ `PDF_MISMATCH`; ô khớp hoàn toàn thì bỏ các cờ đoán theo nhạc lý), trọng tài engine thêm
   ưu tiên cách đọc khớp PDF.
+- Font nhạc mã ký tự vô nghĩa (Encore in qua trình điều khiển máy in của Adobe: font tên `MSTT31938a...`, mã là thứ tự glyph
+  trong bài nên không có bảng mã nào dùng được) được nhận theo HÌNH DẠNG glyph đọc từ font nhúng trong PDF
+  (`app/omr/shape_font.py`: đầu nốt đen là khối đặc dẹt, đầu nốt trắng rỗng, chấm dôi, khóa, dấu lặng, dấu hóa), kể cả font
+  nhỏ của nốt hoa mỹ. Cần `fonttools`; thiếu thì quay về như cũ (không có ký hiệu PDF cho loại file này).
+  Trang loại này còn được đọc thẳng cả bản (`OMR_VECTOR_SCORE`): `app/omr/shape_page.py` dựng lại dòng kẻ (nối các đoạn năm
+  dòng), thân nốt/vạch nhịp (nối các mẩu glyph xếp chồng), dấu nối (nối hai nửa đường cong) và đổi ký hiệu sang mã SMuFL cho
+  `score_reader`. Riêng với các trang này bộ đọc nới ba chỗ, đều có tự kiểm đủ phách: hệ ít khuông hơn (dòng "Nữ"/"Nam") được
+  độn dấu lặng ở khuông dưới; khuông thiếu đúng một dấu lặng cuối ô (Encore ẩn dấu lặng) được bù và gắn cờ `AUTO_FIXED`;
+  hai bè chồng khít dùng chung chấm dôi/dấu lặng.
+- Ô nhiều bè (hai giọng trên một khuông như S/T, A/B; hợp âm; nốt hoa mỹ): `pitch_check.fix_voices_from_glyphs` gom nốt các
+  bè của từng khuông, nếu số nốt bằng số đầu nốt PDF mà cao độ khác thì đổi cao độ theo PDF (chỉ khi lệch tối đa 2 bậc hoặc
+  đúng một số quãng tám, tối đa nửa số nốt; không đụng trường độ). Hai bè đồng âm Encore vẽ thành hai đầu nốt chồng khít nên
+  bằng chứng PDF có thêm `distinct` (số đầu nốt khác vị trí): kern có số nốt trong khoảng `distinct`..`heads` không bị gắn cờ,
+  và ô nhiều bè cũng được so cao độ từng khuông với PDF.
 - Ô in vắt qua hai hệ (xuống dòng giữa ô, hệ trên không có vạch nhịp ở mép phải) được ghép phần cuối hệ trước với phần đầu
   hệ sau khi nhờ vậy số ô ảnh mới khớp số ô kern (`PageLayout.measure_segments`), nên vẫn được so với PDF, sửa cao độ và
   kiểm dấu nối như ô thường. Hệ một khuông của trang hỗn hợp (phần lời xen điệp khúc hai khuông) được so với cột kern đã độn

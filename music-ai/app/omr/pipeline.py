@@ -57,6 +57,7 @@ from app.omr import (
     stability,
     glyph_fix,
     glyphs,
+    shape_page,
     textstrip,
     vector_pdf,
     vector_score,
@@ -406,6 +407,18 @@ def _split_pages(ctx: JobContext) -> list[Optional[tuple[int, np.ndarray]]]:
     return pages
 
 
+def _reader_text(text: "vector_pdf.PageText") -> "vector_pdf.PageText":
+    """Lớp chữ đưa cho bộ đọc cả bản: font nhạc nhận theo hình dạng thì chuẩn hóa về ký tự SMuFL và nét vẽ
+    (:mod:`app.omr.shape_page`); lỗi hay không có thì giữ nguyên."""
+    if not text.shape_geometry:
+        return text
+    try:
+        return shape_page.normalise(text) or text
+    except Exception:  # noqa: BLE001 - đường tắt: lỗi thì để model đọc
+        log.exception("Không chuẩn hóa được trang PDF font hình dạng")
+        return text
+
+
 def _clean_vector_pages(
     ctx: JobContext, pages: list[Optional[tuple[int, np.ndarray]]], texts: list[Optional["vector_pdf.PageText"]]
 ) -> None:
@@ -430,7 +443,7 @@ def _clean_vector_pages(
         pages[index] = (entry[0], cleaned)
         if text.glyphs:
             ctx.vector_pages[entry[0]] = (text, cleaned.shape)
-            ctx.score_frames[entry[0]] = vector_score.PageFrame(text, cleaned.shape)
+            ctx.score_frames[entry[0]] = vector_score.PageFrame(_reader_text(text), cleaned.shape)
         erased += count
         music_pages += 1
         if vector_pdf.chord_names(text) >= 2:
@@ -1255,6 +1268,17 @@ def _ask_ai(
     )
 
 
+def _after_split(ordinals: list[int], split_ordinals: list[int]) -> set[int]:
+    """Đổi số thứ tự ô (đánh số trước :func:`merge.split_merged_measures_at`) sang cách đánh số sau khi tách: mỗi lần tách một
+    ô đứng trước làm số tăng một; ô bị tách thành nhiều ô thì lấy mọi phần."""
+    out: set[int] = set()
+    for ordinal in ordinals:
+        before = sum(1 for split in split_ordinals if split < ordinal)
+        own = sum(1 for split in split_ordinals if split == ordinal)
+        out.update(range(ordinal + before, ordinal + before + own + 1))
+    return out
+
+
 def _merge_pages(ctx: JobContext, pages: list[merge.PageKern]) -> Optional[tuple[dict, dict]]:
     """Bước MERGE (85-90%): ghép kern, kiểm tra, lưu ``kern/merged.krn`` và báo file KERN.
 
@@ -1269,9 +1293,11 @@ def _merge_pages(ctx: JobContext, pages: list[merge.PageKern]) -> Optional[tuple
 
     merged = merge.merge_pages(pages, lenient=settings.lenient_spines, extra_staves=_extra_top_staves(ctx))
     before_ranges = merge.page_measure_ranges(merged)
+    dropped = merged.dropped_measures
     merged, split_ordinals = merge.split_merged_measures_at(merged)
     if split_ordinals:
         _adjust_system_counts(ctx.system_counts, before_ranges, split_ordinals)
+    ctx.fixed_measures.update(_after_split(dropped, split_ordinals))  # ô bị cắt cột thừa (mất nốt): người dùng kiểm lại
     ctx.staff_roles = _job_roles(ctx, merged.spines)
     if ctx.staff_roles is not None:
         merged = merge.annotate_roles(merged, ctx.staff_roles)

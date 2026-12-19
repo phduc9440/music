@@ -577,7 +577,7 @@ def glyph_findings(
     từng spine ở đầu ô."""
     heads, dots, steps = _kern_glyph_view(lines, spines, list(clefs), ottava)
     findings: list[Finding] = []
-    if heads != evidence["heads"]:
+    if not evidence.get("distinct", evidence["heads"]) <= heads <= evidence["heads"]:
         findings.append(
             Finding(FLAG_PDF, f"Bản PDF gốc có {evidence['heads']} đầu nốt ở ô này, bản số có {heads}: có nốt thừa hoặc thiếu")
         )
@@ -597,7 +597,42 @@ def glyph_findings(
             if len(kern_steps) == len(staves[staff]) and sorted(kern_steps) != sorted(staves[staff]):
                 label = f"khuông {staff + 1}" if spines > 1 else "ô này"
                 findings.append(Finding(FLAG_PDF, f"Cao độ ở {label} khác ký hiệu nhạc trong PDF gốc"))
+    if not compared:
+        findings_voices, compared = _voice_pitch_findings(evidence, lines, spines, list(clefs), findings)
+        findings.extend(findings_voices)
     return findings, not findings and compared
+
+
+def _voice_pitch_findings(
+    evidence: dict, lines: list[str], spines: int, clefs: list[Optional[str]], existing: list["Finding"]
+) -> tuple[list["Finding"], bool]:
+    """Ô có tách bè (hai giọng trên một khuông, hợp âm nhiều bè) hoặc số khuông ảnh khác số spine: gom nốt các bè của từng
+    khuông (:func:`app.omr.pitch_check._voice_measure_notes`) rồi so cao độ với từng khuông trên ảnh khi số nốt bằng nhau.
+    Trả ``(phát hiện, mọi khuông đều so được và khớp)``."""
+    from app.omr import pitch_check  # noqa: PLC0415
+
+    staves = evidence.get("staves") or []
+    entries = pitch_check._voice_measure_notes(lines, spines, clefs)
+    entry = entries[0] if len(entries) == 1 else None
+    if entry is None or not staves:
+        return [], False
+    columns = pitch_check.staff_columns(len(staves), spines, [bool(group) for group in entry])
+    if columns is None:
+        return [], False
+    findings: list[Finding] = []
+    exact = not existing
+    for staff, column in enumerate(columns):
+        own = entry[column]
+        if own is None:
+            exact = False
+            continue
+        kern_steps = sorted(n.degree - n.bottom for n in own)
+        if len(kern_steps) != len(staves[staff]):
+            exact = False
+        elif kern_steps != sorted(staves[staff]):
+            exact = False
+            findings.append(Finding(FLAG_PDF, f"Cao độ ở khuông {staff + 1} khác ký hiệu nhạc trong PDF gốc"))
+    return findings, exact
 
 
 def public_entries(entries: list[dict]) -> list[dict]:

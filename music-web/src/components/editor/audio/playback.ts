@@ -242,6 +242,12 @@ const LEVEL_VELOCITY: Record<string, number> = {
   fff: 127,
   ffff: 127,
 };
+/**
+ * `<sound dynamics>` của MusicXML là PHẦN TRĂM của mức forte chuẩn (vận tốc MIDI 90), không phải vận tốc: MuseScore / Finale
+ * ghi f = 106,67 (vận tốc 96). Đổi ra vận tốc MIDI.
+ */
+const soundDynamicsVelocity = (percent: number): number => Math.min(127, (percent * 90) / 100);
+
 /** Dấu nhấn một nốt; fp / sfp còn kéo mức về p sau nốt đó. */
 const ACCENT_DYNAMICS: Record<string, { peak?: number; after?: number }> = {
   sf: {},
@@ -364,7 +370,7 @@ const readDirection = (direction: Element, at: number, items: Item[]): void => {
     const tempo = Number(sound.getAttribute('tempo'));
     if (tempo > 0) items.push({ kind: 'tempo', at, bpm: tempo });
     const dynamics = Number(sound.getAttribute('dynamics'));
-    if (sound.hasAttribute('dynamics') && dynamics > 0) soundVelocity = dynamics;
+    if (sound.hasAttribute('dynamics') && dynamics > 0) soundVelocity = soundDynamicsVelocity(dynamics);
   }
   const names = Array.from(direction.getElementsByTagName('dynamics')).flatMap((d) =>
     Array.from(d.children).map((c) => c.tagName),
@@ -402,7 +408,11 @@ const scanMeasure = (measure: Element): Scan => {
   let lastStart = 0;
   for (const child of Array.from(measure.children)) {
     if (child.tagName === 'backup') cursor -= childNumber(child, 'duration');
-    else if (child.tagName === 'forward') cursor += childNumber(child, 'duration');
+    else if (child.tagName === 'forward') {
+      // Dấu lặng ẩn (Finale, Sibelius ghi bằng <forward>): ô vẫn dài tới đó dù không có nốt nào sau nó
+      cursor += childNumber(child, 'duration');
+      furthest = Math.max(furthest, cursor);
+    }
     else if (child.tagName === 'harmony') {
       items.push({ kind: 'harmony', at: Math.max(0, cursor + childNumber(child, 'offset')), child });
     } else if (child.tagName === 'direction') {
@@ -411,7 +421,9 @@ const scanMeasure = (measure: Element): Scan => {
       const tempo = Number(child.getAttribute('tempo'));
       if (tempo > 0) items.push({ kind: 'tempo', at: cursor, bpm: tempo });
       const dynamics = Number(child.getAttribute('dynamics'));
-      if (child.hasAttribute('dynamics') && dynamics > 0) items.push({ kind: 'level', at: cursor, velocity: dynamics });
+      if (child.hasAttribute('dynamics') && dynamics > 0) {
+        items.push({ kind: 'level', at: cursor, velocity: soundDynamicsVelocity(dynamics) });
+      }
       const pedal = pedalModeOfDamper(child.getAttribute('damper-pedal'));
       if (pedal) items.push({ kind: 'pedal', at: cursor, mode: pedal });
     } else if (child.tagName === 'note') {
@@ -499,6 +511,18 @@ type Event =
   | { time: number; item: Extract<Item, { kind: 'accent' }> }
   | { time: number; item: Extract<Item, { kind: 'wedge' }> };
 
+/** Một nốt hoa mỹ đang chờ nốt chính. */
+interface GraceNote {
+  info: NoteInfo;
+  slash: boolean;
+}
+
+/** Bè của một nốt trong part: khuông|bè (theo thẻ <staff>, <voice>; thiếu thì khuông 1, bè 1). */
+const voiceLane = (note: Element): string => {
+  const text = (tag: string) => Array.from(note.children).find((c) => c.tagName === tag)?.textContent?.trim();
+  return `${text('staff') || '1'}|${text('voice') || '1'}`;
+};
+
 /** Nốt đang dựng, chưa chốt độ dài và âm lượng. */
 interface Building {
   id: string;
@@ -522,6 +546,8 @@ interface Building {
   /** Cắt bớt cuối nốt (giây): dấu lấy hơi. */
   trim: number;
   ornament: OrnamentKind | null;
+  /** Số gạch tremolo một nốt (0 nếu không có). */
+  tremolo: number;
   /** Nốt kề trên / dưới (cao độ nghe thấy) để khai triển láy; null nếu không tính được. */
   neighbors: { upper: number; lower: number } | null;
   /** Nốt thuộc một hợp âm được rải; hướng rải. */
@@ -535,7 +561,7 @@ interface Building {
   glissTarget: number | null;
 }
 
-type OrnamentKind = 'trill' | 'mordent' | 'invMordent' | 'turn';
+type OrnamentKind = 'trill' | 'mordent' | 'invMordent' | 'turn' | 'invTurn' | 'delayedTurn' | 'delayedInvTurn';
 
 /** Các dấu luyến (<slur>) bắt đầu / kết thúc trên thẻ <note>, khóa theo số thứ tự của dấu luyến. */
 const slurMarks = (note: Element): { starts: string[]; stops: string[] } => {
@@ -562,8 +588,56 @@ const ornamentOf = (note: Element): OrnamentKind | null => {
   if (hasDeep(note, 'trill-mark')) return 'trill';
   if (hasDeep(note, 'inverted-mordent')) return 'invMordent';
   if (hasDeep(note, 'mordent')) return 'mordent';
+  if (hasDeep(note, 'delayed-inverted-turn')) return 'delayedInvTurn';
+  if (hasDeep(note, 'delayed-turn')) return 'delayedTurn';
+  if (hasDeep(note, 'inverted-turn')) return 'invTurn';
   if (hasDeep(note, 'turn')) return 'turn';
   return null;
+};
+
+/** Tremolo một nốt (<tremolo type="single">n</tremolo>, n gạch): số gạch; tremolo không đo (unmeasured) coi như 4 gạch. */
+const tremoloOf = (note: Element): number => {
+  const el = note.getElementsByTagName('tremolo')[0];
+  if (!el) return 0;
+  const type = el.getAttribute('type') ?? 'single';
+  if (type === 'unmeasured') return 4;
+  if (type !== 'single') return 0; // tremolo hai nốt (start/stop): chưa khai triển, phát như nốt thường
+  const marks = Number(el.textContent?.trim());
+  return Number.isInteger(marks) && marks > 0 ? Math.min(marks, 4) : 3;
+};
+
+/** Một nốt tremolo nhỏ ngắn nhất (giây): nhanh hơn nữa thì bớt số lần đánh. */
+const TREMOLO_MIN_S = 0.04;
+
+/**
+ * Tremolo một nốt: đánh lặp lại nốt gốc theo giá trị của số gạch (1 gạch = móc đơn, 2 = móc kép, 3 = móc ba...) trong
+ * `beats` phách đen kéo dài `span` giây.
+ */
+const expandTremolo = (midi: number, marks: number, beats: number, span: number): OrnamentStep[] => {
+  if (marks <= 0 || beats <= 0 || span <= 0) return [];
+  let count = Math.round(beats / (0.5 / 2 ** (marks - 1)));
+  count = Math.min(count, Math.floor(span / TREMOLO_MIN_S));
+  if (count < 2) return [];
+  const length = span / count;
+  return Array.from({ length: count }, (_, i) => ({ midi, offset: i * length, length }));
+};
+
+/**
+ * Dấu hóa đang có hiệu lực trong ô (trước nốt `note`, cùng khuông): khóa "bậc+quãng tám" -> alter của nốt gần nhất. MusicXML
+ * ghi alter đầy đủ cho từng nốt nên nốt cùng tên gần nhất cho biết dấu hóa bất thường còn hiệu lực tới vạch nhịp.
+ */
+const measureAlters = (measure: Element, note: Element, staff: number): Map<string, number> => {
+  const alters = new Map<string, number>();
+  for (const child of Array.from(measure.children)) {
+    if (child === note) break;
+    if (child.tagName !== 'note') continue;
+    const own = Number(Array.from(child.children).find((c) => c.tagName === 'staff')?.textContent?.trim() || 1);
+    const pitch = Array.from(child.children).find((c) => c.tagName === 'pitch');
+    if (own !== staff || !pitch) continue;
+    const get = (tag: string) => Array.from(pitch.children).find((c) => c.tagName === tag)?.textContent?.trim();
+    alters.set(`${get('step')}${get('octave')}`, Number(get('alter') || 0));
+  }
+  return alters;
 };
 
 const arpeggioOf = (note: Element): 'up' | 'down' | null => {
@@ -621,25 +695,36 @@ const expandGliss = (from: number, to: number, span: number): OrnamentStep[] => 
  * Cao độ nghe thấy của nốt kề trên và kề dưới (theo bậc của khóa nhạc đang có hiệu lực) để khai triển láy. Dấu hóa bất
  * thường ghi riêng cho nốt gốc không ảnh hưởng nốt kề (theo thông lệ: nốt kề theo khóa nhạc).
  */
-const neighborsOf = (info: NoteInfo, fifths: number): { upper: number; lower: number } | null => {
+const neighborsOf = (
+  info: NoteInfo,
+  fifths: number,
+  alters: Map<string, number> = new Map(),
+): { upper: number; lower: number } | null => {
   const pitch = info.element.getElementsByTagName('pitch')[0];
   const step = pitch?.getElementsByTagName('step')[0]?.textContent?.trim() as Step | undefined;
   const octave = Number(pitch?.getElementsByTagName('octave')[0]?.textContent);
   const at = step ? STEPS.indexOf(step) : -1;
   const shift = (info.soundingMidi ?? 0) - (info.midi ?? 0);
   if (at < 0 || !Number.isFinite(octave) || info.midi === null || info.soundingMidi === null) return null;
-  // Dấu hóa ghi kèm láy (♯ ♭ ♮ trên chữ tr) áp cho nốt kề trên thay cho hóa biểu
-  const accidental = info.element.getElementsByTagName('accidental-mark')[0]?.textContent?.trim();
-  const upperAlter = accidental
-    ? ({ sharp: 1, flat: -1, natural: 0 } as Record<string, number>)[accidental]
-    : undefined;
+  // Dấu hóa ghi kèm láy (♯ ♭ ♮): trên láy (mặc định) áp cho nốt kề trên, dưới láy (placement="below") cho nốt kề dưới
+  const ACCIDENTAL_ALTER: Record<string, number> = { sharp: 1, flat: -1, natural: 0, 'double-sharp': 2, 'flat-flat': -2 };
+  let upperAlter: number | undefined;
+  let lowerAlter: number | undefined;
+  for (const mark of Array.from(info.element.getElementsByTagName('accidental-mark'))) {
+    const alter = ACCIDENTAL_ALTER[mark.textContent?.trim() ?? ''];
+    if (alter === undefined) continue;
+    if (mark.getAttribute('placement') === 'below') lowerAlter = alter;
+    else upperAlter = alter;
+  }
+  // Không có dấu hóa kèm láy: nốt kề theo dấu hóa đã gặp trong ô (F# ở đầu ô thì láy trên Mi là F#), rồi mới theo hóa biểu
   const spell = (stepIndex: number, oct: number, alter?: number): number => {
     const target = STEPS[(stepIndex + 7) % 7];
-    return pitchToMidi({ step: target, alter: alter ?? keyAlter(fifths, target), octave: oct }) + shift;
+    const prevailing = alters.get(`${target}${oct}`) ?? keyAlter(fifths, target);
+    return pitchToMidi({ step: target, alter: alter ?? prevailing, octave: oct }) + shift;
   };
   return {
     upper: spell(at + 1, octave + (at === 6 ? 1 : 0), upperAlter),
-    lower: spell(at - 1, octave - (at === 0 ? 1 : 0)),
+    lower: spell(at - 1, octave - (at === 0 ? 1 : 0), lowerAlter),
   };
 };
 
@@ -676,14 +761,27 @@ const expandOrnament = (
       length,
     }));
   }
+  const { upper, lower } = neighbors;
+  const turn = kind === 'turn' || kind === 'delayedTurn';
   const pattern =
     kind === 'mordent'
-      ? [main, neighbors.lower, main]
+      ? [main, lower, main]
       : kind === 'invMordent'
-        ? [main, neighbors.upper, main]
-        : [neighbors.upper, main, neighbors.lower, main];
+        ? [main, upper, main]
+        : turn
+          ? [upper, main, lower, main]
+          : [lower, main, upper, main];
   const quick = pattern.length - 1;
-  const length = Math.min(ORNAMENT_MAX_S, Math.max(ORNAMENT_MIN_S, span * (kind === 'turn' ? 0.15 : 0.12)));
+  const length = Math.min(ORNAMENT_MAX_S, Math.max(ORNAMENT_MIN_S, span * (pattern.length === 4 ? 0.15 : 0.12)));
+  if (kind === 'delayedTurn' || kind === 'delayedInvTurn') {
+    // Láy vòng trễ: ngân nốt gốc trước, hình láy vòng nằm ở cuối nốt (dẫn sang nốt sau), nốt gốc cuối cùng ngắn
+    const head = span - pattern.length * length;
+    if (head < span * 0.4) return [];
+    return [
+      { midi: main, offset: 0, length: head },
+      ...pattern.map((midi, i) => ({ midi, offset: head + i * length, length })),
+    ];
+  }
   if (quick * length > span * 0.6) return [];
   return pattern.map((midi, i) => ({ midi, offset: i * length, length: i === quick ? span - quick * length : length }));
 };
@@ -1031,6 +1129,59 @@ export function buildPlayback(doc: ScoreDocument, fallbackBpm: number, options: 
      * cao độ được hiểu như dấu nối (một âm liền).
      */
     const slurHeads = new Map<string, { note: Building; key: string; count: number }>();
+    /**
+     * Nốt hoa mỹ chưa có nốt chính trong ô đang đọc, theo bè (khuông|bè), để không bị gán nhầm cho bè khác sau <backup>.
+     * `q`: vị trí (nốt đen) nơi nó được ghi. Còn lại tới cuối ô (không có nốt nào sau nó trong bè) là nốt hoa mỹ SAU: lấy
+     * thời gian ở cuối nốt đứng trước (xem cuối vòng đọc ô).
+     */
+    const graceQueue = new Map<string, { groups: GraceNote[][]; q: number }>();
+    /** Nốt (hoặc các nốt của hợp âm) vừa phát gần nhất của từng bè trong ô đang đọc. */
+    const lastInLane = new Map<string, Building[]>();
+    /** Phát các nhóm nốt hoa mỹ bắt đầu ở `fromQ` của ô (lượt `k`), mỗi nhóm dài `lengths[i]` nốt đen; trả vị trí kết thúc. */
+    const playGraces = (
+      groups: GraceNote[][],
+      lengths: number[],
+      fromQ: number,
+      mt: MeasureTime,
+      k: number,
+      measureIndex: number,
+    ): number => {
+      let offset = fromQ;
+      groups.forEach((group, gi) => {
+        const start = timeAt(mt, offset);
+        const end = timeAt(mt, offset + lengths[gi], true);
+        for (const g of group) {
+          building.push({
+            id: g.info.id,
+            metric: 1, // nốt hoa mỹ cố ý lệch phách: không nhấn theo phách
+            start,
+            end,
+            measure: measureIndex,
+            order: k,
+            staff: g.info.staff,
+            beat: mt.startBeat + offset,
+            beatEnd: mt.startBeat + offset + lengths[gi],
+            midi: soundOf(g.info) as number,
+            factor: 1,
+            accent: false,
+            voice: g.info.voice,
+            tied: false,
+            tail: end - start,
+            trim: 0,
+            ornament: null,
+            tremolo: 0,
+            neighbors: null,
+            arpeggio: null,
+            chordKey: '',
+            glissStart: [],
+            glissStop: [],
+            glissTarget: null,
+          });
+        }
+        offset += lengths[gi];
+      });
+      return offset;
+    };
     let previous = -1;
     order.forEach((measureIndex, k) => {
       const measure = measures[measureIndex];
@@ -1046,7 +1197,6 @@ export function buildPlayback(doc: ScoreDocument, fallbackBpm: number, options: 
       const at = (q: number, isEnd = false): number => timeAt(mt, q, isEnd);
       const meter = meterOf(measureIndex);
 
-      let graces: { item: Extract<Item, { kind: 'note' }>; info: NoteInfo; slash: boolean }[][] = [];
       let startQ = 0;
       let endQ = 0;
       for (const item of scanOf(measure).items) {
@@ -1060,59 +1210,41 @@ export function buildPlayback(doc: ScoreDocument, fallbackBpm: number, options: 
         }
         if (item.kind !== 'note') continue;
         const info = infoOf.get(item.child);
+        const lane = voiceLane(item.child);
         if (item.isGrace) {
           if (info && !info.isRest && info.midi !== null) {
-            if (item.isChord && graces.length > 0) graces[graces.length - 1].push({ item, info, slash: item.slash });
-            else graces.push([{ item, info, slash: item.slash }]);
+            const queue = graceQueue.get(lane) ?? { groups: [], q: 0 };
+            queue.q = item.start / div;
+            const grace = { info, slash: item.slash };
+            if (item.isChord && queue.groups.length > 0) queue.groups[queue.groups.length - 1].push(grace);
+            else queue.groups.push([grace]);
+            graceQueue.set(lane, queue);
           }
           continue;
         }
         if (!item.isChord) {
           startQ = item.start / div;
           endQ = (item.start + item.duration) / div;
-          if (graces.length > 0 && info && !info.isRest && info.midi !== null && endQ > startQ) {
-            // Nốt hoa mỹ lấy thời gian từ nốt chính: có gạch 1/8 phách, không gạch chia đều nửa nốt chính
+          const queue = graceQueue.get(lane);
+          if (queue) {
+            // Nốt hoa mỹ của CÙNG bè đi trước nốt / dấu lặng này
+            graceQueue.delete(lane);
             const duration = endQ - startQ;
-            const plain = graces.filter((g) => !g[0].slash).length;
-            let lengths = graces.map((g) => (g[0].slash ? GRACE_QUARTERS : duration / 2 / plain));
+            const sounding = info !== undefined && !info.isRest && info.midi !== null && duration > 0;
+            // Trước nốt: lấy thời gian của nốt chính (có gạch 1/8 phách, không gạch chia đều nửa nốt chính).
+            // Trước dấu lặng: mỗi nhóm 1/8 phách ở đầu dấu lặng.
+            const plain = queue.groups.filter((g) => !g[0].slash).length;
+            let lengths = queue.groups.map((g) => (g[0].slash || !sounding ? GRACE_QUARTERS : duration / 2 / plain));
             const total = lengths.reduce((a, b) => a + b, 0);
-            if (total > duration / 2) lengths = lengths.map((l) => (l * duration) / 2 / total);
-            let offset = startQ;
-            graces.forEach((group, gi) => {
-              for (const g of group) {
-                building.push({
-                  id: g.info.id,
-                  metric: 1, // nốt hoa mỹ cố ý lệch phách: không nhấn theo phách
-                  start: at(offset),
-                  end: at(offset + lengths[gi], true),
-                  measure: measureIndex,
-                  order: k,
-                  staff: g.info.staff,
-                  beat: mt.startBeat + offset,
-                  beatEnd: mt.startBeat + offset + lengths[gi],
-                  midi: soundOf(g.info) as number,
-                  factor: 1,
-                  accent: false,
-                  voice: g.info.voice,
-                  tied: false,
-                  tail: at(offset + lengths[gi], true) - at(offset),
-                  trim: 0,
-                  ornament: null,
-                  neighbors: null,
-                  arpeggio: null,
-                  chordKey: '',
-                  glissStart: [],
-                  glissStop: [],
-                  glissTarget: null,
-                });
-              }
-              offset += lengths[gi];
-            });
-            startQ = offset;
+            if (duration > 0 && total > duration / 2) lengths = lengths.map((l) => (l * duration) / 2 / total);
+            const after = playGraces(queue.groups, lengths, startQ, mt, k, measureIndex);
+            if (sounding) startQ = after;
           }
-          graces = [];
         }
-        if (!info || info.isRest || info.midi === null || item.duration <= 0) continue;
+        if (!info || info.isRest || info.midi === null || item.duration <= 0) {
+          if (!item.isChord && !item.isGrace) lastInLane.set(lane, []); // dấu lặng: nốt hoa mỹ sau nó không cắt nốt trước
+          continue;
+        }
         const marks = slurMarks(item.child);
         const stopKeys = marks.stops.map((k) => `${info.staff}|${k}`);
         const key = `${info.staff}|${info.voice}|${info.midi}`;
@@ -1145,6 +1277,8 @@ export function buildPlayback(doc: ScoreDocument, fallbackBpm: number, options: 
           else pending.delete(key);
           if (!item.isChord)
             marks.starts.forEach((k) => slurHeads.set(`${info.staff}|${k}`, { note: held, key, count: 0 }));
+          if (item.isChord) lastInLane.get(lane)?.push(held);
+          else lastInLane.set(lane, [held]);
           continue;
         }
         const ornament = ornamentOf(item.child);
@@ -1167,7 +1301,10 @@ export function buildPlayback(doc: ScoreDocument, fallbackBpm: number, options: 
           // -1: có dấu lấy hơi, độ cắt tính khi đã biết độ dài cuối cùng của nốt (nốt nối có thể dài thêm)
           trim: hasDeep(item.child, 'breath-mark') ? -1 : 0,
           ornament,
-          neighbors: ornament ? neighborsOf(info, doc.keyAtPart(p, measureIndex)) : null,
+          tremolo: tremoloOf(item.child),
+          neighbors: ornament
+            ? neighborsOf(info, doc.keyAtPart(p, measureIndex), measureAlters(measure, item.child, info.staff))
+            : null,
           arpeggio: arpeggioOf(item.child),
           chordKey: `${k}|${info.staff}|${info.voice}|${startQ.toFixed(6)}`,
           glissStart: lineKeys(item.child, info.staff, 'start'),
@@ -1175,9 +1312,31 @@ export function buildPlayback(doc: ScoreDocument, fallbackBpm: number, options: 
           glissTarget: null,
         };
         building.push(note);
+        if (item.isChord) lastInLane.get(lane)?.push(note);
+        else lastInLane.set(lane, [note]);
         if (hasTie(item.child, 'start')) pending.set(key, note);
         if (!item.isChord) marks.starts.forEach((k) => slurHeads.set(`${info.staff}|${k}`, { note, key, count: 0 }));
       }
+      // Nốt hoa mỹ SAU (ghi sau nốt cuối của bè, trước vạch nhịp, thường luyến từ nốt đó): lấy thời gian ở cuối nốt đứng
+      // trước và kết thúc đúng chỗ được ghi, không dẫn sang ô sau
+      for (const [lane, queue] of graceQueue) {
+        const before = lastInLane.get(lane) ?? [];
+        const from = before.length > 0 ? Math.min(...before.map((b) => b.beat - mt.startBeat)) : 0;
+        let lengths = queue.groups.map(() => GRACE_QUARTERS);
+        const total = lengths.reduce((a, b) => a + b, 0);
+        const room = queue.q - Math.max(0, from);
+        if (room > EPS && total > room / 2) lengths = lengths.map((l) => (l * room) / 2 / total);
+        const graceStart = Math.max(0, queue.q - lengths.reduce((a, b) => a + b, 0));
+        for (const b of before) {
+          if (b.beatEnd <= mt.startBeat + graceStart + EPS) continue;
+          b.end = at(graceStart, true);
+          b.beatEnd = mt.startBeat + graceStart;
+          b.tail = Math.min(b.tail, b.end - b.start);
+        }
+        playGraces(queue.groups, lengths, graceStart, mt, k, measureIndex);
+      }
+      graceQueue.clear();
+      lastInLane.clear();
     });
     const gains = assignGains(building, events);
     partLevels[p] = building.map((n) => ({ start: n.start, gain: gains.get(n) ?? DEFAULT_GAIN }));
@@ -1223,7 +1382,9 @@ export function buildPlayback(doc: ScoreDocument, fallbackBpm: number, options: 
       const base: PlayNote = note.tied ? { ...withRing, sustain: true } : withRing;
       const steps = note.ornament
         ? expandOrnament(note.ornament, note.midi, note.neighbors, span)
-        : note.glissTarget !== null
+        : note.tremolo > 0
+          ? expandTremolo(note.midi, note.tremolo, note.beatEnd - note.beat, span)
+          : note.glissTarget !== null
           ? expandGliss(note.midi, note.glissTarget, span)
           : [];
       if (steps.length === 0) {

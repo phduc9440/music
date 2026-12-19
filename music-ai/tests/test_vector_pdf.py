@@ -147,3 +147,20 @@ def test_accented_letter_in_another_font_stays_inside_the_word():
         TextSpan("Times-Roman", "nh", 12, 564.0, 61.8, 576.0, 73.8),
     ]
     assert [line.text for line in vector_pdf._lines(spans, set())] == ["Đức Trịnh"]
+
+
+def test_stacked_vietnamese_accent_above_the_text_box_is_erased_too():
+    # "Thánh Vịnh 102" (font lời ca DCLyrics): dấu sắc trên "Ấ" là ký tự riêng không bề rộng, nhô cao hơn khung chữ font báo
+    gray = np.full((200, 400), 255, np.uint8)
+    for k in range(5):
+        cv2.line(gray, (10, 20 + 10 * k), (390, 20 + 10 * k), 0, 1)
+    cv2.putText(gray, "A", (100, 140), cv2.FONT_HERSHEY_SIMPLEX, 0.8, 0, 2)
+    cv2.line(gray, (108, 108), (114, 104), 0, 2)  # dấu sắc: nhô trên đỉnh khung chữ 8 px (cỡ chữ 30 px)
+    page = PageText(400, 200, [TextSpan("DCLyrics3Normal", "Ấ", 30.0, 98, 112, 122, 145, stacked=True)])
+    out, _count = vector_pdf.erase_text(gray, vector_pdf.text_boxes(page, 1.0, 1.0))
+    assert (out[95:110, 100:120] < 128).sum() == 0  # dấu sắc đã xóa
+    # chữ thường (dấu liền trong chữ): khung giữ nguyên, nét nằm ngay trên lời ca (dấu luyến, số liên ba) không bị xóa
+    plain = PageText(400, 200, [TextSpan("Times", "A", 30.0, 98, 112, 122, 145)])
+    kept, _count = vector_pdf.erase_text(gray, vector_pdf.text_boxes(plain, 1.0, 1.0))
+    assert (kept[95:110, 100:120] < 128).sum() == (gray[95:110, 100:120] < 128).sum()
+    assert (out[20:61, 10:390] < 128).sum() == (gray[20:61, 10:390] < 128).sum()  # khuông không đổi

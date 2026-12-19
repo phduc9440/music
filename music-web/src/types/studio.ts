@@ -58,6 +58,11 @@ export interface StudioTimeline {
   /** `offset`: số nốt đen kể từ đầu ô nơi tempo đổi (timeline cũ không có, coi là 0). */
   tempoChanges: { measure: number; bpm: number; offset?: number }[];
   /**
+   * Quãng lặng chèn thêm (dấu ngắt nghỉ //, như Player): tại `offset` nốt đen của ô `measure` (thứ tự phát), dài `beats`
+   * phách theo tempo lúc đó, không chiếm phách của ô. Timeline cũ không có.
+   */
+  pauses?: { measure: number; offset: number; beats: number }[];
+  /**
    * Các ô theo thứ tự phát (dấu nhắc lại đã mở, ST-08): `index` là thứ tự phát từ 1, `source` là số ô trên bản nhạc
    * (null ở timeline cũ).
    */

@@ -103,14 +103,26 @@ def classify(page: PageText) -> list[Mark]:
     return [mark for _glyph, mark in classify_glyphs(page) if mark is not None]
 
 
+def is_special_dot(font: str, char: str) -> bool:
+    """Chấm dôi của Sibelius nằm ở font phụ OpusSpecial (mã 0xAA), không phải mã ``.`` của font chính (``.`` ở đó là chấm
+    staccato). Tùy cách nhúng font, ký tự đọc ra là ``U+F0AA`` hoặc ``™`` (byte 0xAA theo MacRoman)."""
+    if "special" not in font.lower() or not char:
+        return False
+    return ord(char[0]) == 0xF0AA or char[0] == "\u2122"
+
+
 def classify_glyphs(page: PageText) -> list[tuple[Glyph, Optional[Mark]]]:
     """Từng ký tự font nhạc kèm ký hiệu nhận ra (None nếu không có trong bảng), theo thứ tự font rồi thứ tự trên trang."""
     by_font: dict[str, list[Glyph]] = {}
     for glyph in page.glyphs:
         by_font.setdefault(glyph.font, []).append(glyph)
     out: list[tuple[Glyph, Optional[Mark]]] = []
-    for glyphs in by_font.values():
-        for glyph, code in zip(glyphs, _font_codes(glyphs)):
+    for font, glyphs in by_font.items():
+        shaped = getattr(page, "shape_codes", {}).get(font)
+        codes = [shaped.get(g.char) for g in glyphs] if shaped is not None else _font_codes(glyphs)
+        if shaped is None:
+            codes = [(DOT, "") if is_special_dot(font, g.char) else code for g, code in zip(glyphs, codes)]
+        for glyph, code in zip(glyphs, codes):
             mark = Mark(code[0], code[1], (glyph.x0 + glyph.x1) / 2.0, glyph.y) if code is not None else None
             out.append((glyph, mark))
     return out
@@ -183,9 +195,27 @@ class GlyphPage:
     system_staves: list[int] = field(default_factory=list)
     """Số khuông của từng hệ (theo bố cục)."""
 
+    interline: float = 0.0
+    """Khoảng dòng kẻ của trang (pixel ảnh trang): đầu nốt trùng nhau trong 0,3 khoảng coi là một đầu nốt vẽ hai lần."""
+
     head_dots: list[int] = field(default_factory=list)
     """Số chấm dôi gắn vào từng đầu nốt (cùng thứ tự :attr:`heads`), rỗng nếu không gắn được; chấm dôi của dấu lặng
     không tính ở đây. Dùng để sửa trường độ theo PDF (:mod:`app.omr.glyph_fix`)."""
+
+    def _distinct(self, heads: list[Head]) -> int:
+        """Số đầu nốt khác nhau về vị trí: hai bè đồng âm (cùng khuông, cùng cao độ, cùng chỗ) được Encore vẽ thành hai đầu nốt
+        chồng khít, kern ghi một nốt hay hai bè đều đúng nhạc."""
+        if self.interline <= 0:
+            return len(heads)
+        count = 0
+        last: dict[tuple[int, int], float] = {}
+        for head in sorted(heads, key=lambda h: (h.staff, h.step, h.x)):
+            key = (head.staff, head.step)
+            if key in last and head.x - last[key] <= 0.3 * self.interline:
+                continue
+            last[key] = head.x
+            count += 1
+        return count
 
     def measure(self, system: int, x0: float, x1: float) -> dict:
         """Bằng chứng của một ô (hệ ``system``, ``x0 <= x < x1``): số đầu nốt, số chấm dôi, vị trí khuông các đầu nốt của
@@ -198,6 +228,7 @@ class GlyphPage:
             staves.append([h.step for h in own])
         evidence = {
             "heads": len(heads),
+            "distinct": self._distinct(heads),
             "dots": sum(1 for s, x in self.dots if s == system and x0 <= x < x1),
             "staves": staves,
         }
@@ -268,6 +299,7 @@ def build_page(marks: list[Mark], layout: PageLayout, image: np.ndarray) -> Opti
         heads=heads,
         dots=dots,
         system_staves=[len(system.staves) for system in layout.systems],
+        interline=il,
         head_dots=_dots_per_head(heads, head_y, points, anchors, il),
     )
 
@@ -423,6 +455,7 @@ def combine(pieces: list[dict]) -> Optional[dict]:
         return None
     merged = {
         "heads": sum(p["heads"] for p in pieces),
+        "distinct": sum(p.get("distinct", p["heads"]) for p in pieces),
         "dots": sum(p["dots"] for p in pieces),
         "staves": [[step for p in pieces for step in p["staves"][k]] for k in range(len(pieces[0]["staves"]))],
     }

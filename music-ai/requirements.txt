@@ -25,6 +25,7 @@ huggingface-hub==0.36.2
 tokenizers==0.22.2
 datasets==3.6.0
 music21==10.5.2               # kiểm tra kern đã ghép đọc được (KERN_PARSE_ERROR); nhánh export MusicXML/MIDI cũng dùng
+fonttools==4.68.0             # đọc hình glyph của font nhạc nhúng trong PDF mã ký tự vô nghĩa (app/omr/shape_font.py); music21/matplotlib đã kéo theo
 
 # Chỉ để chạy test
 pytest==9.2.0

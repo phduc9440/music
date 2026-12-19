@@ -698,6 +698,197 @@ def staff_columns(staves: int, spines: int, filled: list[bool]) -> Optional[list
     return None
 
 
+
+# ====================================================================== ô nhiều bè (tách spine ``*^``)
+
+MAX_VOICE_STEP_ERROR = 2
+"""Nốt sai chỉ được đổi nếu lệch tối đa bấy nhiêu bậc (đọc nhầm dòng kẻ/khe kề nhau) hoặc đúng một số quãng tám."""
+
+MAX_VOICE_WRONG_SHARE = 0.5
+"""Trong một khuông của một ô, tối đa tỉ lệ này số nốt được phép đổi cao độ; nhiều hơn thì cách đọc của model sai quá nhiều
+(hoặc lệch thứ tự), để người dùng sửa."""
+
+
+def _split_clefs(clefs: list[Optional[str]], cells: list[str]) -> list[Optional[str]]:
+    """Khóa của từng cột sau một dòng diễn giải (``*^`` nhân đôi cột, một dãy ``*v`` gộp thành cột đầu của dãy)."""
+    out: list[Optional[str]] = []
+    column = 0
+    while column < len(cells):
+        token = cells[column]
+        current = token if token.startswith("*clef") else clefs[column]
+        if token == "*^":
+            out += [clefs[column], clefs[column]]
+        elif token == "*v":
+            stop = column
+            while stop < len(cells) and cells[stop] == "*v":
+                stop += 1
+            out.append(clefs[column])
+            column = stop
+            continue
+        else:
+            out.append(current)
+        column += 1
+    return out
+
+
+def _voice_measure_notes(
+    lines: list[str], spines: int, clefs: Optional[list[Optional[str]]] = None
+) -> list[Optional[list[Optional[list[_Note]]]]]:
+    """Như :func:`_kern_measure_notes` (cùng số phần tử: mỗi ô có dòng dữ liệu một phần tử) nhưng cho ô có tách bè: nốt gom theo
+    spine gốc (khuông), mọi bè của khuông gộp lại theo thứ tự dòng. Ô không tách bè là None (hàm cũ đã lo). ``clefs``: khóa của
+    từng spine ở đầu ``lines`` (không có thì lấy từ chính ``lines``)."""
+    from app.omr.merge import _track_groups  # noqa: PLC0415 - merge import pitch_check gián tiếp qua review
+
+    if any(_RE_OTTAVA.match(token) for line in lines if line.startswith("*") for token in line.split(TAB)):
+        return [None] * len(_kern_measure_notes(lines, spines))
+    groups = list(range(spines))
+    clefs = list(clefs) if clefs is not None and len(clefs) == spines else [None] * spines
+    out: list[Optional[list[Optional[list[_Note]]]]] = []
+    current: Optional[list[Optional[list[_Note]]]] = [[] for _ in range(spines)]
+    has_data = split = False
+    for index, line in enumerate(lines):
+        if merge.is_barline(line):
+            if has_data:
+                out.append(current if split else None)
+            current, has_data, split = [[] for _ in range(spines)], False, False
+            continue
+        cells = line.split(TAB)
+        if line.startswith("*"):
+            if len(cells) != len(groups):
+                current = None
+                continue
+            clefs = _split_clefs(clefs, cells)
+            groups = _track_groups(groups, line)
+            if len(groups) != len(clefs):
+                clefs = [None] * len(groups)
+            continue
+        if not merge.is_data_line(line):
+            continue
+        has_data = True
+        if len(cells) != len(groups):
+            current = None
+            continue
+        split = split or len(groups) != spines
+        if current is None:
+            continue
+        for column, cell in enumerate(cells):
+            gid = groups[column]
+            if current[gid] is None or cell == ".":
+                continue
+            bottom = _clef_bottom(clefs[column])
+            if bottom is None:
+                current[gid] = None
+                continue
+            for k, sub in enumerate(cell.split(" ")):
+                pitch = _kern_pitch(sub) if "yy" not in sub else None
+                if pitch:
+                    current[gid].append(_Note(index, column, k, _diatonic_of(*pitch), bottom))
+    if has_data:
+        out.append(current if split else None)
+    return out
+
+
+def _voice_substitutions(notes: list[_Note], steps: list[int]) -> Optional[list[tuple[_Note, int]]]:
+    """Đổi cao độ cho khuông có cùng số nốt với PDF nhưng khác cao độ: ``[(nốt kern, bậc đúng)]``, hoặc None nếu quá nhiều nốt
+    sai. Không cần thứ tự (các bè xen kẽ nên thứ tự ngang không chắc): lấy tập cao độ kern trừ tập cao độ PDF, ghép từng nốt
+    sai với cao độ còn thiếu gần nhất (thường là sai quãng tám hoặc sai một bậc); nốt cùng cao độ sai thì ưu tiên nốt có vị trí
+    tương đối trong ô gần vị trí của đầu nốt PDF thiếu."""
+    from collections import Counter  # noqa: PLC0415
+
+    kern = [n.degree - n.bottom for n in notes]
+    wrong_steps, missing = Counter(kern) - Counter(steps), Counter(steps) - Counter(kern)
+    if not wrong_steps:
+        return []
+    if sum(wrong_steps.values()) > max(1, int(len(notes) * MAX_VOICE_WRONG_SHARE)):
+        return None
+    wrong_list = list(wrong_steps.elements())
+    missing_list = list(missing.elements())
+    # ghép theo thứ tự tăng dần hai bên: trên một trục số đó là cách ghép có tổng độ lệch nhỏ nhất
+    pairs = list(zip(sorted(wrong_list), sorted(missing_list)))
+    if any(abs(a - b) > MAX_VOICE_STEP_ERROR and abs(a - b) % 7 != 0 for a, b in pairs):
+        return None  # lệch xa mà không phải sai quãng tám: cấu trúc ô sai (thiếu/thừa nốt), không phải đọc sai cao độ
+    out: list[tuple[_Note, int]] = []
+    used: set[int] = set()
+    size = float(max(1, len(notes) - 1))
+    for wrong, right in pairs:
+        target_rank = steps.index(right) / size if right in steps else 0.0
+        candidates = [k for k, step in enumerate(kern) if step == wrong and k not in used]
+        best = min(candidates, key=lambda k: abs(k / size - target_rank))
+        used.add(best)
+        out.append((notes[best], right))
+    return out
+
+
+def fix_voices_from_glyphs(
+    lines: list[str], spines: int, heads: list[Head], layout: PageLayout, key_token: Optional[str] = None
+) -> tuple[list[str], int]:
+    """Như :func:`fix_from_glyphs` cho ô có tách bè (``*^``): hợp âm, hai giọng trên một khuông (S/T, A/B), nốt hoa mỹ.
+    Mỗi khuông trong ô gom nốt của mọi bè; khi số nốt bằng số đầu nốt PDF mà cao độ khác thì đổi cao độ theo PDF
+    (:func:`_voice_substitutions`). Chỉ đổi cao độ, không đụng trường độ nên ô vẫn đủ phách. Cùng các hàng rào với
+    :func:`fix_from_glyphs`: số ô ảnh bằng số ô kern, đủ ô so được và phần lớn đã khớp sẵn (vạch nhịp căn đúng).
+    ``key_token``: ``*k[b-]`` đang hiệu lực đầu đoạn (đổi cao độ sang nốt si/mi... phải ghi dấu hóa theo hóa biểu)."""
+    voices = _voice_measure_notes(lines, spines)
+    if not any(entry is not None for entry in voices):
+        return lines, 0
+    image = _glyph_measures(heads, layout, len(voices))
+    if image is None:
+        return lines, 0
+    pairs: list[tuple[list[Head], list[_Note]]] = []
+    for img, entry in zip(image, voices):
+        if img is None or entry is None:
+            continue
+        columns = staff_columns(len(img), spines, [bool(group) for group in entry])
+        if columns is None:
+            continue
+        for staff, column in enumerate(columns):
+            own = entry[column]
+            if own and len(own) == len(img[staff]):
+                pairs.append((img[staff], own))
+    if len(pairs) < MIN_MEASURES:
+        return lines, 0
+    agree = sum(1 for img, own in pairs if sorted(h.step for h in img) == sorted(n.degree - n.bottom for n in own))
+    if agree / float(len(pairs)) < MIN_MEASURE_AGREEMENT:
+        return lines, 0
+    keysig = _key_alterations(key_token, lines)
+    out = list(lines)
+    changed = 0
+    for img, own in pairs:
+        plan = _voice_substitutions(own, [h.step for h in img])
+        if not plan:
+            continue
+        printed = {h.step: h.alter for h in img if h.alter}
+        for note, step in plan:
+            cells = out[note.line].split(TAB)
+            subs = cells[note.column].split(" ")
+            degree = note.bottom + step
+            letter = _LETTERS[degree % 7]
+            rewritten = _rewrite_pitch(subs[note.sub], letter, degree // 7)
+            alter = printed.get(step) or keysig.get(letter)
+            if alter:
+                rewritten = _set_accidental(rewritten, alter)
+            subs[note.sub] = rewritten
+            cells[note.column] = " ".join(subs)
+            out[note.line] = TAB.join(cells)
+            changed += 1
+    return out, changed
+
+
+_RE_KEY_TOKEN = re.compile(r"^\*k\[((?:[a-g][#\-])*)\]$")
+
+
+def _key_alterations(token: Optional[str], lines: list[str]) -> dict[str, str]:
+    """``{tên nốt: dấu hóa kern}`` của hóa biểu: ``*k[b-e-]`` -> ``{"b": "-", "e": "-"}``. Lấy token cuối cùng trong ``lines``
+    (kể cả đổi hóa biểu giữa đoạn), không có thì dùng ``token`` đầu đoạn."""
+    for line in lines:
+        if line.startswith("*k["):
+            token = line.split(TAB)[0]
+    match = _RE_KEY_TOKEN.match(token or "")
+    if match is None:
+        return {}
+    flat = match.group(1)
+    return {flat[i]: flat[i + 1] for i in range(0, len(flat), 2)}
+
+
 def _glyph_measures(heads: list[Head], layout: PageLayout, count: int) -> Optional[list[Optional[list[list[Head]]]]]:
     """Các đầu nốt của từng ô trên ảnh, theo khuông trên ảnh (trên xuống), mỗi khuông theo x (hợp âm từ
     thấp lên cao). Ô vắt qua hai hệ ghép phần cuối hệ trước với phần đầu hệ sau (:meth:`PageLayout.measure_segments`).
@@ -797,12 +988,13 @@ def check_page(
     layout: PageLayout,
     heads: Optional[list[Head]] = None,
     image_heads: Optional[list[Head]] = None,
+    key_token: Optional[str] = None,
 ) -> tuple[list[str], int, int, Optional[str]]:
     """Sửa quãng tám cho các dòng kern của MỘT trang. Trả ``(dòng, số nốt sửa, số cặp khác tên nốt, lý do bỏ qua)``.
 
     ``heads``: đầu nốt đọc từ ký hiệu của PDF vector (:mod:`app.omr.glyphs`, chính xác tuyệt đối); có thì dùng thay cho
     dò ảnh và được sửa cả tên nốt theo từng ô ở mọi khuông (:func:`fix_from_glyphs`). ``image_heads``: đầu nốt đã dò trên
-    ``gray`` (truyền vào để khỏi dò lại)."""
+    ``gray`` (truyền vào để khỏi dò lại). ``key_token``: hóa biểu ``*k[...]`` đang hiệu lực đầu trang."""
     if not layout.systems:
         return lines, 0, 0, "không có bố cục"
     staves_per_system = {len(system.staves) for system in layout.systems}
@@ -811,6 +1003,8 @@ def check_page(
     if exact:
         # PDF vector: so được cả trang hỗn hợp (hệ một khuông xen hệ hai khuông), xem fix_from_glyphs
         lines, rewritten, _why = fix_from_glyphs(lines, spines, heads, layout)
+        lines, voiced = fix_voices_from_glyphs(lines, spines, heads, layout, key_token)
+        rewritten += voiced
     if staves_per_system != {spines}:
         return lines, rewritten, 0, f"số khuông mỗi hệ {sorted(staves_per_system)} khác số spine {spines}"
     if heads is None:
@@ -880,7 +1074,8 @@ def apply(
             for i, text in zip(indexes, chunk[len(head) :]):
                 lines[i] = text
         image_heads = found if heads is None else None
-        fixed, count, miss, reason = check_page(chunk, result.spines, image, layout, heads, image_heads)
+        key_token = next((ln.split(TAB)[0] for ln in reversed(lines[: indexes[0]]) if ln.startswith("*k[")), None)
+        fixed, count, miss, reason = check_page(chunk, result.spines, image, layout, heads, image_heads, key_token)
         report.checked_pages += 1
         report.mismatched += miss
         if reason:

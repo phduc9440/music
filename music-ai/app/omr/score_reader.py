@@ -70,6 +70,8 @@ class Event:
     arpeggio: bool = False
     full_measure: bool = False
     onset: Fraction = Fraction(0)
+    padded: bool = False
+    """Dấu lặng ẩn do bộ đọc bù cho khuông thiếu phách (bản gốc không vẽ)."""
 
     @property
     def rest(self) -> bool:
@@ -106,6 +108,8 @@ class Measure:
     final: bool = False
     ending: Optional[str] = None
     ending_stop: bool = False
+    padded: bool = False
+    """Có khuông được bù dấu lặng ẩn cho đủ phách."""
     marks: list[tuple[str, str]] = field(default_factory=list)
     """``("segno", "")``, ``("coda", "")``, ``("words", "To Coda")``."""
 
@@ -297,7 +301,9 @@ def _symbols(page: PageText) -> list[_Symbol]:
     by_font: dict[str, list[Glyph]] = {}
     for glyph in page.glyphs:
         by_font.setdefault(glyph.font, []).append(glyph)
-    for items in by_font.values():
+    for font, items in by_font.items():
+        if font in getattr(page, "shape_codes", {}):
+            continue  # font nhận theo hình dạng chưa chuẩn hóa (:mod:`app.omr.shape_page`): không đọc thẳng được
         chars = [g.char for g in items]
         smufl = sum(1 for c in chars if 0xE000 <= ord(c[0]) <= 0xEFFF) >= 0.5 * len(chars)
         codes = [ord(c[0]) for c in chars] if smufl else glyphs._sonata_codes(chars)
@@ -306,7 +312,7 @@ def _symbols(page: PageText) -> list[_Symbol]:
             if code is None:
                 continue
             kind, value = _smufl_symbol(code) if smufl else _sonata_symbol(code)
-            if not smufl and ord(glyph.char[0]) == 0xF0AA and "special" in glyph.font.lower():
+            if not smufl and glyphs.is_special_dot(glyph.font, glyph.char):
                 kind, value = "dot", None  # chấm dôi của Sibelius (OpusSpecial)
             elif text_font and not smufl:  # font chữ nhạc (OpusText...): chỉ số của nó là số liên ba
                 kind = "tuplet" if kind == "digit" else None
@@ -401,11 +407,59 @@ class _Group:
     """Khuông kia nếu gạch nối vắt hai khuông."""
 
 
+def _max_staves(pages: list[tuple[int, PageText]]) -> int:
+    """Số khuông nhiều nhất của một hệ trong cả bản."""
+    best = 0
+    for _number, page in pages:
+        staves = _find_staves(page.shapes, page.width)
+        if not staves:
+            continue
+        il = statistics.median(s.il for s in staves)
+        _h, vertical, _b = _segments(page.shapes, il)
+        best = max([best] + [len(system) for system in _group_systems(staves, vertical)])
+    return best
+
+
+def _pad_staves(measure: Measure, staff_count: int, reference: Optional[Measure] = None) -> None:
+    """Hệ ít khuông hơn cả bản (một dòng "Nữ"/"Nam" giữa các hệ hợp xướng): độn khuông dấu lặng cả ô cho mọi ô cùng số khuông,
+    cùng quy tắc :func:`app.omr.routing.pad_to_page` của đường model: hệ toàn khóa Fa (bè trầm) thêm khuông ở TRÊN, còn lại thêm
+    ở dưới. Khóa của khuông độn lấy theo ô đủ khuông gần nhất (``reference``) để không sinh đổi khóa giả."""
+    real = len(measure.staves)
+    if real >= staff_count:
+        return
+    missing = staff_count - real
+    clefs = measure.clefs[:real]  # phần sau là khóa cũ của các khuông không có trong hệ (state của bộ đọc)
+    keys = measure.keys[:real]
+    above = bool(clefs) and all(letter == "F" for letter, _line in clefs)
+    shift = missing if above else 0
+    known = reference.clefs if reference is not None else []
+    key = dict(keys[0]) if keys else {}
+    staves: list[list[list[Event]]] = []
+    new_clefs: list[tuple[str, int]] = []
+    new_keys: list[dict[str, int]] = []
+    for index in range(staff_count):
+        source = index - shift
+        if 0 <= source < real:
+            for voice in measure.staves[source]:
+                for event in voice:
+                    event.staff = index
+            staves.append(measure.staves[source])
+            new_clefs.append(clefs[source] if source < len(clefs) else ("G", 2))
+            new_keys.append(keys[source] if source < len(keys) else dict(key))
+        else:
+            staves.append([[Event(index, measure.x0, Fraction(1), full_measure=True)]])
+            new_clefs.append(known[index] if index < len(known) else ("F", 4) if index else ("G", 2))
+            new_keys.append(dict(key))
+    measure.staves, measure.clefs, measure.keys = staves, new_clefs, new_keys
+    measure.clef_changes = [(staff + shift, onset, letter, line) for staff, onset, letter, line in measure.clef_changes]
+
+
 def read_score(pages: list[tuple[int, PageText]]) -> Score:
     """Đọc cả bản nhạc (``[(số trang, lớp chữ PDF)]``). Ném :class:`Unsupported` khi không chắc."""
     state = _State()
     measures: list[Measure] = []
-    staff_count = 0
+    staff_count = _max_staves(pages)
+    reference: Optional[Measure] = None
     for page_number, page in pages:
         symbols = _symbols(page)
         staves = _find_staves(page.shapes, page.width)
@@ -417,14 +471,18 @@ def read_score(pages: list[tuple[int, PageText]]) -> Score:
         horizontal, vertical, beams = _segments(page.shapes, il)
         systems = _group_systems(staves, vertical)
         for index, system in enumerate(systems):
-            if not staff_count:
-                staff_count = len(system)
-            elif len(system) != staff_count:
+            if len(system) > staff_count:
                 raise Unsupported(f"trang {page_number}: các hệ khác số khuông")
             upper = (systems[index - 1][-1].bottom + system[0].top) / 2 if index else 0.0
             lower = (system[-1].bottom + systems[index + 1][0].top) / 2 if index + 1 < len(systems) else page.height
             reader = _SystemReader(page_number, index, page, system, (upper, lower), il, symbols, vertical, beams, state)
-            measures.extend(reader.read())
+            read = reader.read()
+            for measure in read:
+                # hệ ít khuông hơn (điệp khúc hai bè rồi phần lời chỉ còn giai điệu): độn khuông dấu lặng như đường model
+                _pad_staves(measure, staff_count, reference)
+                if len(measure.staves) == staff_count and len(system) == staff_count:
+                    reference = measure
+            measures.extend(read)
     if not measures:
         raise Unsupported("không có ô nhịp nào")
     if state.open_ties:
@@ -435,6 +493,7 @@ def read_score(pages: list[tuple[int, PageText]]) -> Score:
 class _SystemReader:
     def __init__(self, page_number, index, page, staves, band, il, symbols, vertical, beams, state) -> None:
         self.page_number, self.index, self.page = page_number, index, page
+        self.lenient = page.lenient
         self.staves: list[_Staff] = staves
         self.il = il
         self.state: _State = state
@@ -736,6 +795,14 @@ class _SystemReader:
             if not any(abs(dot.x - x) <= 0.3 * il for x in columns):  # hợp âm: mỗi đầu một chấm cùng cột
                 columns.append(dot.x)
                 best[1].event.dots += 1
+                for other in groups if self.lenient else []:  # hai bè chồng khít dùng chung một chấm (Encore)
+                    twin, main = other.event, best[1].event
+                    if (
+                        other is not best[1] and twin.staff == main.staff and twin.base == main.base
+                        and twin.rest == main.rest and abs(twin.x - main.x) <= 0.3 * il
+                        and sorted(round(n.y) for n in twin.notes) == sorted(round(n.y) for n in main.notes)
+                    ):
+                        twin.dots += 1
         for symbol in inside:
             if symbol.kind not in ("staccato", "accent"):
                 continue
@@ -851,6 +918,7 @@ class _SystemReader:
                     voices = self.voices(groups, total, short)
                     if voices is not None:
                         measure.staves = voices
+                        measure.padded = any(e.padded for staff in voices for voice in staff for e in voice)
                         return
         raise self.fail(f"ô ở x={measure.x0:.0f} không đủ/thừa phách")
 
@@ -872,6 +940,10 @@ class _SystemReader:
             if not sums or len(set(sums)) != 1 or not 0 < sums[0] < total:
                 return None
             length = sums[0]
+        # bù dấu lặng ẩn chỉ khi có khuông khác đủ ô (ô lấy đà/chia đôi thì mọi khuông cùng thiếu: để nhánh ``short`` lo)
+        full_staff = any(
+            sum((g.event.duration for g in items if not g.event.grace), Fraction(0)) == length for items in per_staff
+        )
         out: list[list[list[Event]]] = []
         for items in per_staff:
             events = [g.event for g in items]
@@ -884,6 +956,8 @@ class _SystemReader:
                 out.append([events])
                 continue
             single = self.one_voice(events, length)
+            if single is None and self.lenient and not short and full_staff:
+                single = self.pad_tail(events, length)
             if single is not None:
                 out.append([single])
                 continue
@@ -920,7 +994,26 @@ class _SystemReader:
                 return None  # hai nốt cùng lúc: hai bè
             previous = event
             onset += event.duration
-        return list(events) if onset == length else None
+        if onset == length:
+            return list(events)
+        return None
+
+    def pad_tail(self, events: list[Event], length: Fraction) -> Optional[list[Event]]:
+        """Khuông thiếu đúng một dấu lặng cuối ô (nhiều bản Encore ẩn dấu lặng đó): bù dấu lặng ẩn nếu phần thiếu là một giá trị
+        nhịp gọn (1/4, 1/8...) và không vượt một phần tư ô. Ô được đánh dấu để người dùng kiểm lại."""
+        timed = [e for e in events if not e.grace]
+        onset = Fraction(0)
+        for previous, event in zip([None] + timed, timed):
+            if previous is not None and event.x - previous.x < 0.4 * self.il:
+                return None  # hai nốt cùng lúc: hai bè, không bù
+            event.onset = onset
+            onset += event.duration
+        missing = length - onset
+        if not timed or missing <= 0 or missing > length / 4 or missing.numerator != 1 or missing.denominator & (missing.denominator - 1):
+            return None
+        pad = Event(timed[0].staff, max(e.x for e in timed) + self.il, missing, padded=True)
+        pad.onset = onset
+        return list(events) + [pad]
 
     def two_voices(self, items: list[_Group], length: Fraction) -> Optional[list[list[Event]]]:
         free = [g for g in items if g.event.stem_up is None and not g.event.grace]
@@ -938,6 +1031,11 @@ class _SystemReader:
             if max(sums) != length:
                 continue
             main = 0 if sums[0] == length else 1
+            if sums[1 - main] < length and self.lenient:
+                shared = self.share_rests(voices[main], voices[1 - main], length - sums[1 - main])
+                if shared is not None:
+                    voices[1 - main] = sorted(voices[1 - main] + shared, key=lambda e: e.x)
+                    sums[1 - main] = length
             onset = Fraction(0)
             for event in voices[main]:
                 event.onset = onset
@@ -953,6 +1051,19 @@ class _SystemReader:
                 event.onset = start
                 start += event.duration
             return voices
+        return None
+
+    def share_rests(self, main: list[Event], other: list[Event], missing: Fraction) -> Optional[list[Event]]:
+        """Hai bè dùng chung một dấu lặng (Encore chỉ vẽ một dấu lặng ở giữa, bè kia ẩn dấu lặng của mình): các dấu lặng của bè
+        chính lẻ loi (không có nốt bè kia cùng cột) có tổng trường độ đúng bằng phần bè kia còn thiếu thì chép sang bè kia."""
+        alone = [
+            e for e in main
+            if e.rest and e.stem_up is None and not any(abs(o.x - e.x) <= 1.5 * self.il for o in other)
+        ]
+        for size in range(1, len(alone) + 1):
+            for combo in itertools.combinations(alone, size):
+                if sum((e.duration for e in combo), Fraction(0)) == missing:
+                    return [Event(e.staff, e.x, e.base, dots=e.dots, tuplet=e.tuplet) for e in combo]
         return None
 
     def split_tail(self, items: list[_Group], length: Fraction) -> Optional[list[list[Event]]]:
@@ -1053,6 +1164,18 @@ class _SystemReader:
             if s0 == s1 and not a.grace:
                 following.setdefault(id(a), b)
         notes = [(item[3], n) for item in events for n in item[3].notes]
+        measure_of = {id(item[3]): item[1] for item in events}
+
+        def continues(a: Event, b: Event) -> bool:
+            """``b`` bắt đầu đúng lúc ``a`` hết ngân (cùng ô, hoặc đầu ô sau khi ``a`` ngân tới cuối ô), ở bè nào cũng được:
+            hai bè cùng khuông chia nhau nốt nên "nốt kế tiếp cùng khuông" có thể là nốt của bè kia."""
+            if a.grace or b.grace:
+                return False
+            ma, mb = measure_of[id(a)], measure_of[id(b)]
+            end = a.onset + a.duration
+            if mb == ma:
+                return b.onset == end
+            return mb == ma + 1 and b.onset == 0 and end >= Fraction(*measures[ma].time)
 
         voice_of = {id(item[3]): (item[0], item[2], item[1]) for item in events}  # (khuông, bè, ô)
 
@@ -1066,6 +1189,17 @@ class _SystemReader:
         def nearest(x: float, y: float) -> Optional[tuple[Event, Note]]:
             found = near(x, y)
             return (found[0][1], found[0][2]) if found else None
+
+        def twins(event: Event, note: Note) -> list[tuple[Event, Note]]:
+            """Bè đồng âm dùng chung đầu nốt với ``note`` (Encore vẽ một đầu nốt cho hai thân và chỉ MỘT dấu nối): chỉ trang
+            font hình dạng."""
+            if not self.lenient:
+                return []
+            return [
+                (e, n) for e, n in notes
+                if e is not event and not e.grace and e.staff == event.staff and n.degree == note.degree
+                and abs(n.x - note.x) <= 0.5 * il
+            ]
 
         first_x = min((e.x for _s, m, _v, e in events if m == 0), default=self.left)
         pending = list(state.open_ties)
@@ -1091,25 +1225,38 @@ class _SystemReader:
                 _cost, _k, a, na, b, nb = min(pairs)
                 start, stop = (a, na), (b, nb)
             if start is not None and stop is not None and start[1] is not stop[1]:
-                if start[1].degree == stop[1].degree and following.get(id(start[0])) is stop[0]:
+                tied = following.get(id(start[0])) is stop[0] or (self.lenient and continues(start[0], stop[0]))
+                if start[1].degree == stop[1].degree and tied:
                     start[1].tie_start = stop[1].tie_stop = True
                     if stop[1].accidental is None:
                         stop[1].alter = start[1].alter
+                    ends = twins(*stop)
+                    for twin, twin_note in twins(*start):
+                        match = next((pair for pair in ends if continues(twin, pair[0])), None)
+                        if match is not None:
+                            ends.remove(match)
+                            twin_note.tie_start = match[1].tie_stop = True
+                            if match[1].accidental is None:
+                                match[1].alter = twin_note.alter
                 elif start[0] is not stop[0]:
                     start[0].slur_start += 1
                     stop[0].slur_stop += 1
             elif start is not None and bx >= self.right - 2 * il:
-                start[1].tie_start = True
                 key = (start[0].staff, start[1].degree)
-                state.open_ties.append(key)
+                for _event, note in [start, *twins(*start)]:
+                    note.tie_start = True
+                    state.open_ties.append(key)
                 state.open_tie_alters[key] = start[1].alter
             elif stop is not None and ax <= first_x:
                 key = (stop[0].staff, stop[1].degree)
                 if key not in pending:
                     raise self.fail("dấu nối sang hệ không có nốt bắt đầu")
-                pending.remove(key)
-                stop[1].tie_stop = True
-                if stop[1].accidental is None:
-                    stop[1].alter = state.open_tie_alters[key]
+                for index, (_event, note) in enumerate([stop, *twins(*stop)]):
+                    if index and key not in pending:
+                        break
+                    pending.remove(key)
+                    note.tie_stop = True
+                    if note.accidental is None:
+                        note.alter = state.open_tie_alters[key]
         if pending:
             raise self.fail("dấu nối từ hệ trước không có nốt kết thúc")
