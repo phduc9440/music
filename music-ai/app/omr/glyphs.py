@@ -103,6 +103,14 @@ def classify(page: PageText) -> list[Mark]:
     return [mark for _glyph, mark in classify_glyphs(page) if mark is not None]
 
 
+def is_special_dot(font: str, char: str) -> bool:
+    """Chấm dôi của Sibelius nằm ở font phụ OpusSpecial (mã 0xAA), không phải mã ``.`` của font chính (``.`` ở đó là chấm
+    staccato). Tùy cách nhúng font, ký tự đọc ra là ``U+F0AA`` hoặc ``™`` (byte 0xAA theo MacRoman)."""
+    if "special" not in font.lower() or not char:
+        return False
+    return ord(char[0]) == 0xF0AA or char[0] == "\u2122"
+
+
 def classify_glyphs(page: PageText) -> list[tuple[Glyph, Optional[Mark]]]:
     """Từng ký tự font nhạc kèm ký hiệu nhận ra (None nếu không có trong bảng), theo thứ tự font rồi thứ tự trên trang."""
     by_font: dict[str, list[Glyph]] = {}
@@ -112,6 +120,8 @@ def classify_glyphs(page: PageText) -> list[tuple[Glyph, Optional[Mark]]]:
     for font, glyphs in by_font.items():
         shaped = getattr(page, "shape_codes", {}).get(font)
         codes = [shaped.get(g.char) for g in glyphs] if shaped is not None else _font_codes(glyphs)
+        if shaped is None:
+            codes = [(DOT, "") if is_special_dot(font, g.char) else code for g, code in zip(glyphs, codes)]
         for glyph, code in zip(glyphs, codes):
             mark = Mark(code[0], code[1], (glyph.x0 + glyph.x1) / 2.0, glyph.y) if code is not None else None
             out.append((glyph, mark))

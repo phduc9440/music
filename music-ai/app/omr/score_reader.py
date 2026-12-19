@@ -312,7 +312,7 @@ def _symbols(page: PageText) -> list[_Symbol]:
             if code is None:
                 continue
             kind, value = _smufl_symbol(code) if smufl else _sonata_symbol(code)
-            if not smufl and ord(glyph.char[0]) == 0xF0AA and "special" in glyph.font.lower():
+            if not smufl and glyphs.is_special_dot(glyph.font, glyph.char):
                 kind, value = "dot", None  # chấm dôi của Sibelius (OpusSpecial)
             elif text_font and not smufl:  # font chữ nhạc (OpusText...): chỉ số của nó là số liên ba
                 kind = "tuplet" if kind == "digit" else None
@@ -458,8 +458,7 @@ def read_score(pages: list[tuple[int, PageText]]) -> Score:
     """Đọc cả bản nhạc (``[(số trang, lớp chữ PDF)]``). Ném :class:`Unsupported` khi không chắc."""
     state = _State()
     measures: list[Measure] = []
-    lenient = any(page.lenient for _number, page in pages)
-    staff_count = _max_staves(pages) if lenient else 0
+    staff_count = _max_staves(pages)
     reference: Optional[Measure] = None
     for page_number, page in pages:
         symbols = _symbols(page)
@@ -472,19 +471,17 @@ def read_score(pages: list[tuple[int, PageText]]) -> Score:
         horizontal, vertical, beams = _segments(page.shapes, il)
         systems = _group_systems(staves, vertical)
         for index, system in enumerate(systems):
-            if not staff_count:
-                staff_count = len(system)
-            elif len(system) != staff_count and not (lenient and len(system) < staff_count):
+            if len(system) > staff_count:
                 raise Unsupported(f"trang {page_number}: các hệ khác số khuông")
             upper = (systems[index - 1][-1].bottom + system[0].top) / 2 if index else 0.0
             lower = (system[-1].bottom + systems[index + 1][0].top) / 2 if index + 1 < len(systems) else page.height
             reader = _SystemReader(page_number, index, page, system, (upper, lower), il, symbols, vertical, beams, state)
             read = reader.read()
             for measure in read:
-                if lenient:
-                    _pad_staves(measure, staff_count, reference)
-                    if len(measure.staves) == staff_count and len(system) == staff_count:
-                        reference = measure
+                # hệ ít khuông hơn (điệp khúc hai bè rồi phần lời chỉ còn giai điệu): độn khuông dấu lặng như đường model
+                _pad_staves(measure, staff_count, reference)
+                if len(measure.staves) == staff_count and len(system) == staff_count:
+                    reference = measure
             measures.extend(read)
     if not measures:
         raise Unsupported("không có ô nhịp nào")

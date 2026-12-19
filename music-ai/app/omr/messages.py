@@ -22,6 +22,7 @@ _PREFIX = re.compile(r"^Trang\s+(\d+)(?:,\s*hệ\s+(\d+))?(?:,\s*ô nhịp\s+(\d
 _WARNING_CODES: list[tuple[str, re.Pattern[str], tuple[str, ...]]] = [
     ("PAGE_LANDSCAPE", re.compile(r"^nằm ngang, đã thu nhỏ"), ()),
     ("PAGE_BORDER_CROPPED", re.compile(r"^đã cắt dải viền đều màu"), ()),
+    ("PAGE_PAPER_CROPPED", re.compile(r"^đã cắt theo mép tờ giấy"), ()),
     ("PAGE_SKEW_TOO_LARGE", re.compile(r"^góc nghiêng ước lượng ([\d.]+)° vượt quá (\d+)°"), ("angle", "max")),
     ("PAGE_NO_STAFF", re.compile(r"^không có khuông nhạc"), ()),
     ("PAGE_NO_NOTES", re.compile(r"^không nhận diện được nốt nào nên đã bỏ qua"), ()),
@@ -36,6 +37,7 @@ _WARNING_CODES: list[tuple[str, re.Pattern[str], tuple[str, ...]]] = [
     ("TEXT_ABOVE_STAFF", re.compile(r"^có chữ phía trên khuông"), ()),
     ("TEMPO_DEFAULT", re.compile(r"^Không đọc được nhịp độ trên bản gốc, đang dùng (\d+) BPM"), ("bpm",)),
     ("PAGE_SCANNED_PDF", re.compile(r"^là ảnh scan nằm trong PDF"), ()),
+    ("VOICES_DROPPED_FOR_EXPORT", re.compile(r"^Bộ chuyển MusicXML không đọc được chỗ tách bè.*?đã bỏ (\d+) nốt"), ("count",)),
     ("PAGE_INFERENCE_TIMEOUT", re.compile(r"^đọc cả trang quá (\d+) giây"), ("seconds",)),
 ]
 

@@ -73,6 +73,9 @@ class TextSpan:
     y0: float
     x1: float
     y1: float
+    stacked: bool = False
+    """Đoạn chữ có ký tự dấu không bề rộng (font lời ca kiểu "DCLyrics" vẽ dấu thanh tiếng Việt là ký tự riêng chồng lên chữ
+    trước nó): dấu có thể nhô cao hơn khung chữ font báo, xem :data:`_ACCENT_RISE`."""
 
 
 @dataclass(frozen=True)
@@ -126,8 +129,8 @@ class PageText:
     (:mod:`app.omr.shape_page`)."""
 
     lenient: bool = False
-    """Trang đã chuẩn hóa từ font nhận theo hình dạng (:mod:`app.omr.shape_page`): bộ đọc cả bản cho phép hệ ít khuông hơn (độn dấu
-    lặng) và bù dấu lặng ẩn cuối ô, đánh dấu để người dùng kiểm lại. PDF khác giữ nguyên hàng rào chặt cũ."""
+    """Trang đã chuẩn hóa từ font nhận theo hình dạng (:mod:`app.omr.shape_page`): bộ đọc cả bản bù dấu lặng ẩn cuối ô, đánh dấu
+    để người dùng kiểm lại. PDF khác giữ nguyên hàng rào chặt cũ (hệ ít khuông hơn thì mọi PDF đều được độn dấu lặng)."""
 
     def music_font_names(self) -> set[str]:
         """Mọi font nhạc của trang: nhận theo tên/mã ký tự và nhận theo hình dạng glyph (:attr:`shape_codes`)."""
@@ -169,7 +172,10 @@ def read_spans(page) -> PageText:
                 if not (text if shaped else text.strip()):
                     continue
                 x0, y0, x1, y1 = span["bbox"]
-                spans.append(TextSpan(font, text, size, x0, y0, x1, y1))
+                stacked = any(
+                    c.get("c", "").strip() and c["bbox"][2] - c["bbox"][0] < 0.05 * size for c in raw or []
+                )
+                spans.append(TextSpan(font, text, size, x0, y0, x1, y1, stacked))
                 for c in raw or []:
                     # font mã theo thứ tự glyph dùng cả mã điều khiển (tab, xuống dòng...) cho đầu nốt, thân nốt: không được
                     # coi là khoảng trắng
@@ -289,6 +295,8 @@ def font_name(raw: str) -> str:
 def is_music_font(raw_name: str, sample: str = "") -> bool:
     """Font chứa ký hiệu nhạc: tên quen thuộc của font nhạc, hoặc phần lớn ký tự ở vùng riêng Unicode."""
     name = font_name(raw_name).lower()
+    if "chord" in name:
+        return False  # font tên hợp âm của bộ font nhạc (OpusChords): chữ cái, chữ số và dấu hóa của tên hợp âm, không phải nốt
     if any(key in name for key in _MUSIC_FONT_NAMES):
         return True
     chars = [c for c in sample if not c.isspace()]
@@ -314,6 +322,13 @@ def is_music_pdf(pages: list[PageText]) -> bool:
 # ====================================================================== xóa chữ
 
 
+_ACCENT_RISE = 0.3
+"""Font lời ca kiểu "DCLyrics" vẽ dấu thanh tiếng Việt là ký tự riêng không bề rộng; dấu chồng trên chữ hoa hoặc trên dấu mũ
+nhô cao hơn khung chữ font báo tới ~0,2 cỡ chữ và sót lại trên ảnh như các nét lẻ dưới khuông. Khung của các đoạn chữ đó
+(:attr:`TextSpan.stacked`) nới lên trên bấy nhiêu lần cỡ chữ. Không nới mọi đoạn chữ: dấu luyến và số liên ba nằm sát
+ngay trên lời ca sẽ bị xóa theo."""
+
+
 def text_boxes(page: PageText, scale_x: float, scale_y: float) -> list[tuple[int, int, int, int]]:
     """Khung (pixel trên ảnh đã vẽ) của mọi đoạn chữ KHÔNG thuộc font nhạc."""
     musical = page.music_font_names()
@@ -324,7 +339,7 @@ def text_boxes(page: PageText, scale_x: float, scale_y: float) -> list[tuple[int
         boxes.append(
             (
                 int(np.floor(span.x0 * scale_x)),
-                int(np.floor(span.y0 * scale_y)),
+                int(np.floor((span.y0 - (_ACCENT_RISE * span.size if span.stacked else 0.0)) * scale_y)),
                 int(np.ceil(span.x1 * scale_x)),
                 int(np.ceil(span.y1 * scale_y)),
             )

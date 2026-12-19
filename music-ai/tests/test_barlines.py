@@ -183,3 +183,28 @@ def test_short_tail_after_a_single_barline_or_a_long_tail_stays_open():
     assert not single.systems[1].bars_closed  # sau vạch đơn: có thể là ô thật chưa có vạch đóng
     long_tail = analyze_layout(page_image(_with_courtesy_tail(base, 12)))
     assert not long_tail.systems[1].bars_closed
+
+
+def test_time_signature_stroke_on_one_staff_of_a_grand_staff_is_not_a_barline():
+    # "Proud of you" (ảnh): nét dọc của hai số 4 chồng nhau ở khuông trên phủ kín khuông như một vạch mảnh, hệ đầu thành 5 ô
+    import cv2  # noqa: PLC0415
+
+    gray = make_vocal_page(staves=2, bars=3)
+    bases, spacing, _xs, _right = _grand_staff_geometry()
+    upper, _lower = bases[0]
+    x = int(gray.shape[1] * 0.08) + 45
+    cv2.line(gray, (x, upper), (x, upper + 4 * spacing), 0, 2)
+    layout = analyze_layout(page_image(gray))
+    assert layout.measure_counts == [3, 3, 3, 3]
+
+
+def test_unlinked_barlines_of_separate_staves_are_kept():
+    # hệ hai khuông hát riêng (vạch không nối qua khe): giữ cả vạch chỉ dò được ở một khuông
+    from app.omr.barlines import _drop_strays  # noqa: PLC0415
+
+    a = {"first": 300, "last": 300, "staves": {0, 1}, "linked": False}
+    b = {"first": 500, "last": 500, "staves": {0}, "linked": False}
+    c = {"first": 700, "last": 700, "staves": {0, 1}, "linked": False}
+    assert _drop_strays([a, b, c], 2) == [a, b, c]
+    linked = [dict(a, linked=True), b, dict(c, linked=True)]
+    assert _drop_strays(linked, 2) == [linked[0], linked[2]]

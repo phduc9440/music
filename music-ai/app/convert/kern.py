@@ -30,14 +30,51 @@ def kern_file_to_musicxml_file(
 
     Thứ tự part music21 trả về không được dùng: staff trên/dưới được xác định lại từ khóa nhạc và cao độ (xem
     ``musicxml._order_parts``). Ô nhịp thiếu hợp lệ được giữ ngắn (:func:`mark_incomplete_measures`); dấu luyến của kern
-    được đưa sang MusicXML (:func:`add_kern_slurs`, music21 tự nó bỏ qua). Ném
+    được đưa sang MusicXML (:func:`add_kern_slurs`, music21 tự nó bỏ qua). music21 không đọc/ghi được kern đủ bè thì thử
+    lại chỉ với bè chính (:func:`keep_main_voices`) và thêm cảnh báo số nốt bè phụ đã bỏ. Ném
     :class:`ConversionError` nếu thiếu music21, music21 không đọc/ghi được, hoặc MusicXML sinh ra không có ô nhịp nào.
     """
     try:
-        from music21 import converter  # noqa: PLC0415
+        import music21  # noqa: F401, PLC0415
     except ImportError as exc:
         raise ConversionError("chưa cài music21 (pip install music21)") from exc
     _remember_kern_slurs()
+
+    kern_text = Path(kern_path).read_text(encoding="utf-8", errors="replace")
+    warnings: list[str] = []
+    try:
+        raw = _kern_to_raw_musicxml(kern_path, kern_text)
+    except ConversionError as exc:
+        # Kern hợp lệ đôi khi vẫn làm music21 lỗi (bè tách lồng nhau rồi gộp lại...): thử lại chỉ với bè chính
+        main_text, dropped = keep_main_voices(kern_text)
+        if main_text == kern_text:
+            raise
+        log.warning("music21 không xuất được kern đủ bè (%s), thử lại chỉ với bè chính", exc)
+        with tempfile.TemporaryDirectory(prefix="music-ai-") as workdir:
+            main_path = Path(workdir) / "main-voices.krn"
+            main_path.write_text(main_text, encoding="utf-8")
+            try:
+                raw = _kern_to_raw_musicxml(main_path, main_text)
+            except ConversionError:
+                raise exc from None
+        if dropped:
+            warnings.append(main_voices_message(dropped))
+
+    result = normalize_musicxml(raw, tempo_bpm, title=title, composer=composer)
+    result.warnings[:0] = warnings
+    # Khung lặp, Segno, Coda... của bản đọc thẳng từ PDF (music21 không đọc được từ kern)
+    result.xml = navigation.apply(result.xml, navigation.read_marks(kern_text))
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    temp = out_path.with_name(out_path.name + ".tmp")
+    temp.write_bytes(result.xml)
+    os.replace(temp, out_path)
+    log.info("Đã ghi %s: %s ô nhịp, %s staff", out_path.name, result.measure_count, result.staff_count)
+    return result
+
+
+def _kern_to_raw_musicxml(kern_path: Path, kern_text: str) -> bytes:
+    """music21 đọc ``kern_path`` rồi ghi MusicXML thô (chưa chuẩn hóa). Ném :class:`ConversionError` nếu không được."""
+    from music21 import converter  # noqa: PLC0415
 
     try:
         # Không dùng bản pickle music21 lưu sẵn: bản cũ được đọc trước khi có dấu luyến (:func:`_remember_kern_slurs`)
@@ -46,8 +83,8 @@ def kern_file_to_musicxml_file(
         raise ConversionError(f"music21 không đọc được kern: {type(exc).__name__}: {exc}") from exc
     align_split_voices(score)
     mark_incomplete_measures(score)
+    fill_empty_odd_measures(score)
     add_kern_slurs(score)
-    kern_text = Path(kern_path).read_text(encoding="utf-8", errors="replace")
     if navigation.VECTOR_MARK in kern_text:
         add_kern_beams(score)
 
@@ -62,16 +99,112 @@ def kern_file_to_musicxml_file(
             raw = Path(written).read_bytes()
         except Exception as exc:  # noqa: BLE001
             raise ConversionError(f"music21 không ghi được MusicXML: {type(exc).__name__}: {exc}") from exc
+    return raw
 
-    result = normalize_musicxml(raw, tempo_bpm, title=title, composer=composer)
-    # Khung lặp, Segno, Coda... của bản đọc thẳng từ PDF (music21 không đọc được từ kern)
-    result.xml = navigation.apply(result.xml, navigation.read_marks(kern_text))
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    temp = out_path.with_name(out_path.name + ".tmp")
-    temp.write_bytes(result.xml)
-    os.replace(temp, out_path)
-    log.info("Đã ghi %s: %s ô nhịp, %s staff", out_path.name, result.measure_count, result.staff_count)
-    return result
+
+def fill_empty_odd_measures(score: Any) -> int:
+    """Đặt dấu lặng cả ô vào ô trống (spine chỉ có ``.``) mà độ dài ô không ghi được bằng một nốt (ô 5/4, 7/8...).
+
+    music21 tự lấp ô trống bằng một dấu lặng dài đúng ô, nhưng với độ dài như 5 phách đen nó không ghi được MusicXML
+    ("Cannot convert complex durations") và cả bản nhạc không xuất được. Ô trống có độ dài thường giữ nguyên cách cũ.
+    Trả số ô đã lấp.
+    """
+    from music21 import duration, note  # noqa: PLC0415
+
+    filled = 0
+    for part in score.parts:
+        for measure in part.getElementsByClass("Measure"):
+            if any(True for _ in measure.recurse().notesAndRests):
+                continue
+            length = measure.barDuration.quarterLength
+            if length <= 0 or duration.Duration(length).type != "complex":
+                continue
+            rest = note.Rest(quarterLength=length)
+            rest.fullMeasure = True
+            measure.insert(0, rest)
+            filled += 1
+    return filled
+
+
+def main_voices_message(dropped: int) -> str:
+    """Cảnh báo khi phải bỏ bè phụ để xuất được MusicXML (:func:`keep_main_voices`)."""
+    return (
+        f"Bộ chuyển MusicXML không đọc được chỗ tách bè trong bản nhận diện, đã bỏ {dropped} nốt ở bè phụ để vẫn xuất "
+        "được bản nhạc; hãy đối chiếu các chỗ nhiều bè với bản gốc"
+    )
+
+
+def _is_note(token: str) -> bool:
+    """Token dữ liệu có nốt (không phải ``.``, vạch nhịp, diễn giải, chú thích hay dấu lặng)."""
+    return token not in (".", "") and not token.startswith(("=", "*", "!")) and "r" not in token
+
+
+def keep_main_voices(text: str) -> tuple[str, int]:
+    """Bỏ mọi bè tách (``*^``) chỉ giữ cột đầu tiên của mỗi spine gốc: bản dự phòng khi music21 không ghi được kern đủ bè.
+
+    Trả ``(kern_mới, số_nốt_bị_bỏ)``, dấu lặng bị bỏ không tính. Không có gì để bỏ, hoặc kern sai cấu trúc (số cột
+    lệch, gộp hai spine gốc khác nhau) thì trả nguyên ``(text, 0)``. Dòng chỉ còn ``.``, ``*`` (như dòng ``*^``/``*v``
+    cũ) hoặc chú thích rỗng sau khi bỏ cột cũng bị bỏ.
+    """
+    groups: Optional[list[int]] = None
+    out: list[str] = []
+    dropped = 0
+    for line in text.splitlines():
+        fields = line.split("\t")
+        if groups is None:
+            out.append(line)
+            if line.startswith("**"):
+                groups = list(range(len(fields)))
+            continue
+        if not line or line.startswith("!!"):
+            out.append(line)
+            continue
+        if len(fields) != len(groups):
+            return text, 0
+        kept = [i for i in range(len(fields)) if i == 0 or groups[i - 1] != groups[i]]
+        if len(kept) != len(set(groups)) or sorted(set(groups)) != list(range(len(kept))):
+            return text, 0
+        dropped += sum(1 for i in range(len(fields)) if i not in kept and _is_note(fields[i]))
+        if line.startswith("*"):
+            row = ["*" if fields[i] in ("*^", "*v") else fields[i] for i in kept]
+            groups = _split_and_join(groups, fields)
+            if groups is None:
+                return text, 0
+            if any(tok != "*" for tok in row):
+                out.append("\t".join(row))
+            continue
+        row = [fields[i] for i in kept]
+        if line.startswith("!") and all(tok == "!" for tok in row):
+            continue
+        if all(tok == "." for tok in row):
+            continue
+        out.append("\t".join(row))
+    if not dropped and len(out) == len(text.splitlines()):
+        return text, 0
+    return "\n".join(out) + ("\n" if text.endswith("\n") else ""), dropped
+
+
+def _split_and_join(groups: list[int], fields: list[str]) -> Optional[list[int]]:
+    """Spine gốc của từng cột sau một dòng diễn giải; None nếu ``*v`` gộp hai spine gốc khác nhau hoặc đứng lẻ."""
+    updated: list[int] = []
+    i = 0
+    while i < len(fields):
+        token = fields[i]
+        if token == "*^":
+            updated += [groups[i], groups[i]]
+        elif token == "*v":
+            end = i
+            while end < len(fields) and fields[end] == "*v":
+                end += 1
+            if end - i < 2 or len(set(groups[i:end])) > 1:
+                return None
+            updated.append(groups[i])
+            i = end
+            continue
+        elif token != "*-":
+            updated.append(groups[i])
+        i += 1
+    return updated
 
 
 def _quarters(value: Any) -> Fraction:
